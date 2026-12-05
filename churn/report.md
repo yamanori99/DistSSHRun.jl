@@ -1,7 +1,7 @@
 ## Source churn
 
 Lines are non-blank `*.jl` under `src/` and `lib/*/src/`, grouped by package and area.
-Columns use git history through `dce65d1` as of 2026-12-04 (JST).
+Columns use git history through `dce65d1` as of 2026-12-05 (JST).
 Areas list only directories that hold at least one `*.jl` directly and show any 7d or 30d added/deleted lines.
 
 **(root files)** lists `.jl` files sitting directly in a package `src/` directory, not in a subfolder.
@@ -17,12 +17,12 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 ### DistSSHBase
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| ssh/ | 9 | 2269 | 0 | 0 | 0 | 1087 | 336 | 751 | 61.2 | 2026-11-24 |
+| ssh/ | 9 | 2269 | 0 | 0 | 0 | 1087 | 336 | 751 | 62.8 | 2026-11-24 |
 | hosts/ | 6 | 1097 | 0 | 0 | 0 | 1062 | 220 | 842 | 21.8 | 2026-11-24 |
 | (root files) | 7 | 453 | 0 | 0 | 0 | 426 | 14 | 412 | 15.6 | 2026-11-24 |
 | procs/ | 3 | 275 | 0 | 0 | 0 | 299 | 5 | 294 | 0.0 | 2026-11-24 |
-| messages/ | 4 | 403 | 0 | 0 | 0 | 191 | 65 | 126 | 61.9 | 2026-11-22 |
-| DistSSHBase.jl | 1 | 91 | 0 | 0 | 0 | 90 | 32 | 58 | 24.5 | 2026-11-24 |
+| messages/ | 4 | 403 | 0 | 0 | 0 | 191 | 65 | 126 | 79.6 | 2026-11-22 |
+| DistSSHBase.jl | 1 | 91 | 0 | 0 | 0 | 90 | 32 | 58 | 25.5 | 2026-11-24 |
 | argv/ | 1 | 31 | 0 | 0 | 0 | 1 | 1 | 0 | 97.4 | 2026-11-08 |
 
 *(root files)*: cli.jl, component_id.jl, component_src.jl, env.jl, namespace.jl, record_writer.jl, tool_require.jl.
@@ -38,16 +38,16 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 ### DistSSHRun
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| infra/ | 26 | 10482 | 0 | 0 | 0 | 9333 | 2385 | 6948 | 34.0 | 2026-11-24 |
-| (root files) | 11 | 5555 | 0 | 0 | 0 | 3242 | 1758 | 1484 | 60.2 | 2026-11-24 |
-| argv/ | 8 | 2525 | 0 | 0 | 0 | 1898 | 959 | 939 | 45.4 | 2026-11-24 |
-| core/drive/ | 12 | 3450 | 0 | 0 | 0 | 1738 | 1112 | 626 | 67.5 | 2026-11-24 |
-| drive/ | 7 | 2160 | 0 | 0 | 0 | 1190 | 962 | 228 | 69.3 | 2026-11-23 |
-| core/setup/ | 10 | 4358 | 0 | 0 | 0 | 1593 | 417 | 1176 | 68.6 | 2026-11-24 |
+| infra/ | 26 | 10482 | 0 | 0 | 0 | 8639 | 2145 | 6494 | 34.0 | 2026-11-24 |
+| (root files) | 11 | 5555 | 0 | 0 | 0 | 3152 | 1757 | 1395 | 61.0 | 2026-11-24 |
+| core/drive/ | 12 | 3450 | 0 | 0 | 0 | 1737 | 1111 | 626 | 70.7 | 2026-11-24 |
+| argv/ | 8 | 2525 | 0 | 0 | 0 | 1885 | 956 | 929 | 45.4 | 2026-11-24 |
+| drive/ | 7 | 2160 | 0 | 0 | 0 | 1189 | 961 | 228 | 69.3 | 2026-11-23 |
+| core/setup/ | 10 | 4358 | 0 | 0 | 0 | 1550 | 401 | 1149 | 69.1 | 2026-11-24 |
 | options/ | 9 | 1206 | 0 | 0 | 0 | 1314 | 132 | 1182 | 6.3 | 2026-11-23 |
-| messages/ | 3 | 2632 | 0 | 0 | 0 | 783 | 362 | 421 | 77.2 | 2026-11-24 |
-| cli/ | 15 | 1157 | 0 | 0 | 0 | 650 | 456 | 194 | 64.7 | 2026-11-24 |
-| DistSSHRun.jl | 1 | 560 | 0 | 0 | 0 | 261 | 191 | 70 | 70.0 | 2026-11-24 |
+| cli/ | 15 | 1157 | 0 | 0 | 0 | 650 | 456 | 194 | 64.8 | 2026-11-24 |
+| messages/ | 3 | 2632 | 0 | 0 | 0 | 702 | 297 | 405 | 77.7 | 2026-11-24 |
+| DistSSHRun.jl | 1 | 560 | 0 | 0 | 0 | 259 | 191 | 68 | 70.2 | 2026-11-24 |
 | core/ | 1 | 172 | 0 | 0 | 0 | 214 | 28 | 186 | 0.0 | 2026-11-23 |
 
 *(root files)*: DistSSHRun/drive.jl, DistSSHRun/execute.jl, DistSSHRun/execute_envelope.jl, DistSSHRun/go.jl, DistSSHRun/heartbeat_module.jl, DistSSHRun/hostinfo.jl, DistSSHRun/pool.jl, DistSSHRun/provenance.jl, DistSSHRun/setup.jl, DistSSHRun/ship_module.jl, DistSSHRun/up_module.jl.
@@ -63,7 +63,7 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 ### DistSSHUp
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| (root files) | 6 | 602 | 0 | 0 | 0 | 48 | 52 | -4 | 92.9 | 2026-11-07 |
+| (root files) | 6 | 602 | 0 | 0 | 0 | 48 | 52 | -4 | 94.9 | 2026-11-07 |
 
 *(root files)*: body.jl, hosts.jl, local.jl, remote.jl, status.jl, version.jl.
 
