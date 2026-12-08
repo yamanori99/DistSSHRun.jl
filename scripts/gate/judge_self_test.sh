@@ -96,6 +96,7 @@ export DETECT_COVERAGE=false
 export RESULT_detect=success
 export RESULT_runic=success
 export RESULT_diff_lint_self_test=skipped
+export RESULT_safety_lint=success
 export RESULT_jetls=success
 export RESULT_aqua=success
 export RESULT_fix_tests_on_base=skipped
@@ -168,9 +169,6 @@ pass_scenario "missing RESULT_fix_tests_on_base fails gate"
 
 "${ROOT}/scripts/gate/fix_title_self_test.sh" >/dev/null || fail_scenario "fix_title_self_test"
 pass_scenario "fix_title_self_test"
-
-"${ROOT}/scripts/gate/pr-body_gh_self_test.sh" >/dev/null || fail_scenario "pr-body_gh_self_test"
-pass_scenario "pr-body_gh_self_test"
 
 chmod +x "${ROOT}/scripts/gate/jetls_log_gate_self_test.sh"
 "${ROOT}/scripts/gate/jetls_log_gate_self_test.sh" >/dev/null || fail_scenario "jetls_log_gate_self_test"

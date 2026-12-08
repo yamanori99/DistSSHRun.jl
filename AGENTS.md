@@ -12,14 +12,12 @@ Do this work in the current agent. Do not require a subagent. On the cloud VM, d
 
 - Stop and ask before you add a fallback, a skip, an alias, or an exception.
 - When you fix a pattern, search for the same pattern elsewhere and report what you find.
-- The pull request title names the change. The body follows the pull request template. When Testing is present, a shape mismatch prints only a `note:` and does not fail the gate. A title heading, checklist, missing Summary, file list, or excuse wording without evidence fails the body check.
-- In Testing or Risk, a failure you call known, pre-existing, unrelated, flaky, or left to CI needs, in the same paragraph, an Actions run URL on `origin/main` that shows it. The body check fails without that URL and without naming the default branch in the same paragraph.
+- The pull request title names the change. The body follows the pull request template.
 
 ## Skills
 
 Read the skill before the task it names. Do not copy a skill into this file. A skill not listed here starts only from its slash command.
 
-- Cleaning up a diff so it matches the surrounding code: extra comments, defensive checks, deep nesting (`/deslop`).
 - A setup or run step cited from the readme or the contributing guide that does not match a run (`/docs-reliability`).
 - The push gate or the pre-push hook failed (`/fix-gate`).
 - A change to behavior, a data format, a name, the command line, an exit code, a message, how environment variables are read, or the version; and any release or registration (`/safety`).

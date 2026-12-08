@@ -105,6 +105,7 @@ if [[ "${scripts}" == true ]]; then
 else
   judge diff_lint_self_test "${docs_scripts_off}"
 fi
+judge safety_lint ""
 if [[ "${fix_title}" == true ]]; then
   judge fix_tests_on_base ""
 else

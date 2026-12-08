@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# All diff lint modes (+ self-test when scripts/lint/ or scripts/gate/ changed, + runtests inventory).
+# One diff lint set (+ self-test when scripts/lint/ or scripts/gate/ changed, + runtests inventory).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -9,7 +9,9 @@ GATE_DIFF_BASE="${GATE_DIFF_BASE:-origin/main}"
 GATE_DIFF_HEAD="${GATE_DIFF_HEAD:-HEAD}"
 export GATE_DIFF_RANGE="${GATE_DIFF_BASE}...${GATE_DIFF_HEAD}"
 
-"${ROOT}/scripts/lint/run.sh" all
+# LINT_SET is all (local gate), safety (CI safety-lint job), or other (CI gate job).
+LINT_SET="${LINT_SET:-all}"
+"${ROOT}/scripts/lint/run.sh" "${LINT_SET}"
 
 if git diff --name-only "${GATE_DIFF_RANGE}" | grep -qE '^(scripts/lint/|scripts/gate/)'; then
   env -u GATE_DIFF_RANGE GATE_DIFF_BASE= GATE_DIFF_HEAD= \

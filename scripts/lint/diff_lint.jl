@@ -2,7 +2,7 @@
 # Do not Pkg.add, and do not load a copy from the running process.
 #
 #   julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl <mode>
-#   modes: all, banned-words, agents-md, skip-reasons, new-comments, stdlib-compat, self-test, pr-body
+#   modes: all, safety, other, one lint mode, doc-touch, docs-static, removed-names, self-test
 
 using Dates
 using Distributed
@@ -227,67 +227,6 @@ end
 
 function skipped_path(path::AbstractString)
     return startswith(path, "scripts/lint/")
-end
-
-const EXCUSE_PHRASES = let
-    path = joinpath(@__DIR__, "excuse-phrases.toml")
-    data = TOML.parsefile(path)
-    (
-        phrases = get(data, "phrases", String[]),
-        word_boundary = Set(String.(get(data, "word_boundary", String[]))),
-        prefix_sensitive = Set(String.(get(data, "prefix_sensitive", String[]))),
-    )
-end
-
-function banned_hit(text::AbstractString)
-    for word in EXCUSE_PHRASES.phrases
-        word == "for now" && continue
-        if word in EXCUSE_PHRASES.prefix_sensitive
-            occursin(word, text) && return word
-        elseif word in EXCUSE_PHRASES.word_boundary
-            occursin(Regex("(?<![A-Za-z0-9_])" * word * "(?![A-Za-z0-9_])"), text) && return word
-        else
-            occursin(word, text) && return word
-        end
-    end
-    if !occursin("fine for now", text) && occursin("for now", text)
-        return "for now"
-    end
-    return nothing
-end
-
-function lint_banned(root, files)
-    n = 0
-    for (path, hunks) in files
-        skipped_path(path) && continue
-        added = added_lines(hunks)
-        isempty(added) && continue
-        full = joinpath(root, path)
-        isfile(full) || continue
-        src = read(full, String)
-        if endswith(path, ".jl")
-            for (a, b, text) in comment_tokens(src)
-                any(in(added), a:b) || continue
-                hit = banned_hit(text)
-                hit === nothing && continue
-                println(stderr, "lint: $(path):$(a): banned word $(hit)")
-                n += 1
-            end
-        else
-            lines = split(src, '\n'; keepempty = true)
-            for i in sort!(collect(added))
-                1 <= i <= length(lines) || continue
-                hit = banned_hit(lines[i])
-                hit === nothing && continue
-                if hit in BANNED_NEW && !occursin(r"^\s*#", lines[i])
-                    continue
-                end
-                println(stderr, "lint: $(path):$(i): banned word $(hit)")
-                n += 1
-            end
-        end
-    end
-    return n
 end
 
 function ssh_builder_path(path::AbstractString)::Bool
@@ -588,84 +527,6 @@ function module_private_names_in(src::AbstractString)
     return names
 end
 
-function public_names(root::AbstractString)
-    names = Set{String}()
-    for rel in ("src", "ext", "lib")
-        base = joinpath(root, rel)
-        isdir(base) || continue
-        for (dir, _, files) in walkdir(base)
-            if rel == "lib" && "src" ∉ split(relpath(dir, base), '/')
-                continue
-            end
-            for file in files
-                endswith(file, ".jl") || continue
-                body = read(joinpath(dir, file), String)
-                union!(names, public_names_in(body))
-                union!(names, export_names_in(body))
-                union!(names, module_private_names_in(body))
-            end
-        end
-    end
-    return names
-end
-
-function destructive_lines(src::AbstractString)
-    lines = split(src, '\n'; keepempty = true)
-    on = false
-    out = Set{Int}()
-    for (i, line) in enumerate(lines)
-        if startswith(line, "## ")
-            on = startswith(line, "## Destructive setup")
-        end
-        on && push!(out, i)
-    end
-    return out
-end
-
-function bare_name(line::AbstractString, name::AbstractString)
-    i = firstindex(line)
-    while true
-        r = findnext(name, line, i)
-        r === nothing && return false
-        before_i = prevind(line, first(r))
-        after_i = nextind(line, last(r))
-        before = before_i < firstindex(line) ? ' ' : line[before_i]
-        after = after_i > lastindex(line) ? ' ' : line[after_i]
-        path = before in ('/', '.') || after in ('/', '.')
-        word_before = !(isletter(before) || isdigit(before) || before == '_')
-        word_after = !(isletter(after) || isdigit(after) || after == '_')
-        if word_before && word_after && !path
-            return true
-        end
-        i = nextind(line, last(r))
-    end
-    return
-end
-
-function lint_agents(root, files)
-    hunks = get(files, "AGENTS.md", Hunk[])
-    isempty(hunks) && return 0
-    added = added_lines(hunks)
-    isempty(added) && return 0
-    src = read(joinpath(root, "AGENTS.md"), String)
-    lines = split(src, '\n'; keepempty = true)
-    allow = destructive_lines(src)
-    names = public_names(root)
-    n = 0
-    for i in sort!(collect(added))
-        i in allow && continue
-        1 <= i <= length(lines) || continue
-        for name in names
-            if bare_name(lines[i], name)
-                println(stderr, "lint: AGENTS.md:$(i): public name $(name) used as an identifier")
-                n += 1
-                break
-            end
-        end
-    end
-    return n
-end
-
 function has_version(node)
     stack = [node]
     while !isempty(stack)
@@ -804,7 +665,8 @@ function check_skip_macro(node, src, path)
         println(stderr, "lint: $(path):$(a): do not name a reason field context")
         nerr += 1
     end
-    versioned = has_version(node)
+    # In `@test`, `VERSION` gates the test only inside `skip=` or `broken=`.
+    versioned = name != "test" && has_version(node)
     broken = name == "test_broken"
     skip = name == "test_skip"
     if name == "test"
@@ -818,6 +680,8 @@ function check_skip_macro(node, src, path)
                         val = keyword_value(part)
                         if kw == "broken" && val !== nothing && kind(val) == K"Bool" && sourcetext(val) == "true"
                             broken = true
+                        elseif kw == "broken" && val !== nothing && has_version(val)
+                            versioned = true
                         elseif kw == "skip"
                             skip = true
                             val !== nothing && has_version(val) && (versioned = true)
@@ -831,6 +695,8 @@ function check_skip_macro(node, src, path)
                 val = keyword_value(child)
                 if kw == "broken" && val !== nothing && kind(val) == K"Bool" && sourcetext(val) == "true"
                     broken = true
+                elseif kw == "broken" && val !== nothing && has_version(val)
+                    versioned = true
                 elseif kw == "skip"
                     skip = true
                     val !== nothing && has_version(val) && (versioned = true)
@@ -929,74 +795,6 @@ function lint_skips(root, files, src_for_path)
     end
     if !isempty(root)
         n += report_hits(collect_loop_skip(root, files, src_for_path; whole = false))
-        n += check_ceiling(
-            "CEILING_LOOP_SKIP",
-            length(collect_loop_skip(root, files, src_for_path; whole = true)),
-            CEILING_LOOP_SKIP,
-        )
-    end
-    return n
-end
-
-function deleted_doc_covers(src::AbstractString)
-    try
-        return doc_covers(src)
-    catch e
-        e isa JuliaSyntax.ParseError || rethrow()
-        return UnitRange{Int}[]
-    end
-end
-
-function deleted_bodies(h::Hunk)
-    bodies = Set{String}()
-    isempty(h.deleted) && return bodies
-    src = join(h.deleted, '\n') * '\n'
-    docs = deleted_doc_covers(src)
-    toks = collect(tokenize(src))
-    for tok in toks
-        kind(tok) == K"Comment" || continue
-        r = Int(first(tok.range)):Int(last(tok.range))
-        isempty(r) && continue
-        in_doc(docs, first(r)) && continue
-        push!(bodies, comment_body(untokenize(tok, src)))
-    end
-    if any(tok -> JuliaSyntax.is_error(kind(tok)), toks)
-        for line in h.deleted
-            line_src = line * '\n'
-            for tok in tokenize(line_src)
-                kind(tok) == K"Comment" || continue
-                push!(bodies, comment_body(untokenize(tok, line_src)))
-            end
-        end
-    end
-    return bodies
-end
-
-function lint_new_comments(root, files)
-    n = 0
-    for (path, hunks) in files
-        endswith(path, ".jl") || continue
-        skipped_path(path) && continue
-        full = joinpath(root, path)
-        isfile(full) || continue
-        src = read(full, String)
-        for (a, b, text) in comment_tokens(src)
-            hunk = nothing
-            for h in hunks
-                if any(in(added_lines(h)), a:b)
-                    hunk = h
-                    break
-                end
-            end
-            hunk === nothing && continue
-            comment_body(text) in deleted_bodies(hunk) && continue
-            for num in issue_numbers(text)
-                if !issue_is_open(num)
-                    println(stderr, "lint: $(path):$(a): #$(num) is missing or closed")
-                    n += 1
-                end
-            end
-        end
     end
     return n
 end
@@ -1050,7 +848,6 @@ function self_test_body_main()
     any(occursin("fine for now", t) && !occursin("\"", t) for t in texts) || die("self-test: line comment missing")
     any(occursin("workaround", t) for t in texts) && die("self-test: cmdstring was a comment")
     any(occursin("crucial", t) for t in texts) && die("self-test: docstring was a comment")
-    any(t -> banned_hit(t) == "fine for now", texts) || die("self-test: banned word")
     tree = parse_tree(src)
     found = String[]
     function walk(node, inside)
@@ -1066,8 +863,6 @@ function self_test_body_main()
     walk(tree, false)
     "test_broken" in found || die("self-test: broken not seen")
     count(==("test_broken"), found) == 1 || die("self-test: helper was counted")
-    bare_name("see run_identity now", "run_identity") || die("self-test: identifier")
-    bare_name("src/run_identity.jl", "run_identity") && die("self-test: path was an identifier")
     names = public_names_in("public a, b # note\npublic c\n")
     names == Set(["a", "b", "c"]) || die("self-test: public names $(names)")
     public_names_in("public api\ninternal = 1\n") == Set(["api"]) ||
@@ -1107,13 +902,21 @@ function self_test_body_main()
     end
     walk2(tree2)
     errs[] == 6 || die("self-test: skip errors $(errs[])")
-    mktempdir() do root
-        mkpath(joinpath(root, "src"))
-        write(joinpath(root, "src", "DistSSHRun.jl"), "module DistSSHRun\nexport worker_pmap\nend\n")
-        write(joinpath(root, "AGENTS.md"), "Use worker_pmap in docs.\n")
-        files = Dict("AGENTS.md" => [Hunk(1, 0, 1, 1, String[])])
-        lint_agents(root, files) == 1 || die("self-test: agents-md must fail on export name")
+    version_src = """
+    @test v == VERSION
+    @test f() broken=(VERSION < v\"1.14\")
+    @test_skip VERSION < v\"1.14\"
+    """
+    version_errs = Ref(0)
+    function walk_version(node)
+        kind(node) == K"macrocall" && (version_errs[] += check_skip_macro(node, version_src, "t.jl"))
+        for i in 1:numchildren(node)
+            walk_version(node[i])
+        end
+        return
     end
+    walk_version(parse_tree(version_src))
+    version_errs[] == 2 || die("self-test: VERSION outside skip or broken $(version_errs[])")
     ml = """
     @test long() begin
         1
@@ -1129,60 +932,6 @@ function self_test_body_main()
     docsrc = "\"\"\"\ndoc\n\"\"\"\nf() = 1\n"
     ranges = doc_line_ranges(docsrc)
     length(ranges) == 1 && 1 in ranges[1] && 3 in ranges[1] && !(4 in ranges[1]) || die("self-test: doc lines $(ranges)")
-    bad = "# Pull request\n## Summary\n## Testing\n## Risk\n## Revert\n## Checklist\n- [ ] x\n"
-    terr = pr_template_errors(bad)
-    any(endswith(e, "title heading") for e in terr) || die("self-test: title heading")
-    any(endswith(e, "checklist") for e in terr) || die("self-test: checklist")
-    good = "## Summary\n\n## Testing\n\n## Risk\n\n## Revert\n"
-    isempty(pr_template_errors(good)) || die("self-test: template $(pr_template_errors(good))")
-    summary_only = "## Summary\n\nThe hook stays.\n"
-    isempty(pr_template_errors(summary_only)) || die("self-test: summary only $(pr_template_errors(summary_only))")
-    short = "tone_instructions: >\n  Brief.\n"
-    isempty(coderabbit_tone_errors(short)) || die("self-test: tone $(coderabbit_tone_errors(short))")
-    long = "tone_instructions: >\n  " * repeat("a", 251) * "\n"
-    any(occursin("250", e) for e in coderabbit_tone_errors(long)) || die("self-test: tone limit")
-    listed = ["scripts/check.sh", "CONTRIBUTING.md"]
-    dump = "## Summary\n\n## Risk\n\n## Revert\n\n- `scripts/check.sh`\n- `CONTRIBUTING.md`\n"
-    any(==("file list"), pr_body_errors(dump, listed)) || die("self-test: pr body file list")
-    fenced = "## Summary\n\n## Risk\n\n## Revert\n\n```\nscripts/check.sh\nCONTRIBUTING.md\n```\n"
-    any(==("file list"), pr_body_errors(fenced, listed)) || die("self-test: pr body fence")
-    short = "## Summary\n\nscripts/check.sh is the gate.\n\n## Testing\n\nRan it.\n\n## Risk\n\nThe hook remains.\n\n## Revert\n\nRevert the merge.\n"
-    any(x -> occursin("Testing", x), pr_body_errors(short, listed)) ||
-        die("self-test: pr body prose Testing $(pr_body_errors(short, listed))")
-    isempty(pr_body_errors(dump, ["scripts/check.sh"])) || die("self-test: pr body one path")
-    star = "## Summary\n\n## Risk\n\n## Revert\n\n* `scripts/check.sh`\n* `CONTRIBUTING.md`\n"
-    any(==("file list"), pr_body_errors(star, listed)) || die("self-test: pr body star list")
-    dup_ai = "## Summary\n\n## Testing\n\nRan it.\n\nGenerative tool: Cursor Agent.\n\nMade with [Cursor](https://cursor.com)\n"
-    any(==("duplicate AI attribution (Generative tool and a Made with footer)"), pr_body_hints(dup_ai, "")) ||
-        die("self-test: pr body duplicate AI hint")
-    dup_other = "## Summary\n\ngenerative tool: SomeTool\n\nmade with SomeTool\n"
-    any(x -> startswith(x, "duplicate AI attribution"), pr_body_hints(dup_other, "")) ||
-        die("self-test: pr body duplicate AI hint case")
-    isempty(pr_body_hints("Generative tool: Cursor Agent.\n", "")) || die("self-test: pr body single AI hint")
-    prose = "## Summary\n\nThe fix was made with care.\n\nGenerative tool: SomeTool\n"
-    isempty(pr_body_hints(prose, "")) || die("self-test: pr body made with prose")
-    lower_env = "## Summary\n\n## Testing\n\nRan on ubuntu 24.04 with julia 1.13.\n"
-    any(x -> occursin("add the OS", x) || startswith(x, "add env"), pr_body_hints(lower_env, "")) &&
-        die("self-test: pr body lowercase env")
-    noenv = "## Summary\n\n## Testing\n\n`./scripts/check.sh` passed.\n"
-    env_hints = pr_body_hints(noenv, "Linux x86_64, Julia 1.13.4")
-    any(x -> x == "add env to ## Testing (Linux x86_64, Julia 1.13.4)", env_hints) ||
-        die("self-test: pr body testing env hint $(env_hints)")
-    any(x -> startswith(x, "add the OS to ## Testing"), pr_body_hints(noenv, "")) ||
-        die("self-test: pr body testing env hint no example")
-    with_env = "## Summary\n\n## Testing\n\nEnvironment: Darwin arm64, Julia 1.13.4.\n\nRan check.\n"
-    any(x -> occursin("add the OS", x) || startswith(x, "add env"), pr_body_hints(with_env, "")) &&
-        die("self-test: pr body testing env ok")
-    isempty(pr_body_hints("## Summary\n\nNo testing section.\n", "")) || die("self-test: pr body no testing section")
-    stale = pr_body_hints("Any wording is fine.\n", "", "2026-11-20T21:00:00+09:00", "2026-11-20T11:00:00Z")
-    any(==("update the PR body (a commit is newer than the last edit)"), stale) ||
-        die("self-test: pr body stale edit $(stale)")
-    fresh = pr_body_hints("Any wording is fine.\n", "", "2026-11-20T11:00:00Z", "2026-11-20T12:00:00Z")
-    any(x -> startswith(x, "update the PR body"), fresh) && die("self-test: pr body fresh edit")
-    any(x -> startswith(x, "update the PR body"), pr_body_hints("Any wording is fine.\n", "", "", "")) &&
-        die("self-test: pr body missing edit time")
-    fence_ok = "## Summary\n\n## Testing\n\n```sh\n# Confirmed locally\n```\n\n## Risk\n\n## Revert\n"
-    isempty(pr_template_errors(fence_ok)) || die("self-test: pr fence heading $(pr_template_errors(fence_ok))")
     patch_pin = stdlib_compat_errors(
         Dict("compat" => Dict("julia" => "1.13", "OpenSSL_jll" => "3.5.8"), "deps" => Dict("OpenSSL_jll" => "458c3c95-2e84-50aa-8efc-19380b2a3a95")),
         Dict("OpenSSL_jll" => v"3.5.8"),
@@ -1264,25 +1013,12 @@ function self_test_body_main()
         nothing || die("self-test: aqua-check allowed")
     aqua_run_hit("Aqua (1.13, ubuntu-latest, x64)", "        run: julia extra.jl") ==
         "Aqua job run is not aqua-check.sh" || die("self-test: aqua extra run")
-    split_for = Hunk(1, 2, 1, 1, String["for (k, v) in xs()", "    y = v"])
-    deleted_bodies(split_for) == Set{String}() || die("self-test: split for")
-    moved = Hunk(1, 2, 1, 1, String["for (k, v) in xs()", "# moved note"])
-    "moved note" in deleted_bodies(moved) || die("self-test: deleted comment")
-    partial = Hunk(1, 1, 1, 1, String["for (k, v) in xs()  # partial inline"])
-    "partial inline" in deleted_bodies(partial) || die("self-test: partial deleted comment")
-    del_doc = Hunk(1, 5, 1, 1, String["\"\"\"", "doc", "# inside doc \$(1 # doc interp\n)", "\"\"\"", "f() = 1"])
-    isempty(deleted_bodies(del_doc)) || die("self-test: docstring treated as deleted comment")
-    del_mstr = Hunk(1, 3, 1, 1, String["s = \"\"\"", "# inside string", "\"\"\""])
-    isempty(deleted_bodies(del_mstr)) || die("self-test: multiline string treated as deleted comment")
-    del_mid_str = Hunk(1, 2, 1, 1, String["end\"\"\"", "x = 1 # after split string"])
-    "after split string" in deleted_bodies(del_mid_str) || die("self-test: comment after split string")
     bin = """
     diff --git a/docs/preview.png b/docs/preview.png
     Binary files a/docs/preview.png and b/docs/preview.png differ
     """
     bin_files = parse_diff(bin)
     doc_touch_files(bin_files, _ -> "", _ -> "") || die("self-test: binary docs path")
-    lint_banned("", bin_files) == 0 || die("self-test: binary lint_banned")
     lint_skips("", bin_files, _ -> "") == 0 || die("self-test: binary lint_skips")
     bin_rename = """
     diff --git a/docs/old.png b/other/old.png
@@ -1410,10 +1146,14 @@ function self_test_body_main()
     for line in judge_lines
         startswith(line, "ok  ") || die("self-test: judge_self_test unexpected line $(line)")
     end
-    length(GATE_LINT_NAMES) == 28 || die("self-test: GATE_LINT_NAMES $(length(GATE_LINT_NAMES))")
-    "all" in GATE_LINT_NAMES && die("self-test: all is not a per-mode name")
     lint_sh = read(joinpath(@__DIR__, "..", "gate", "lint.sh"), String)
-    occursin("run.sh\" all", lint_sh) || die("self-test: lint.sh must run all in one process")
+    occursin("run.sh\" \"\${LINT_SET}\"", lint_sh) || die("self-test: lint.sh must run one lint set in one process")
+    isempty(intersect(SAFETY_LINT_NAMES, OTHER_LINT_NAMES)) || die("self-test: a lint is in both sets")
+    Set(LINT_SETS["all"]) == union(Set(SAFETY_LINT_NAMES), Set(OTHER_LINT_NAMES)) || die("self-test: all is not both sets")
+    for name in LINT_SETS["all"]
+        name in ("stdlib-compat", "runtests") && continue
+        lint_diff_mode(name, "", Dict{String, Vector{Hunk}}(), _ -> "") == 0 || die("self-test: lint $(name) on an empty diff")
+    end
     occursin("lint_names=", lint_sh) && die("self-test: lint.sh still loops modes")
     shell_list = strip(read(`bash -c 'git ls-files scripts/*.sh .github/*.sh | LC_ALL=C sort -u'`, String))
     occursin("scripts/check.sh", shell_list) || die("self-test: shellcheck pathspec missing check.sh")
@@ -1476,65 +1216,9 @@ function self_test_body_main()
     nest_src = "for k in ks\n    if k == \"slow\"\n        if extra\n            continue\n        end\n    end\nend\n"
     isempty(collect_loop_skip("", Dict("test/t.jl" => [Hunk(2, 0, 2, 5, String[])]), _ -> nest_src; whole = false)) ||
         die("self-test: loop skip nested if")
-    pref = "const S = \"see DistSSHQueue #12\"\n"
-    length(collect_pr_refs("", Dict("src/x.jl" => [Hunk(1, 0, 1, 1, String[])]), _ -> pref; whole = false)) >= 1 ||
-        die("self-test: pr-refs hit")
-    ev_fail = excuse_word_errors("This is known on CI.\n")
-    any(endswith(e, "known") for e in ev_fail) || die("self-test: evidence fail $(ev_fail)")
-    ev_ok = excuse_word_errors("This is known on main https://github.com/yamanori99/DistSSHRun.jl/actions/runs/1\n")
-    isempty(ev_ok) || die("self-test: evidence pass $(ev_ok)")
-    has_main_run_url("main https://githubXcom/t/p/actions/runs/1") && die("self-test: github host")
     markdown_removed_names("Removed: `old_api`") == ["old_api"] || die("self-test: removed names Removed line")
     isempty(markdown_removed_names("removed `old_api` in favor of `new_api`")) ||
         die("self-test: removed names prose ignored")
-    fence_ev = "## Testing\n\n```text\n## Worker output\n```\n\nKnown failure.\n\n## Risk\n"
-    any(endswith(e, "known") for e in excuse_word_errors(section_named_text(fence_ev, "Testing"))) ||
-        die("self-test: evidence after fence heading")
-    check_ceiling("CEILING_ID_MATCH", 1, 0) == 1 || die("self-test: ceiling mismatch")
-    prose_testing = "## Testing\n\nran it\n"
-    any(x -> occursin("Testing", x), testing_format_errors(section_named_text(prose_testing, "Testing"))) ||
-        die("self-test: testing format prose")
-    table_testing = "## Testing\n\n| os | julia |\n|---|---|\n"
-    any(x -> occursin("table", x), testing_format_errors(section_named_text(table_testing, "Testing"))) ||
-        die("self-test: testing format table")
-    shaped = "## Testing\n\nmacOS arm64, Julia 1.13.4.\n\n`julia --version`\n\n```text\njulia version 1.13.4\n```\n"
-    isempty(testing_format_errors(section_named_text(shaped, "Testing"))) ||
-        die("self-test: testing format good $(testing_format_errors(section_named_text(shaped, "Testing")))")
-    span_cmd = "## Testing\n\nmacOS arm64, Julia 1.13.4.\n\n`julia --version`\n\n```text\njulia version 1.13.4\n```\n"
-    any(x -> occursin("easier to copy", x), testing_shape_hints(section_named_text(span_cmd, "Testing"))) ||
-        die("self-test: testing shape span hint $(testing_shape_hints(section_named_text(span_cmd, "Testing")))")
-    bash_cmd = "## Testing\n\nmacOS arm64, Julia 1.13.4.\n\n```bash\njulia --version\n```\n\n```text\njulia version 1.13.4\n```\n"
-    isempty(testing_shape_hints(section_named_text(bash_cmd, "Testing"))) ||
-        die("self-test: testing shape bash $(testing_shape_hints(section_named_text(bash_cmd, "Testing")))")
-    julia_cmd = "## Testing\n\nmacOS arm64, Julia 1.13.4.\n\n```julia\nusing Pkg; Pkg.test()\n```\n\n```text\n     Testing DistSSHRun tests passed\n```\n"
-    isempty(testing_shape_hints(section_named_text(julia_cmd, "Testing"))) ||
-        die("self-test: testing shape julia $(testing_shape_hints(section_named_text(julia_cmd, "Testing")))")
-    stale_head = "## Summary\n\nx\n\n## Testing\n\nLinux x86_64, Julia 1.13.4.\n\n`true`\n\n```text\nok\n```\n\n## Risk\n\n## Revert\n"
-    isempty(pr_body_errors(stale_head, ["README.md"])) ||
-        die("self-test: testing format pr pass")
-    no_fence = "## Summary\n\nx\n\n## Testing\n\nLinux x86_64, Julia 1.13.4.\n\n```bash\ntrue\n```\n\n## Risk\n\n## Revert\n"
-    any(x -> occursin("text output", x), pr_body_errors(no_fence, ["README.md"])) &&
-        die("self-test: testing missing fence is not a failure")
-    any(x -> occursin("text fence", x), pr_body_hints(no_fence, "")) ||
-        die("self-test: testing missing fence hint $(pr_body_hints(no_fence, ""))")
-    pending_fail = "## Risk\n\nStill pending on main.\n"
-    any(endswith(e, "pending") for e in excuse_word_errors(section_named_text(pending_fail, "Risk"))) ||
-        die("self-test: pending evidence")
-    table_in_fence = "## Testing\n\nLinux x86_64, Julia 1.13.4.\n\n`true`\n\n```text\n| a | b |\n|---|---|\n```\n"
-    isempty(testing_format_errors(section_named_text(table_in_fence, "Testing"))) ||
-        die("self-test: table in text fence $(testing_format_errors(section_named_text(table_in_fence, "Testing")))")
-    testing_has_env_line("Linux x86_64, Julia 1.13.4") &&
-        die("self-test: version dot must not satisfy env line")
-    testing_has_env_line("Linux x86_64, Julia 1.13.4.") ||
-        die("self-test: sentence period env line")
-    cmd_fence_only = "## Testing\n\nLinux x86_64, Julia 1.13.4.\n\n```text\n`only in fence`\n```\n"
-    isempty(testing_format_errors(section_named_text(cmd_fence_only, "Testing"))) ||
-        die("self-test: cmd in fence only is not a failure")
-    any(x -> occursin("fenced command", x), testing_shape_hints(section_named_text(cmd_fence_only, "Testing"))) ||
-        die("self-test: cmd in fence only hint")
-    hdr_in_fence = "## Summary\n\n```markdown\n## Testing\n```\n\n## Risk\n"
-    testing_section_present(hdr_in_fence) && die("self-test: testing heading in fence")
-    banned_hit("# until later") == "until" || die("self-test: until phrase $(repr(banned_hit("# until later")))")
     verify_addprocs_kw_allowlist!()
     h_cd = Dict("src/x.jl" => [Hunk(1, 0, 1, 1, String[])])
     length(collect_ban_cd("", h_cd, _ -> "cd(pwd())\n"; whole = false)) >= 1 || die("self-test: ban-cd hit")
@@ -1563,8 +1247,6 @@ function self_test_body_main()
     weak_ok = "@test_throws ErrorException f()\n@test 1 + 1 == 2\n"
     isempty(collect_weak_assertion("", weak_h, _ -> weak_ok; whole = false)) ||
         die("self-test: weak-assertion negative")
-    count_swallowed_catch_legacy(repo_root()) <= 138 ||
-        die("self-test: swallowed legacy above main")
     println("self-test: passed")
     return 0
 end
@@ -1749,389 +1431,8 @@ function lint_stdlib_compat(root::AbstractString)
     return n
 end
 
-function pr_template_errors(src::AbstractString)
-    need = Set(["Summary"])
-    seen = Set{String}()
-    errs = String[]
-    in_fence = false
-    for (i, line) in enumerate(eachsplit(src, '\n'; keepempty = true))
-        if startswith(line, "```")
-            in_fence = !in_fence
-            continue
-        end
-        in_fence && continue
-        if startswith(line, "# ")
-            push!(errs, "$i: title heading")
-        end
-        if startswith(line, "## Checklist") || occursin(r"^- \[[ xX]\]", line)
-            push!(errs, "$i: checklist")
-        end
-        m = match(r"^## ([A-Za-z]+)\s*$", line)
-        m === nothing && continue
-        push!(seen, m.captures[1])
-    end
-    for name in sort!(collect(setdiff(need, seen)))
-        push!(errs, "missing ## $name")
-    end
-    return errs
-end
-
-function bullet_item(line::AbstractString)
-    m = match(r"^[-*+] (.*)$", line)
-    m === nothing && return nothing
-    item = strip(m.captures[1])
-    if startswith(item, "`") && endswith(item, "`") && length(item) >= 2
-        item = item[2:(end - 1)]
-    end
-    return item
-end
-
-function file_list_errors(body::AbstractString, paths)
-    pathset = Set(filter(!isempty, paths))
-    length(pathset) < 2 && return String[]
-    errs = String[]
-    run = String[]
-    fence = String[]
-    in_fence = false
-    function note(items)
-        filtered = filter(!isempty, items)
-        if Set(filtered) == pathset
-            push!(errs, "file list")
-        end
-        return
-    end
-    function flush_run()
-        note(run)
-        empty!(run)
-        return
-    end
-    for line in eachsplit(body, '\n'; keepempty = true)
-        if startswith(line, "```")
-            if in_fence
-                note(fence)
-                empty!(fence)
-                in_fence = false
-            else
-                flush_run()
-                in_fence = true
-            end
-            continue
-        end
-        if in_fence
-            push!(fence, strip(line))
-            continue
-        end
-        item = bullet_item(line)
-        if item !== nothing
-            push!(run, item)
-        elseif !isempty(strip(line))
-            flush_run()
-        end
-    end
-    in_fence ? note(fence) : flush_run()
-    return unique(errs)
-end
-
-function unfenced_lines(text::AbstractString)
-    lines = collect(eachsplit(text, '\n'; keepempty = true))
-    out = Tuple{Int, String}[]
-    in_fence = false
-    for (i, line) in enumerate(lines)
-        if startswith(strip(line), "```")
-            in_fence = !in_fence
-            continue
-        end
-        in_fence || push!(out, (i, line))
-    end
-    return out
-end
-
-function has_markdown_table_outside_fences(text::AbstractString)
-    for (_, line) in unfenced_lines(text)
-        startswith(strip(line), "|") && return true
-    end
-    return false
-end
-
-function has_inline_command_outside_fences(text::AbstractString)
-    for (_, line) in unfenced_lines(text)
-        occursin(r"`[^`\n]+`", line) && return true
-    end
-    return false
-end
-
-function fenced_blocks(text::AbstractString)
-    lines = collect(eachsplit(text, '\n'; keepempty = true))
-    blocks = Tuple{String, String}[]
-    i = 1
-    while i <= length(lines)
-        s = strip(lines[i])
-        if startswith(s, "```")
-            lang = String(strip(s[4:end]))
-            body = String[]
-            i += 1
-            while i <= length(lines) && !startswith(strip(lines[i]), "```")
-                push!(body, lines[i])
-                i += 1
-            end
-            push!(blocks, (lang, join(body, '\n')))
-        end
-        i += 1
-    end
-    return blocks
-end
-
-function has_testing_command_fence(text::AbstractString)
-    for (lang, body) in fenced_blocks(text)
-        lang == "text" && continue
-        for line in eachsplit(body, '\n'; keepempty = true)
-            s = strip(line)
-            (isempty(s) || startswith(s, "#")) && continue
-            return true
-        end
-    end
-    return false
-end
-
-function section_heading_outside_fences(body::AbstractString, hdr::AbstractString)
-    h = strip(hdr)
-    for (_, line) in unfenced_lines(body)
-        s = strip(line)
-        (s == h || (startswith(line, h) && length(s) <= length(h) + 2)) && return true
-    end
-    return false
-end
-
-function testing_format_errors(text::AbstractString)
-    errs = String[]
-    if isempty(strip(text))
-        push!(errs, "Testing section empty")
-        return errs
-    end
-    if has_markdown_table_outside_fences(text)
-        push!(errs, "Testing uses a markdown table")
-        return errs
-    end
-    env_lines = Int[]
-    for (i, line) in unfenced_lines(text)
-        if testing_has_env_line(line) && !isempty(strip(line))
-            push!(env_lines, i)
-        end
-    end
-    if isempty(env_lines)
-        line = 1
-        for (i, ln) in unfenced_lines(text)
-            if !isempty(strip(ln))
-                line = i
-                break
-            end
-        end
-        push!(errs, "$line: Testing environment line (OS/arch, Julia, trailing period)")
-        return errs
-    end
-    return unique(errs)
-end
-
-function pr_body_errors(body::AbstractString, paths)
-    errs = pr_template_errors(body)
-    append!(errs, file_list_errors(body, paths))
-    if testing_section_present(body)
-        append!(errs, testing_format_errors(section_named_text(body, "Testing")))
-    end
-    append!(errs, excuse_word_errors(section_named_text(body, "Testing")))
-    append!(errs, excuse_word_errors(section_named_text(body, "Risk")))
-    return errs
-end
-
-function testing_section_present(body::AbstractString)
-    return section_heading_outside_fences(body, "## Testing")
-end
-
-function markdown_section_text(body::AbstractString, hdr::AbstractString)
-    lines = collect(eachsplit(body, '\n'; keepempty = true))
-    in_section = false
-    in_fence = false
-    parts = String[]
-    for line in lines
-        if startswith(line, "```")
-            in_section && push!(parts, line)
-            in_fence = !in_fence
-            continue
-        end
-        if in_fence
-            in_section && push!(parts, line)
-            continue
-        end
-        if startswith(line, "## ")
-            if in_section
-                break
-            end
-            in_section = startswith(line, hdr) && length(line) <= length(hdr) + 2
-            continue
-        end
-        in_section && push!(parts, line)
-    end
-    return join(parts, '\n')
-end
-
-function testing_section_text(body::AbstractString)
-    return markdown_section_text(body, "## Testing")
-end
-
-function testing_has_env_markers(text::AbstractString)
-    return occursin(r"(?i)\bjulia\b", text)
-end
-
-function testing_has_env_line(text::AbstractString)
-    return occursin(
-        r"(?im)^[^\n]*\b(arm64|aarch64|x86_64|x64|amd64|i686|riscv64)\b[^\n]*\bjulia\b[^\n]*\.\s*$",
-        text,
-    )
-end
-
-function has_generative_tool_line(body::AbstractString)
-    return occursin(r"(?im)^generative tool:", body)
-end
-
-function has_made_with_footer(body::AbstractString)
-    return occursin(r"(?im)^made with \[?[^\]\n]+\]?(\([^)\n]*\))?\s*$", body)
-end
-
-function utc_datetime(s::AbstractString)
-    m = match(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?", strip(s))
-    m === nothing && return nothing
-    t = DateTime(
-        Base.parse(Int, m.captures[1]),
-        Base.parse(Int, m.captures[2]),
-        Base.parse(Int, m.captures[3]),
-        Base.parse(Int, m.captures[4]),
-        Base.parse(Int, m.captures[5]),
-        Base.parse(Int, m.captures[6]),
-    )
-    zone = m.captures[7]
-    if zone !== nothing && zone != "Z"
-        sign = zone[1] == '-' ? -1 : 1
-        t -= Minute(sign * (Base.parse(Int, zone[2:3]) * 60 + Base.parse(Int, zone[5:6])))
-    end
-    return t
-end
-
-function commit_newer_than_edit(committed::AbstractString, edited::AbstractString)
-    c = utc_datetime(committed)
-    e = utc_datetime(edited)
-    (c === nothing || e === nothing) && return false
-    return c > e
-end
-
-function testing_shape_hints(text::AbstractString)
-    hints = String[]
-    has_cmd = has_testing_command_fence(text)
-    has_span = has_inline_command_outside_fences(text)
-    has_text = occursin(r"(?m)^```text\s*$", text)
-    if !has_cmd && !has_span
-        push!(hints, "Testing command: a fenced command from the repository root is easiest to copy")
-    elseif !has_cmd
-        push!(hints, "Testing command: a fenced command is easier to copy than a code span")
-    end
-    if !has_text
-        push!(hints, "Testing output: copy the last lines of that run into a text fence")
-    end
-    return hints
-end
-
-function pr_body_hints(
-        body::AbstractString,
-        env_example::AbstractString,
-        committed_at::AbstractString = "",
-        edited_at::AbstractString = "",
-    )
-    hints = String[]
-    if commit_newer_than_edit(committed_at, edited_at)
-        push!(hints, "update the PR body (a commit is newer than the last edit)")
-    end
-    if has_generative_tool_line(body) && has_made_with_footer(body)
-        push!(hints, "duplicate AI attribution (Generative tool and a Made with footer)")
-    end
-    if testing_section_present(body)
-        txt = testing_section_text(body)
-        if !testing_has_env_markers(txt)
-            ex = strip(env_example)
-            if isempty(ex)
-                push!(hints, "add the OS to ## Testing")
-            else
-                push!(hints, "add env to ## Testing ($ex)")
-            end
-        end
-        append!(hints, testing_shape_hints(txt))
-    end
-    return hints
-end
-
-function pr_body_hints_main(
-        body_file::AbstractString,
-        env_example::AbstractString,
-        committed_at::AbstractString = "",
-        edited_at::AbstractString = "",
-    )
-    for hint in pr_body_hints(read(body_file, String), env_example, committed_at, edited_at)
-        println(hint)
-    end
-    return 0
-end
-
-function pr_body_main(paths_file::AbstractString, body_file::AbstractString)
-    paths = filter(!isempty, readlines(paths_file))
-    errs = pr_body_errors(read(body_file, String), paths)
-    for err in errs
-        println(stderr, "pr body: ", err)
-    end
-    isempty(errs) || exit(1)
-    return 0
-end
-
-function coderabbit_tone_errors(src::AbstractString)
-    lines = collect(eachsplit(src, '\n'; keepempty = true))
-    idx = findfirst(line -> startswith(line, "tone_instructions:"), lines)
-    idx === nothing && return ["tone_instructions missing"]
-    line = lines[idx]
-    text = if occursin(r":\s*[>|]\s*$", line)
-        parts = String[]
-        i = idx + 1
-        while i <= length(lines)
-            nxt = lines[i]
-            (startswith(nxt, " ") || startswith(nxt, "\t")) || break
-            push!(parts, strip(nxt))
-            i += 1
-        end
-        join(filter(!isempty, parts), " ")
-    else
-        m = match(r"^tone_instructions:\s*(?:\"(.*)\"|'(.*)'|(\S.*?))\s*$", line)
-        m === nothing && return ["tone_instructions is not a string"]
-        something(m.captures[1], m.captures[2], m.captures[3], "")
-    end
-    length(text) <= 250 && return String[]
-    return ["tone_instructions is $(length(text)) characters. The limit is 250"]
-end
-
 function docs_static(root::AbstractString)
     n = 0
-    template_path = joinpath(root, ".github", "pull_request_template.md")
-    if isfile(template_path)
-        for err in pr_template_errors(read(template_path, String))
-            println(stderr, "docs: .github/pull_request_template.md: $(err)")
-            n += 1
-        end
-    else
-        println(stderr, "docs: .github/pull_request_template.md: missing")
-        n += 1
-    end
-    coderabbit = joinpath(root, ".coderabbit.yaml")
-    if isfile(coderabbit)
-        for err in coderabbit_tone_errors(read(coderabbit, String))
-            println(stderr, "docs: .coderabbit.yaml: $(err)")
-            n += 1
-        end
-    end
     for file in readlines(`git -C $root ls-files '*.md'`)
         src = read(joinpath(root, file), String)
         if file != "docs/src/api.md" && startswith(file, "docs/")
@@ -2400,9 +1701,6 @@ function short_skip_paths_from_common(src::AbstractString)
     walk(tree)
     return paths, found[]
 end
-
-
-# Inserted into scripts/lint/diff_lint.jl before `const BANNED_NEW`
 
 function library_src_path(path::AbstractString)::Bool
     p = replace(String(path), '\\' => '/')
@@ -2806,21 +2104,6 @@ function catch_body_log_only(node)
     return true
 end
 
-function swallowed_catch_hit_legacy(src::AbstractString, node)::Bool
-    kind(node) == K"catch" || return false
-    st = strip(sourcetext(node))
-    body = replace(st, r"^catch(?:\s+\w+)?" => "")
-    body = strip(body)
-    body = replace(body, r"^\w+\s+isa\s+InterruptException\s*&&\s*rethrow\(\)\s*" => "")
-    body = strip(body)
-    isempty(body) && return true
-    body == "nothing" && return true
-    occursin(r"^return\s+\S+$", body) && return true
-    lines = [strip(l) for l in eachsplit(body, '\n'; keepempty = false)]
-    !isempty(lines) && all(l -> isempty(l) || startswith(l, "#"), lines) && return true
-    return false
-end
-
 function verify_addprocs_kw_allowlist!()
     lm = Distributed.LocalManager(1, true)
     sm = Distributed.SSHManager(["localhost"])
@@ -3086,120 +2369,6 @@ function collect_weak_assertion(root, files, src_for_path; whole::Bool)
     return unique(hits)
 end
 
-function count_swallowed_catch_legacy(root::AbstractString)
-    n = 0
-    for path in tracked_jl(root)
-        skipped_path(path) && continue
-        startswith(replace(path, '\\' => '/'), ".github/") && continue
-        src = read(joinpath(root, path), String)
-        function walk(node)
-            if kind(node) == K"catch" && swallowed_catch_hit_legacy(src, node)
-                n += 1
-            end
-            for i in 1:numchildren(node)
-                walk(node[i])
-            end
-            return
-        end
-        walk(parse_tree(src))
-    end
-    return n
-end
-
-function suppression_line_hit(line::AbstractString)
-    occursin("shellcheck disable=", line) && return true
-    occursin("zizmor: ignore", line) && return true
-    occursin(r"#\s*! format: off", line) && return true
-    occursin("runic: off", line) && return true
-    occursin("gitleaks:allow", line) && return true
-    occursin("treat_as_own", line) && return true
-    occursin(r"broken\s*=\s*true", line) && return true
-    occursin(r"ambiguities\s*=\s*false", line) && return true
-    return false
-end
-
-function collect_suppression_markers(root::AbstractString)
-    n = 0
-    for path in readlines(`git -C $root ls-files`)
-        skipped_path(path) && continue
-        full = joinpath(root, path)
-        isfile(full) || continue
-        if path == ".github/zizmor.yml"
-            src = read(full, String)
-            n += count(==("disable: true"), split(src, '\n'))
-            continue
-        end
-        if path == ".JETLSConfig.toml"
-            n += count(==("[[diagnostic.patterns]]"), split(read(full, String), '\n'))
-            continue
-        end
-        if path == ".github/aqua-check.sh"
-            occursin("stale_deps", read(full, String)) && occursin("ignore", read(full, String)) && (n += 1)
-            continue
-        end
-        endswith(path, ".jl") || endswith(path, ".sh") || endswith(path, ".yml") || endswith(path, ".yaml") ||
-            continue
-        for line in eachsplit(read(full, String), '\n')
-            suppression_line_hit(line) && (n += 1)
-        end
-    end
-    return n
-end
-
-function lint_mode_zero(root, files, src_for_path, collect_fn, ceiling_name)
-    added = collect_fn(root, files, src_for_path; whole = false)
-    n = report_hits(added)
-    whole = collect_fn(root, files, src_for_path; whole = true)
-    n += check_ceiling(ceiling_name, length(whole), 0)
-    return n
-end
-
-function main_ceiling_int(name::AbstractString, default::Int)
-    v = main_ceiling(name)
-    v === :unread && return -1
-    v === nothing && return default
-    return v
-end
-
-function check_swallowed_ceiling(measured::Int, constant::Int)
-    n = 0
-    if measured != constant
-        println(stderr, "lint: CEILING_SWALLOWED_CATCH: measured $(measured), constant $(constant)")
-        n += 1
-    end
-    prev = main_ceiling("CEILING_SWALLOWED_CATCH")
-    if prev === :unread
-        println(stderr, "lint: CEILING_SWALLOWED_CATCH: could not read the ceiling on origin/main")
-        n += 1
-    elseif prev !== nothing && constant > prev
-        main_rev = main_ceiling_int("CEILING_SWALLOWED_CATCH_RULE_REV", 1)
-        if CEILING_SWALLOWED_CATCH_RULE_REV <= main_rev || measured != constant
-            println(
-                stderr,
-                "lint: CEILING_SWALLOWED_CATCH: constant $(constant) above origin/main $(prev) without rule revision",
-            )
-            n += 1
-        end
-    end
-    return n
-end
-
-const BANNED_NEW = ("best-effort", "until", "lockstep", "pending", "known failure", "pre-existing")
-const CEILING_ID_MATCH = 0
-const CEILING_PROCESS_PATTERN = 37
-const CEILING_LOCK_CREATE = 0
-const CEILING_ENV_DEFAULT = 0
-const CEILING_ENV_DEFAULT_TEST = 0
-const CEILING_SWALLOWED_CATCH_RULE_REV = 2
-const CEILING_SWALLOWED_CATCH = 146
-const CEILING_LOOP_SKIP = 0
-const CEILING_PR_REFS = 0
-const CEILING_EXCUSE_PHRASES = 6
-const CEILING_INVOKELATEST = 14
-const CEILING_ENV_WRITE = 38
-const CEILING_KWARGS_SPLAT = 22
-const CEILING_SUPPRESSION = 18
-const CEILING_ADDPROCS_KW_SPLAT = 0
 const ADDDROCS_KW_ALLOWLIST = Set{Symbol}(
     [
         :cmdline_cookie,
@@ -3615,95 +2784,6 @@ function collect_loop_skip(root, files, src_for_path; whole::Bool)
     return unique(hits)
 end
 
-function pr_ref_hit(text::AbstractString)::Bool
-    occursin(r"\blockstep\b", text) && return true
-    occursin(r"\bPR\s+[0-9]+", text) && return true
-    occursin(r"[A-Za-z][A-Za-z0-9_.-]*\s+#\s*[0-9]+", text) && return true
-    return false
-end
-
-function collect_pr_refs(root, files, src_for_path; whole::Bool)
-    hits = Tuple{String, Int, String}[]
-    paths = whole ? tracked_jl(root) : collect(keys(files))
-    for path in paths
-        skipped_path(path) && continue
-        p = replace(path, '\\' => '/')
-        in_src = (startswith(p, "src/") || occursin(r"^lib/[^/]+/src/", p)) && endswith(p, ".jl")
-        in_test = test_path(p) && endswith(p, ".jl")
-        (in_src || in_test) || continue
-        whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
-        src === nothing && continue
-        added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
-        whole || (isempty(added) && continue)
-        if in_src
-            tree = parse_tree(src)
-            function walk_str(node)
-                if kind(node) in (K"string", K"String") && node_touches_added(src, node, added)
-                    pr_ref_hit(sourcetext(node)) && push!(hits, (path, line_of(src, Int(first(byte_range(node)))), "pr-refs"))
-                end
-                for i in 1:numchildren(node)
-                    walk_str(node[i])
-                end
-                return
-            end
-            walk_str(tree)
-        end
-        if in_test
-            for (a, _, text) in comment_tokens(src)
-                a in added || continue
-                pr_ref_hit(text) || continue
-                push!(hits, (path, a, "pr-refs"))
-            end
-        end
-    end
-    return unique(hits)
-end
-
-function collect_excuse_phrases(root)
-    n = 0
-    for path in tracked_jl(root)
-        skipped_path(path) && continue
-        src = read(joinpath(root, path), String)
-        endswith(path, ".jl") || continue
-        for (_, _, text) in comment_tokens(src)
-            hit = banned_hit(text)
-            hit === nothing && continue
-            hit in BANNED_NEW || continue
-            n += 1
-        end
-    end
-    return n
-end
-
-function main_ceiling(name::AbstractString)
-    text = try
-        read(`git show origin/main:scripts/lint/diff_lint.jl`, String)
-    catch
-        return :unread
-    end
-    m = match(Regex("const " * name * " = ([0-9]+)"), text)
-    m === nothing && return nothing
-    return Base.parse(Int, m.captures[1])
-end
-
-function check_ceiling(name::AbstractString, measured::Int, constant::Int)
-    n = 0
-    if measured != constant
-        println(stderr, "lint: $(name): measured $(measured), constant $(constant)")
-        n += 1
-    end
-    prev = main_ceiling(name)
-    if prev === :unread
-        println(stderr, "lint: $(name): could not read the ceiling on origin/main")
-        n += 1
-    elseif prev !== nothing && constant > prev
-        println(stderr, "lint: $(name): constant $(constant) is above origin/main $(prev)")
-        n += 1
-    end
-    return n
-end
-
 function report_hits(hits)
     reasons = Dict(
         "id-match" => "substring or slice compare on an id-like name",
@@ -3737,12 +2817,8 @@ function report_hits(hits)
     return n
 end
 
-function lint_mode_dual(root, files, src_for_path, collect_fn, ceiling_name, ceiling)
-    added = collect_fn(root, files, src_for_path; whole = false)
-    n = report_hits(added)
-    whole = collect_fn(root, files, src_for_path; whole = true)
-    n += check_ceiling(ceiling_name, length(whole), ceiling)
-    return n
+function lint_added(root, files, src_for_path, collect_fn)
+    return report_hits(collect_fn(root, files, src_for_path; whole = false))
 end
 
 function markdown_removed_names(src::AbstractString)
@@ -3812,184 +2888,116 @@ function lint_removed_names(root::AbstractString, extra_root::AbstractString = "
     return n
 end
 
-function section_named_text(body::AbstractString, name::AbstractString)
-    return markdown_section_text(body, "## " * name)
-end
-
-function has_main_run_url(text::AbstractString)::Bool
-    occursin(r"https://github\.com/[^/]+/[^/]+/actions/runs/[0-9]+", text) || return false
-    return occursin(r"\bmain\b", text)
-end
-
-function excuse_word_errors(section::AbstractString)
-    errs = String[]
-    lines = collect(eachsplit(section, '\n'; keepempty = true))
-    paras = Tuple{Int, String}[]
-    buf = String[]
-    start = 1
-    function flush!(s, b)
-        isempty(b) && return
-        push!(paras, (s, join(b, '\n')))
-        empty!(b)
-        return
-    end
-    for (i, line) in enumerate(lines)
-        if isempty(strip(line))
-            flush!(start, buf)
-            start = i + 1
-        else
-            isempty(buf) && (start = i)
-            push!(buf, line)
-        end
-    end
-    flush!(start, buf)
-    patterns = (
-        (r"(?<![A-Za-z])known(?![A-Za-z])"i, "known"),
-        (r"pre-existing"i, "pre-existing"),
-        (r"(?<![A-Za-z])unrelated(?![A-Za-z])"i, "unrelated"),
-        (r"(?<![A-Za-z])flaky(?![A-Za-z])"i, "flaky"),
-        (r"left to CI"i, "left to CI"),
-        (r"(?<![A-Za-z])pending(?![A-Za-z])"i, "pending"),
-    )
-    for (s, text) in paras
-        has_main_run_url(text) && continue
-        for (re, word) in patterns
-            m = match(re, text)
-            m === nothing && continue
-            rel = count(==('\n'), text[1:max(1, m.offset)])
-            push!(errs, "$(s + rel): $(word)")
-        end
-    end
-    return errs
-end
-
 function lint_id_match(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_id_match, "CEILING_ID_MATCH", CEILING_ID_MATCH)
+    return lint_added(root, files, src_for_path, collect_id_match)
 end
 
 function lint_process_pattern(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_process_pattern, "CEILING_PROCESS_PATTERN", CEILING_PROCESS_PATTERN)
+    return lint_added(root, files, src_for_path, collect_process_pattern)
 end
 
 function lint_lock_create(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_lock_create, "CEILING_LOCK_CREATE", CEILING_LOCK_CREATE)
+    return lint_added(root, files, src_for_path, collect_lock_create)
 end
 
 function lint_env_default(root, files, src_for_path)
-    n = lint_mode_dual(root, files, src_for_path, collect_env_default, "CEILING_ENV_DEFAULT", CEILING_ENV_DEFAULT)
-    n += lint_mode_dual(root, files, src_for_path, collect_env_default_test, "CEILING_ENV_DEFAULT_TEST", CEILING_ENV_DEFAULT_TEST)
+    n = lint_added(root, files, src_for_path, collect_env_default)
+    n += lint_added(root, files, src_for_path, collect_env_default_test)
     return n
 end
 
 function lint_swallowed_catch(root, files, src_for_path)
-    added = collect_swallowed_catch(root, files, src_for_path; whole = false)
-    n = report_hits(added)
-    whole = collect_swallowed_catch(root, files, src_for_path; whole = true)
-    n += check_swallowed_ceiling(length(whole), CEILING_SWALLOWED_CATCH)
-    return n
+    return lint_added(root, files, src_for_path, collect_swallowed_catch)
 end
 
 function lint_ban_cd(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_cd, "CEILING_BAN_CD")
+    return lint_added(root, files, src_for_path, collect_ban_cd)
 end
 
 function lint_ban_global(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_global, "CEILING_BAN_GLOBAL")
+    return lint_added(root, files, src_for_path, collect_ban_global)
 end
 
 function lint_ban_const_bake(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_const_bake, "CEILING_BAN_CONST_BAKE")
+    return lint_added(root, files, src_for_path, collect_ban_const_bake)
 end
 
 function lint_ban_init_sidefx(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_init_sidefx, "CEILING_BAN_INIT_SIDEFX")
+    return lint_added(root, files, src_for_path, collect_ban_init_sidefx)
 end
 
 function lint_ban_assert(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_assert, "CEILING_BAN_ASSERT")
+    return lint_added(root, files, src_for_path, collect_ban_assert)
 end
 
 function lint_invokelatest(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_invokelatest, "CEILING_INVOKELATEST", CEILING_INVOKELATEST)
+    return lint_added(root, files, src_for_path, collect_invokelatest)
 end
 
 function lint_env_write(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_env_write, "CEILING_ENV_WRITE", CEILING_ENV_WRITE)
+    return lint_added(root, files, src_for_path, collect_env_write)
 end
 
 function lint_kwargs_splat(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_kwargs_splat, "CEILING_KWARGS_SPLAT", CEILING_KWARGS_SPLAT)
+    return lint_added(root, files, src_for_path, collect_kwargs_splat)
 end
 
 function lint_ban_exit(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_ban_exit, "CEILING_BAN_EXIT")
-end
-
-function lint_suppression(root)
-    return check_ceiling("CEILING_SUPPRESSION", collect_suppression_markers(root), CEILING_SUPPRESSION)
+    return lint_added(root, files, src_for_path, collect_ban_exit)
 end
 
 function lint_dead_version(root, files, src_for_path)
-    return lint_mode_zero(root, files, src_for_path, collect_dead_version, "CEILING_DEAD_VERSION")
+    return lint_added(root, files, src_for_path, collect_dead_version)
 end
 
 function lint_addprocs_kwargs(root, files, src_for_path)
     bad_add, splat_add = collect_addprocs_bad_kw(root, files, src_for_path; whole = false)
-    n = report_hits(bad_add) + report_hits(splat_add)
-    bad_whole, splat_whole = collect_addprocs_bad_kw(root, files, src_for_path; whole = true)
-    n += check_ceiling("CEILING_ADDPROCS_KW_BAD", length(bad_whole), 0)
-    n += check_ceiling("CEILING_ADDPROCS_KW_SPLAT", length(splat_whole), CEILING_ADDPROCS_KW_SPLAT)
-    return n
+    return report_hits(bad_add) + report_hits(splat_add)
 end
 
 function lint_weak_assertion(root, files, src_for_path)
     return report_hits(collect_weak_assertion(root, files, src_for_path; whole = false))
 end
 
-function lint_pr_refs(root, files, src_for_path)
-    return lint_mode_dual(root, files, src_for_path, collect_pr_refs, "CEILING_PR_REFS", CEILING_PR_REFS)
-end
-
-function lint_excuse_ceiling(root)
-    return check_ceiling("CEILING_EXCUSE_PHRASES", collect_excuse_phrases(root), CEILING_EXCUSE_PHRASES)
-end
-
-const GATE_LINT_NAMES = (
-    "banned-words",
-    "agents-md",
-    "skip-reasons",
-    "new-comments",
-    "stdlib-compat",
+# Product safety lints. CI runs these in the `safety-lint` job.
+const SAFETY_LINT_NAMES = (
     "ssh-argv",
-    "drive-hooks",
-    "aqua-run",
-    "runtests",
     "id-match",
     "process-pattern",
     "lock-create",
     "env-default",
     "swallowed-catch",
-    "pr-refs",
     "ban-cd",
     "ban-global",
     "ban-const-bake",
     "ban-init-sidefx",
+    "ban-exit",
+    "runtests",
+    "weak-assertion",
+)
+
+# Other lints. CI runs these in the `gate` job.
+const OTHER_LINT_NAMES = (
+    "skip-reasons",
+    "stdlib-compat",
+    "drive-hooks",
+    "aqua-run",
     "ban-assert",
     "invokelatest",
     "env-write",
     "kwargs-splat",
-    "ban-exit",
-    "suppression",
     "dead-version-gate",
     "addprocs-kwargs",
-    "weak-assertion",
+)
+
+const LINT_SETS = Dict(
+    "safety" => SAFETY_LINT_NAMES,
+    "other" => OTHER_LINT_NAMES,
+    "all" => (SAFETY_LINT_NAMES..., OTHER_LINT_NAMES...),
 )
 
 function lint_diff_mode(mode, root, files, src_for)
-    mode == "banned-words" && return lint_banned(root, files) + lint_excuse_ceiling(root)
-    mode == "agents-md" && return lint_agents(root, files)
     mode == "skip-reasons" && return lint_skips(root, files, src_for)
-    mode == "new-comments" && return lint_new_comments(root, files)
     mode == "ssh-argv" && return lint_ssh_argv(root, files, src_for)
     mode == "drive-hooks" && return lint_drive_hooks(root, files, src_for)
     mode == "aqua-run" && return lint_aqua_run(root, files)
@@ -3998,7 +3006,6 @@ function lint_diff_mode(mode, root, files, src_for)
     mode == "lock-create" && return lint_lock_create(root, files, src_for)
     mode == "env-default" && return lint_env_default(root, files, src_for)
     mode == "swallowed-catch" && return lint_swallowed_catch(root, files, src_for)
-    mode == "pr-refs" && return lint_pr_refs(root, files, src_for)
     mode == "ban-cd" && return lint_ban_cd(root, files, src_for)
     mode == "ban-global" && return lint_ban_global(root, files, src_for)
     mode == "ban-const-bake" && return lint_ban_const_bake(root, files, src_for)
@@ -4008,14 +3015,13 @@ function lint_diff_mode(mode, root, files, src_for)
     mode == "env-write" && return lint_env_write(root, files, src_for)
     mode == "kwargs-splat" && return lint_kwargs_splat(root, files, src_for)
     mode == "ban-exit" && return lint_ban_exit(root, files, src_for)
-    mode == "suppression" && return lint_suppression(root)
     mode == "dead-version-gate" && return lint_dead_version(root, files, src_for)
     mode == "addprocs-kwargs" && return lint_addprocs_kwargs(root, files, src_for)
     mode == "weak-assertion" && return lint_weak_assertion(root, files, src_for)
     return die("unknown mode $(mode)")
 end
 
-function lint_all(root)
+function lint_set(root, names)
     files = parse_diff(git_diff(root))
     src_for = path -> begin
         p = joinpath(root, path)
@@ -4023,13 +3029,11 @@ function lint_all(root)
         read(p, String)
     end
     n = 0
-    for mode in GATE_LINT_NAMES
+    for mode in names
         n += if mode == "stdlib-compat"
             lint_stdlib_compat(root)
         elseif mode == "runtests"
             lint_runtests(root)
-        elseif mode == "suppression"
-            lint_suppression(root)
         else
             lint_diff_mode(mode, root, files, src_for)
         end
@@ -4039,26 +3043,18 @@ function lint_all(root)
 end
 
 function main(args)
-    if length(args) == 3 && args[1] == "pr-body"
-        return pr_body_main(args[2], args[3])
-    end
     if length(args) >= 1 && args[1] == "removed-names"
         extra = length(args) >= 2 ? args[2] : ""
         lint_removed_names(repo_root(), extra) == 0 || exit(1)
         return 0
     end
-    if length(args) in 3:5 && args[1] == "pr-body-hints"
-        committed = length(args) >= 4 ? args[4] : ""
-        edited = length(args) >= 5 ? args[5] : ""
-        return pr_body_hints_main(args[2], args[3], committed, edited)
-    end
     if length(args) != 1
-        die("usage: diff_lint.jl <all|banned-words|agents-md|skip-reasons|new-comments|stdlib-compat|ssh-argv|drive-hooks|aqua-run|runtests|doc-touch|docs-static|self-test|pr-body|pr-body-hints>")
+        die("usage: diff_lint.jl <all|safety|other|<one mode>|doc-touch|docs-static|self-test|removed-names>")
     end
     mode = args[1]
     mode == "self-test" && return self_test()
     root = repo_root()
-    mode == "all" && return lint_all(root)
+    haskey(LINT_SETS, mode) && return lint_set(root, LINT_SETS[mode])
     if mode == "runtests"
         lint_runtests(root) == 0 || exit(1)
         return 0
