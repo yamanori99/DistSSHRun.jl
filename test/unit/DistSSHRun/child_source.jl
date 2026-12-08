@@ -3,7 +3,9 @@ using Test
 # Oracle: expressions and source strings that DistSSHRun sends to a worker or a
 # child process, generated from fixed inputs, equal the files under
 # `test/fixtures/child_source/`. Exprs are compared as printed with line
-# numbers removed, so a file move does not change them.
+# numbers removed, so a file move does not change them. A golden file ends
+# in one newline; whether the source itself ends in a newline is pinned in
+# `ends_in_newline`.
 #
 # Each one must also run without DistSSHRun (see the safety skill): no
 # embedded `Module` or `GlobalRef`, and no free name that is a DistSSHRun
@@ -12,7 +14,16 @@ using Test
 
 @testset "child process sources" begin
     R = DistSSHRun
-    golden(name) = read(_fixture(joinpath("child_source", name)), String)
+    golden(name) = rstrip(read(_fixture(joinpath("child_source", name)), String), '\n')
+    body(text) = rstrip(text, '\n')
+    ends_in_newline = Set(
+        [
+            "go_slot_loader_src.txt",
+            "julia_sysimage_identity_eval.txt",
+            "project_deps_probe_expr.txt",
+            "tar_pull_filtered.txt",
+        ],
+    )
     expr_text(ex) = string(Base.remove_linenums!(deepcopy(ex)))
 
     exprs = [
@@ -33,10 +44,12 @@ using Test
     ]
 
     @testset "golden $name" for (name, ex) in exprs
-        @test expr_text(ex) == golden(name)
+        @test body(expr_text(ex)) == golden(name)
+        @test endswith(expr_text(ex), '\n') == (name in ends_in_newline)
     end
     @testset "golden $name" for (name, src) in sources
-        @test src == golden(name)
+        @test body(src) == golden(name)
+        @test endswith(src, '\n') == (name in ends_in_newline)
     end
     @testset "golden remote_stdlib_julia_e.txt" begin
         sh = R._remote_stdlib_julia_e(
@@ -44,7 +57,8 @@ using Test
             "using Tar; print(1)";
             args = ["'~/App'"],
         )
-        @test sh == golden("remote_stdlib_julia_e.txt")
+        @test body(sh) == golden("remote_stdlib_julia_e.txt")
+        @test !endswith(sh, '\n')
     end
 
     function bound_names!(acc::Set{Symbol}, x)
