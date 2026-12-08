@@ -7,18 +7,38 @@ using Test
 # directories, and so does `git_send_list`.
 
 function _send_set_tree!(root)
-    w(rel, s = "x\n") = (p = joinpath(root, rel); mkpath(dirname(p)); write(p, s))
-    w("Project.toml", "name = \"SendSet\"\n")
-    w(".gitignore", "*.log\n!keep.log\nbuild/\ndata/*\n!data/keep.csv\ncache\n")
-    w("src/SendSet.jl", "module SendSet end\n")
-    w("run.log"); w("keep.log")
-    w("build/out.o"); w("src/build/gen.jl")
-    w("data/a.csv"); w("data/keep.csv")
-    w("cache"); w("sub/cache/x.txt")
-    w("sub/.gitignore", "*.tmp\n!important.tmp\nlocal/\n")
-    w("sub/a.tmp"); w("sub/important.tmp"); w("sub/local/x.jl"); w("sub/b.jl")
-    w("sub/deep/c.tmp"); w("sub/deep/d.jl")
-    w("names/a b.txt"); w("names/weird#\$&(1).jl"); w("names/ü.txt"); w("names/!bang.txt"); w("names/[x].txt"); w("names/-dash.txt")
+    files = [
+        "Project.toml" => "name = \"SendSet\"\n",
+        ".gitignore" => "*.log\n!keep.log\nbuild/\ndata/*\n!data/keep.csv\ncache\n",
+        "src/SendSet.jl" => "module SendSet end\n",
+        "run.log" => "x\n",
+        "keep.log" => "x\n",
+        "build/out.o" => "x\n",
+        "src/build/gen.jl" => "x\n",
+        "data/a.csv" => "x\n",
+        "data/keep.csv" => "x\n",
+        "cache" => "x\n",
+        "sub/cache/x.txt" => "x\n",
+        "sub/.gitignore" => "*.tmp\n!important.tmp\nlocal/\n",
+        "sub/a.tmp" => "x\n",
+        "sub/important.tmp" => "x\n",
+        "sub/local/x.jl" => "x\n",
+        "sub/b.jl" => "x\n",
+        "sub/deep/c.tmp" => "x\n",
+        "sub/deep/d.jl" => "x\n",
+        "names/a b.txt" => "x\n",
+        "names/weird#\$&(1).jl" => "x\n",
+        "names/ü.txt" => "x\n",
+        "names/!bang.txt" => "x\n",
+        "names/[x].txt" => "x\n",
+        "names/-dash.txt" => "x\n",
+    ]
+    for (rel, text) in files
+        path = joinpath(root, rel)
+        mkpath(dirname(path))
+        write(path, text)
+    end
+    return nothing
 end
 
 @testset "send file set" begin
