@@ -1,0 +1,64 @@
+import TOML
+try
+    let blas = Ref("not loaded"), blas_threads = Ref("not loaded")
+        for (pkg, mod) in Base.loaded_modules
+            pkg.name == "LinearAlgebra" || continue
+            try
+                libs = mod.BLAS.get_config().loaded_libs
+                if !isempty(libs)
+                    blas[] = string(first(libs).libname)
+                end
+                blas_threads[] = string(mod.BLAS.get_num_threads())
+            catch
+                blas[] = "not loaded"
+                blas_threads[] = "not loaded"
+            end
+        end
+        snap = Dict{String, String}(
+            "version" => string(VERSION),
+            "commit" => string(Base.GIT_VERSION_INFO.commit),
+            "cpu" => string(Sys.CPU_NAME),
+            "machine" => string(Sys.MACHINE),
+            "kernel" => string(Sys.KERNEL),
+            "nthreads" => string(Threads.nthreads()),
+            "hostname" => string(gethostname()),
+            "blas" => blas[],
+            "blas_threads" => blas_threads[],
+        )
+        # Same walk as `_julia_install_name`. This script cannot load DistSSHRun.
+        if isabspath(Sys.BINDIR)
+            dir = Sys.BINDIR
+            parent = dirname(dir)
+            while parent != dir
+                name = basename(parent)
+                if startswith(name, "julia-")
+                    snap["install"] = name
+                    break
+                end
+                dir = parent
+                parent = dirname(dir)
+            end
+        end
+        dir = get(ENV, "DISTSSH_OUTPUT_DIR", pwd())
+        dest = joinpath(dir, ".distssh")
+        mkpath(dest)
+        open(joinpath(dest, "provenance-slot.toml"), "w") do io
+            TOML.print(io, snap)
+        end
+    end
+catch err
+    let io = stderr
+        println(io, "DistSSH go-slot provenance loader failed:")
+        showerror(io, err)
+        println(io)
+    end
+    try
+        dir = get(ENV, "DISTSSH_OUTPUT_DIR", pwd())
+        dest = joinpath(dir, ".distssh")
+        mkpath(dest)
+        open(joinpath(dest, "provenance-slot.toml"), "w") do io
+            TOML.print(io, Dict("error" => sprint(showerror, err)))
+        end
+    catch
+    end
+end

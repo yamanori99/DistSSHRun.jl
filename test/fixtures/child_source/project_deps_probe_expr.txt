@@ -1,0 +1,43 @@
+path_specs = [("Dep", "../Dep", "../Dep"), ("Tool", "~/dev/Tool", "~/dev/Tool")]
+function _distssh_probe_has_project(dir)
+    for n in ("Project.toml", "JuliaProject.toml")
+        isfile(joinpath(dir, n)) && return true
+    end
+    return false
+end
+function _distssh_probe_resolve(root, p)
+    if isabspath(p)
+        return p
+    elseif !isempty(p) && p[1] == '~'
+        return expanduser(p)
+    else
+        return joinpath(root, p)
+    end
+end
+root = dirname(Base.active_project())
+missing_raw = String[]
+for (_, raw, probe) in path_specs
+    loc = _distssh_probe_resolve(root, probe)
+    if !isdir(loc) || !_distssh_probe_has_project(loc)
+        push!(missing_raw, raw)
+    end
+end
+if !isempty(missing_raw)
+    shown = join(missing_raw[1:min(end, 5)], ", ")
+    extra = length(missing_raw) > 5 ? ", …" : ""
+    error("missing path (" * shown * extra * ")")
+end
+using Pkg
+missing = String[]
+for (uuid, info) in Pkg.dependencies()
+    info.is_tracking_path && continue
+    name = String(info.name)
+    isempty(name) && continue
+    Base.locate_package(Base.PkgId(uuid, name)) === nothing && push!(missing, name)
+end
+if !isempty(missing)
+    shown = join(missing[1:min(end, 5)], ", ")
+    extra = length(missing) > 5 ? ", …" : ""
+    error("not instantiated (" * shown * extra * ")")
+end
+print("ok")

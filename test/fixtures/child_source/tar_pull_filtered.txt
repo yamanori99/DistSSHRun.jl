@@ -1,0 +1,19 @@
+using Tar
+root = ARGS[1]
+wanted = Set{String}()
+for part in split(read(stdin, String), '\0')
+    isempty(part) || push!(wanted, part)
+end
+parents = Set{String}()
+for w in wanted
+    parts = split(w, '/')
+    for i in 1:(length(parts) - 1)
+        push!(parents, join(parts[1:i], '/'))
+    end
+end
+function keep(path)
+    rel = replace(relpath(path, root), '\\' => '/')
+    rel == "." && return true
+    return rel in wanted || rel in parents
+end
+Tar.create(keep, root, stdout)
