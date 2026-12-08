@@ -4,8 +4,8 @@ to that directory.
 
 Sources, cursor/plugins e58dd043600587dbaf58ba315e7f2b38373eeb43:
 
-- no-comments, correct, benchmark-checklist, tdd: `pstack/skills/<name>/SKILL.md`. Copyright (c) 2026 Lauren Tan. The harness copy of no-comments was not mixed in.
-- deslop, verify-this: `cursor-team-kit/skills/<name>/SKILL.md`. Copyright (c) 2026 Cursor.
+- correct, benchmark-checklist, tdd: `pstack/skills/<name>/SKILL.md`. Copyright (c) 2026 Lauren Tan.
+- verify-this: `cursor-team-kit/skills/<name>/SKILL.md`. Copyright (c) 2026 Cursor.
 - advisor: `advisor/skills/advisor/SKILL.md`. Copyright (c) 2026 Cursor.
 - docs-reliability: `agent-compatibility/agents/docs-reliability-review.md`. Copyright (c) 2026 Cursor. The score and the fan-out were not copied.
 - continual-learning: `continual-learning/skills/continual-learning/SKILL.md`, also poteto/plugins 74dd2291e8e37b12fd6dc49b2acbd655c6bdaf12. Copyright (c) 2026 Cursor. The hook and the AGENTS.md update were not copied.

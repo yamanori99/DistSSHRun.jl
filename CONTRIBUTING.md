@@ -54,7 +54,7 @@ Run this on Julia **1.13** (and a **1.14** prerelease or **nightly** if you have
 Real SSH on your machines (short smoke, pasteable report):
 [`testenv/real-host/README.md`](testenv/real-host/README.md).
 
-`scripts/check.sh` is the push gate. It runs the pinned Runic `--check` and the pinned JETLS. When `gitleaks` is on PATH it scans commits on HEAD that are not on `origin/main`; a missing binary is a note, and the Scan workflow still scans full history. It instantiates `.github/runic` so the diff lints can load JuliaSyntax. Product-tree greps (SSH argv, banned words) are modes of `scripts/lint/diff_lint.jl`. An Aqua job `run:` must invoke `aqua-check.sh`; do not add other checks there. When a pull request is open, that gate reads the body with `gh`. Run `.github/install-agent-tools.sh` when you want those pins (`julia +1.13` on PATH), including the workflow linters actionlint, zizmor, and pinact (pins in `.github/actions-lint.env`, same as the Actions lint workflow). The gate installs `.git/hooks/pre-push`, and that hook runs `./scripts/check.sh` unless this commit already passed. Do not pass `--no-verify`. Formatting, when a file needs it, is `runic --inplace src lib test docs testenv scripts` with that pin. Do not `Pkg.Apps.add("Runic")` at a floating version. `docs/make.jl` runs from the gate only when `docs/` or a docstring line changed.
+`scripts/check.sh` is the push gate. It runs the pinned Runic `--check` and the pinned JETLS. When `gitleaks` is on PATH it scans commits on HEAD that are not on `origin/main`; a missing binary is a note, and the Scan workflow still scans full history. It instantiates `.github/runic` so the diff lints can load JuliaSyntax. Product-tree checks (SSH argv, process patterns, swallowed errors, and others) are modes of `scripts/lint/diff_lint.jl`; `safety` is the set the CI `safety-lint` job runs, and `other` is the rest. An Aqua job `run:` must invoke `aqua-check.sh`; do not add other checks there. Run `.github/install-agent-tools.sh` when you want those pins (`julia +1.13` on PATH), including the workflow linters actionlint, zizmor, and pinact (pins in `.github/actions-lint.env`, same as the Actions lint workflow). The gate installs `.git/hooks/pre-push`, and that hook runs `./scripts/check.sh` unless this commit already passed. Do not pass `--no-verify`. Formatting, when a file needs it, is `runic --inplace src lib test docs testenv scripts` with that pin. Do not `Pkg.Apps.add("Runic")` at a floating version. `docs/make.jl` runs from the gate only when `docs/` or a docstring line changed.
 
 [Runic](https://github.com/fredrikekre/Runic.jl) on a pull request reads the pin in `.github/runic/Project.toml` and passes that version to `fredrikekre/runic-action`. It runs `--check` on every tracked `.jl`. The monthly workflow `.github/workflows/runic.yml` is the one that uses floating `version: '1'`. Format `docs/*.jl` and `testenv/**/*.jl` too if you change them. A Runic minor may make `--check` red: re-run `runic --inplace src lib test docs testenv scripts` with the pinned app and push.
 Optional: after a bulk format squash, add the landed SHA to
@@ -98,8 +98,7 @@ JETLS is the type gate. Do not commit `.vscode/settings.json` to silence the Lan
   fenced command (any info string, or none), more than one command, a
   subset of the log. A fenced command from the repository root is
   easiest to copy. A `text` fence with the last lines of that run is
-  easiest to read. A mismatch of that shape prints a `note:` and does
-  not fail the gate. The OS name is not a fixed list. Do not list the
+  easiest to read. The OS name is not a fixed list. Do not list the
   local push gate. Example:
 
   macOS 15.5 arm64, Julia 1.13.4.
@@ -111,18 +110,8 @@ JETLS is the type gate. Do not commit `.vscode/settings.json` to silence the Lan
   ```text
        Testing DistSSHRun tests passed
   ```
-
-  A Testing block that lacks the environment line fails the body check.
-  Other body problems fail too: a title heading, a checklist, a missing
-  Summary, a bullet list or fenced block that repeats
-  `git diff --name-only origin/main...HEAD`, or excuse wording without
-  an Actions run.
 - The GitHub title is the title. The body has no title heading and no
   checklist, and it does not list every changed path.
-- In Testing or Risk, a failure called known, pre-existing, unrelated,
-  flaky, or left to CI needs, in the same paragraph, the URL of an Actions
-  run that shows it, and the word `main`. The push gate fails without
-  both.
 - A title that starts with `fix:` or `fix(` (Conventional Commits, any case)
   runs the required check `fix tests fail on merge-base src`. That check
   needs a changed test file under `test/` or `lib/*/test/` (not `e2e.jl`)

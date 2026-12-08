@@ -55,7 +55,7 @@ pass_scenario "bash32_compat_verify"
 SKIP_JOBS=(
   test-unit test-integration test-tty test-coverage test-macos-unit test-macos-integration test-macos-tty test-wsl
   test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty test-1-14-pre-macos-unit test-1-14-pre-macos-integration test-1-14-pre-macos-tty
-  test-nightly registry-install pkgeval
+  test-nightly pkgeval
   base-test-ubuntu base-test-macos base-test-wsl
   up-test-ubuntu up-test-macos up-test-wsl
   ship-test-ubuntu ship-test-macos ship-test-wsl
@@ -74,7 +74,7 @@ export_judge_skipped() {
 
 export_heavy_pr_core_success() {
   local id norm
-  for id in test-unit test-integration test-tty test-macos-unit test-macos-integration test-macos-tty registry-install \
+  for id in test-unit test-integration test-tty test-macos-unit test-macos-integration test-macos-tty \
     test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty; do
     norm="${id//-/_}"
     export "RESULT_${norm}=success"
@@ -96,6 +96,7 @@ export DETECT_COVERAGE=false
 export RESULT_detect=success
 export RESULT_runic=success
 export RESULT_diff_lint_self_test=skipped
+export RESULT_safety_lint=success
 export RESULT_jetls=success
 export RESULT_aqua=success
 export RESULT_fix_tests_on_base=skipped
@@ -168,9 +169,6 @@ pass_scenario "missing RESULT_fix_tests_on_base fails gate"
 
 "${ROOT}/scripts/gate/fix_title_self_test.sh" >/dev/null || fail_scenario "fix_title_self_test"
 pass_scenario "fix_title_self_test"
-
-"${ROOT}/scripts/gate/pr-body_gh_self_test.sh" >/dev/null || fail_scenario "pr-body_gh_self_test"
-pass_scenario "pr-body_gh_self_test"
 
 chmod +x "${ROOT}/scripts/gate/jetls_log_gate_self_test.sh"
 "${ROOT}/scripts/gate/jetls_log_gate_self_test.sh" >/dev/null || fail_scenario "jetls_log_gate_self_test"

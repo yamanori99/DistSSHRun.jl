@@ -79,8 +79,6 @@ gate_capture() {
   local detail=""
   if grep -q 'make\.jl skipped' "${log}"; then
     detail="(make.jl skipped)"
-  elif grep -q 'pr body: no pull request' "${log}"; then
-    detail="(no pull request)"
   fi
   rm -f "${log}"
   gate_ok "${label}" "${detail}" "${elapsed}"

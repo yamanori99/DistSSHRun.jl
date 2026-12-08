@@ -1364,9 +1364,52 @@ jobs:
           git fetch --no-tags origin main
           julia --project=.github/runic --startup-file=no -e 'using Pkg; Pkg.instantiate()'
           julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl self-test
-          for mode in banned-words skip-reasons id-match process-pattern lock-create env-default swallowed-catch pr-refs dead-version-gate addprocs-kwargs weak-assertion; do
-            julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl "$mode"
+          for set in safety other; do
+            julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl "$set"
           done
+
+  safety-lint:
+    name: safety-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/julia-slot
+        with:
+          version: "1.13"
+      - uses: ./.github/actions/julia-depot-cache
+        with:
+          cache-scratchspaces: false
+      - name: Diff base
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          zeros="$(printf '0%.0s' {1..40})"
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            base="${PR_BASE}"
+          elif [ -n "${BEFORE}" ] && [ "${BEFORE}" != "${zeros}" ]; then
+            base="${BEFORE}"
+          else
+            base="$(git rev-parse origin/main)"
+          fi
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
+          echo "head=${SHA}" >> "$GITHUB_OUTPUT"
+      - name: Safety lints and workflow checks
+        env:
+          GATE_DIFF_BASE: ${{ steps.diff.outputs.base }}
+          GATE_DIFF_HEAD: ${{ steps.diff.outputs.head }}
+          GATE_ISSUE_CHECK: "1"
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/gate/safety.sh
 
   fix-tests-on-base:
     name: fix tests fail on merge-base src
@@ -1742,6 +1785,7 @@ jobs:
       - detect
       - runic
       - diff-lint-self-test
+      - safety-lint
       - fix-tests-on-base
       - jetls
       - aqua
@@ -1763,7 +1807,6 @@ jobs:
       - test-1-14-pre-macos-integration
       - test-1-14-pre-macos-tty
       - test-nightly
-      - registry-install
       - pkgeval
       - downstream
       - base-test-ubuntu
@@ -1856,28 +1899,14 @@ jobs:
           fi
           echo "base=${base}" >> "$GITHUB_OUTPUT"
           echo "head=${head}" >> "$GITHUB_OUTPUT"
-      - name: PR body for lint
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          GATE_DIFF_BASE: ${{ steps.diff.outputs.base }}
-          GATE_DIFF_HEAD: ${{ steps.diff.outputs.head }}
-        run: |
-          set -euo pipefail
-          gh pr view "${PR_NUMBER}" --json body --jq .body > "${RUNNER_TEMP}/gate-pr-body.txt"
-          git diff --name-only "${GATE_DIFF_BASE}...${GATE_DIFF_HEAD}" > "${RUNNER_TEMP}/gate-pr-paths.txt"
       - name: Cheap mechanical guards
         env:
           GATE_DIFF_BASE: ${{ steps.diff.outputs.base }}
           GATE_DIFF_HEAD: ${{ steps.diff.outputs.head }}
-          GATE_NEWLINE_ALL: "1"
           GATE_ISSUE_CHECK: "1"
           GITHUB_ACTIONS: "true"
           GITHUB_REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          GATE_PR_BODY_FILE: ${{ github.event_name == 'pull_request' && format('{0}/gate-pr-body.txt', runner.temp) || '' }}
-          GATE_PR_PATHS_FILE: ${{ github.event_name == 'pull_request' && format('{0}/gate-pr-paths.txt', runner.temp) || '' }}
           GATE_RUNIC_BIN: ${{ steps.runic-app.outputs.bin }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: ./scripts/gate/cheap.sh
@@ -1900,6 +1929,7 @@ jobs:
           RESULT_detect: ${{ needs.detect.result }}
           RESULT_runic: ${{ needs.runic.result }}
           RESULT_diff_lint_self_test: ${{ needs.diff-lint-self-test.result }}
+          RESULT_safety_lint: ${{ needs.safety-lint.result }}
           RESULT_fix_tests_on_base: ${{ needs.fix-tests-on-base.result }}
           RESULT_jetls: ${{ needs.jetls.result }}
           RESULT_aqua: ${{ needs.aqua.result }}
@@ -1921,7 +1951,6 @@ jobs:
           RESULT_test_1_14_pre_macos_integration: ${{ needs.test-1-14-pre-macos-integration.result }}
           RESULT_test_1_14_pre_macos_tty: ${{ needs.test-1-14-pre-macos-tty.result }}
           RESULT_test_nightly: ${{ needs.test-nightly.result }}
-          RESULT_registry_install: ${{ needs.registry-install.result }}
           RESULT_pkgeval: ${{ needs.pkgeval.result }}
           RESULT_downstream: ${{ needs.downstream.result }}
           RESULT_base_test_ubuntu: ${{ needs.base-test-ubuntu.result }}

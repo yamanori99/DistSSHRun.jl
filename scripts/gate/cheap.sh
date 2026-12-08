@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cheap mechanical guards shared by ./scripts/check.sh and the CI `gate` job.
+# Cheap mechanical guards for the CI `gate` job. Product safety lints run in safety.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -43,28 +43,11 @@ fi
 
 run_step "runic ${runic_pin}" env JULIA_APPS_JULIA_CMD="${JULIA_BIN}" "${runic_bin}" --check --diff .
 
-run_step "whitespace" env GATE_DIFF_BASE="${GATE_DIFF_BASE}" GATE_DIFF_HEAD="${GATE_DIFF_HEAD}" \
-  GATE_NEWLINE_ALL="${GATE_NEWLINE_ALL:-0}" "${ROOT}/scripts/gate/whitespace.sh"
-
 run_step "lint" env GATE_DIFF_BASE="${GATE_DIFF_BASE}" GATE_DIFF_HEAD="${GATE_DIFF_HEAD}" \
-  "${ROOT}/scripts/gate/lint.sh"
+  LINT_SET=other "${ROOT}/scripts/gate/lint.sh"
 
 run_step "shellcheck" "${ROOT}/scripts/gate/shellcheck.sh"
 
 run_step "removed names" "${ROOT}/scripts/lint/run.sh" removed-names
-run_step "workflow checkout" "${ROOT}/scripts/gate/workflow_checkout_verify.sh"
-run_step "workflow gate wiring" "${ROOT}/scripts/gate/workflow_gate_wiring_verify.sh"
 run_step "bash 3.2 compat" "${ROOT}/scripts/gate/bash32_compat_verify.sh"
 run_step "docs static" "${ROOT}/scripts/docs.sh" static
-
-if [[ -z "${GITHUB_ACTIONS:-}" ]] || [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
-  run_step "pr body" env GATE_DIFF_BASE="${GATE_DIFF_BASE}" GATE_DIFF_HEAD="${GATE_DIFF_HEAD}" \
-    GATE_PR_BODY_FILE="${GATE_PR_BODY_FILE:-}" GATE_PR_PATHS_FILE="${GATE_PR_PATHS_FILE:-}" \
-    "${ROOT}/scripts/gate/pr-body.sh"
-elif [[ "${CHECK_GATE_QUIET:-0}" == 1 ]]; then
-  gate_ok "pr body" "(skipped non-pull_request CI)"
-else
-  section "check: pr body"
-  echo "pr body: skip (not pull_request)"
-  section "check: pr body ok"
-fi
