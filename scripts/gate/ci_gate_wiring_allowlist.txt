@@ -2,3 +2,5 @@
 # One job id per line (hyphenated id as in the workflow). Blank lines and # comments are ignored.
 gate
 notify
+# Registry install runs the released package from General; it does not judge this tree.
+registry-install

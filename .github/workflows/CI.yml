@@ -1807,7 +1807,6 @@ jobs:
       - test-1-14-pre-macos-integration
       - test-1-14-pre-macos-tty
       - test-nightly
-      - registry-install
       - pkgeval
       - downstream
       - base-test-ubuntu
@@ -1952,7 +1951,6 @@ jobs:
           RESULT_test_1_14_pre_macos_integration: ${{ needs.test-1-14-pre-macos-integration.result }}
           RESULT_test_1_14_pre_macos_tty: ${{ needs.test-1-14-pre-macos-tty.result }}
           RESULT_test_nightly: ${{ needs.test-nightly.result }}
-          RESULT_registry_install: ${{ needs.registry-install.result }}
           RESULT_pkgeval: ${{ needs.pkgeval.result }}
           RESULT_downstream: ${{ needs.downstream.result }}
           RESULT_base_test_ubuntu: ${{ needs.base-test-ubuntu.result }}

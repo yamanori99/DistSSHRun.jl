@@ -121,7 +121,6 @@ if [[ "${heavy}" == true ]]; then
   judge test-macos-unit ""
   judge test-macos-integration ""
   judge test-macos-tty ""
-  judge registry-install ""
   judge test-1-14-pre-unit ""
   judge test-1-14-pre-integration ""
   judge test-1-14-pre-tty ""
@@ -149,7 +148,7 @@ elif [[ "${precheck}" == true ]]; then
   judge jetls ""
   judge aqua ""
   for id in test-unit test-integration test-tty test-macos-unit test-macos-integration \
-    test-macos-tty registry-install test-1-14-pre-unit test-1-14-pre-integration \
+    test-macos-tty test-1-14-pre-unit test-1-14-pre-integration \
     test-1-14-pre-tty test-coverage pkgeval; do
     judge "${id}" "${heavy_off}"
   done
@@ -160,7 +159,7 @@ elif [[ "${precheck}" == true ]]; then
   judge test-nightly "${heavy_off}"
 else
   for id in jetls aqua test-unit test-integration test-tty test-macos-unit test-macos-integration \
-    test-macos-tty registry-install test-1-14-pre-unit test-1-14-pre-integration \
+    test-macos-tty test-1-14-pre-unit test-1-14-pre-integration \
     test-1-14-pre-tty test-coverage pkgeval; do
     judge "${id}" "${heavy_off}"
   done
