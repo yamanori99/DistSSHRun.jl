@@ -97,7 +97,7 @@ jobs:
   # increase and dispatch. JETLS uses one depot cache (restore all events;
   # save main only; julia-actions/cache#236). Julia Pkg caches use
   # julia-depot-cache saves depot state on main push only (restore on all events).
-  # JETLS 2026-11-23 supports 1.12.2 through
+  # JETLS 2026-12-03 supports 1.12.2 through
   # 1.14. The required job is 1.13. The 1.14-pre job is continue-on-error
   # and is not a required check.
   detect:
@@ -1493,7 +1493,7 @@ jobs:
         run: ./.github/aqua-check.sh
 
   # Literal name: a skipped job must still be this string.
-  # Required check. JETLS 2026-11-23 supports Julia 1.12.2 through 1.14.
+  # Required check. JETLS 2026-12-03 supports Julia 1.12.2 through 1.14.
   jetls:
     name: JETLS (1.13, ubuntu-latest, x64)
     needs: detect
