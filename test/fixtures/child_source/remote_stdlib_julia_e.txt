@@ -1,0 +1,1 @@
+(unset JULIA_PROJECT; JULIA_DEPOT_PATH= JULIA_LOAD_PATH=@stdlib exec '/opt/julia-1.13.4/bin/julia' --startup-file=no --compiled-modules=existing -e 'using Tar; print(1)' -- '~/App')

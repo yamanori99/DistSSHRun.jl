@@ -1,0 +1,5 @@
+begin
+    using LinearAlgebra
+    BLAS.set_num_threads(4)
+    BLAS.get_num_threads()
+end
