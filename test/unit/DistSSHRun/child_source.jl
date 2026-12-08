@@ -147,7 +147,7 @@ using Test
         bare = Module(:ChildSourceBare)
         snap = Core.eval(bare, R._process_snapshot_expr())
         @test snap isa Dict{String, String}
-        @test snap["version"] == string(VERSION)
+        @test snap["commit"] == string(Base.GIT_VERSION_INFO.commit)
         for src in (R._JULIA_VERSION_COMMIT_EVAL, R._JULIA_SYSIMAGE_IDENTITY_EVAL)
             out = mktemp() do path, io
                 redirect_stdout(io) do

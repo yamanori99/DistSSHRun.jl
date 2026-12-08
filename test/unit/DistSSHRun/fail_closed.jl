@@ -16,7 +16,14 @@ using Test
             )
             withenv(env...) do
                 _apply_quiet_setup_session!()
-                @test_throws Exception DistSSHRun.juliaup_status_lines("status-host")
+                err = try
+                    DistSSHRun.juliaup_status_lines("status-host")
+                    nothing
+                catch e
+                    e
+                end
+                @test err isa Exception
+                @test occursin("Permission denied", sprint(showerror, err))
                 @test DistSSHRun.juliaup_status_lines("status-host"; strict = false) == String[]
                 result = redirect_stdout(devnull) do
                     redirect_stderr(devnull) do

@@ -135,6 +135,7 @@ end
             _runtest_include("unit/DistSSHRun/infra/run_transfer_removed.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "run_transfer_removed.jl"))
             _runtest_include("unit/DistSSHRun/infra/source_selection.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "source_selection.jl"))
             _runtest_include("unit/DistSSHRun/infra/ship_list.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "ship_list.jl"))
+            _runtest_include("unit/DistSSHRun/infra/send_set.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "send_set.jl"))
             _runtest_include("unit/DistSSHRun/infra/ship_manifest_oracle.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "ship_manifest_oracle.jl"))
             _runtest_include("unit/DistSSHRun/infra/ship_fake_ssh_child_env.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "ship_fake_ssh_child_env.jl"))
             _runtest_include("unit/DistSSHRun/infra/ship_dest.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "ship_dest.jl"))
