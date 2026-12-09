@@ -1,0 +1,1 @@
+using Tar; Tar.create(ARGS[1], stdout)

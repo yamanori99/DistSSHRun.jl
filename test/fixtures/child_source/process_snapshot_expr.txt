@@ -1,0 +1,32 @@
+begin
+    let blas = Ref("not loaded"), blas_threads = Ref("not loaded")
+        for (pkg, mod) = Base.loaded_modules
+            pkg.name == "LinearAlgebra" || continue
+            try
+                libs = (mod.BLAS.get_config()).loaded_libs
+                if !(isempty(libs))
+                    blas[] = string((first(libs)).libname)
+                end
+                blas_threads[] = string(mod.BLAS.get_num_threads())
+            catch
+                blas[] = "not loaded"
+                blas_threads[] = "not loaded"
+            end
+        end
+        snap = Dict{String, String}("version" => string(VERSION), "commit" => string(Base.GIT_VERSION_INFO.commit), "cpu" => string(Sys.CPU_NAME), "machine" => string(Sys.MACHINE), "kernel" => string(Sys.KERNEL), "nthreads" => string(Threads.nthreads()), "hostname" => string(gethostname()), "blas" => blas[], "blas_threads" => blas_threads[])
+        if isabspath(Sys.BINDIR)
+            dir = Sys.BINDIR
+            parent = dirname(dir)
+            while parent != dir
+                name = basename(parent)
+                if startswith(name, "julia-")
+                    snap["install"] = name
+                    break
+                end
+                dir = parent
+                parent = dirname(dir)
+            end
+        end
+        snap
+    end
+end

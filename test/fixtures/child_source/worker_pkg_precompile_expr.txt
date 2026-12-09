@@ -1,0 +1,8 @@
+let
+    pkg = Base.PkgId(Base.UUID("44cfe95a-1eb2-52ea-b672-e2afdf69b78f"), "Pkg")
+    mod = Base.invokelatest(Base.require, pkg)
+    Base.invokelatest((()->begin
+                mod.precompile(; io = devnull)
+            end))
+    nothing
+end

@@ -1,0 +1,1 @@
+print(string(VERSION), '\n', string(Base.GIT_VERSION_INFO.commit))
