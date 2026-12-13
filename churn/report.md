@@ -1,7 +1,7 @@
 ## Source churn
 
 Lines are non-blank `*.jl` under `src/` and `lib/*/src/`, grouped by package and area.
-Columns use git history through `55deffc` as of 2026-12-12 (JST).
+Columns use git history through `27b9076` as of 2026-12-13 (JST).
 Areas list only directories that hold at least one `*.jl` directly and show any 7d or 30d added/deleted lines.
 
 **(root files)** lists `.jl` files sitting directly in a package `src/` directory, not in a subfolder.
@@ -22,15 +22,15 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 | (root files) | 7 | 453 | 0 | 0 | 0 | 413 | 6 | 407 | 18.2 | 2026-11-24 |
 | procs/ | 3 | 275 | 0 | 0 | 0 | 299 | 5 | 294 | 0.0 | 2026-11-24 |
 | messages/ | 4 | 403 | 0 | 0 | 0 | 88 | 22 | 66 | 81.9 | 2026-11-22 |
-| DistSSHBase.jl | 1 | 91 | 0 | 0 | 0 | 69 | 23 | 46 | 31.6 | 2026-11-24 |
+| DistSSHBase.jl | 1 | 91 | 0 | 0 | 0 | 69 | 23 | 46 | 49.0 | 2026-11-24 |
 
 *(root files)*: cli.jl, component_id.jl, component_src.jl, env.jl, namespace.jl, record_writer.jl, tool_require.jl.
 
 ### DistSSHHeartbeat
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| (root files) | 5 | 204 | 0 | 0 | 0 | 33 | 25 | 8 | 88.3 | 2026-11-24 |
-| DistSSHHeartbeat.jl | 1 | 22 | 0 | 0 | 0 | 3 | 2 | 1 | 89.3 | 2026-11-13 |
+| (root files) | 5 | 204 | 0 | 0 | 0 | 33 | 25 | 8 | 92.8 | 2026-11-24 |
+| DistSSHHeartbeat.jl | 1 | 22 | 0 | 0 | 0 | 3 | 2 | 1 | 100.0 | 2026-11-13 |
 
 *(root files)*: config.jl, deliver.jl, monitor.jl, worker.jl, worker_source.jl.
 
@@ -38,15 +38,15 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | infra/ | 26 | 10482 | 0 | 0 | 0 | 5439 | 1106 | 4333 | 55.5 | 2026-11-24 |
-| (root files) | 11 | 5555 | 0 | 0 | 0 | 1617 | 1080 | 537 | 80.0 | 2026-11-24 |
-| core/drive/ | 12 | 3450 | 0 | 0 | 0 | 1265 | 680 | 585 | 75.1 | 2026-11-24 |
-| argv/ | 8 | 2525 | 0 | 0 | 0 | 1042 | 504 | 538 | 67.0 | 2026-11-24 |
-| drive/ | 7 | 2160 | 0 | 0 | 0 | 873 | 561 | 312 | 74.9 | 2026-11-23 |
-| options/ | 9 | 1206 | 0 | 0 | 0 | 1278 | 114 | 1164 | 8.3 | 2026-11-23 |
+| (root files) | 11 | 5555 | 0 | 0 | 0 | 1617 | 1080 | 537 | 80.3 | 2026-11-24 |
+| core/drive/ | 12 | 3450 | 0 | 0 | 0 | 1265 | 680 | 585 | 75.8 | 2026-11-24 |
+| argv/ | 8 | 2525 | 0 | 0 | 0 | 1042 | 504 | 538 | 67.5 | 2026-11-24 |
+| drive/ | 7 | 2160 | 0 | 0 | 0 | 873 | 561 | 312 | 75.1 | 2026-11-23 |
+| options/ | 9 | 1206 | 0 | 0 | 0 | 1278 | 114 | 1164 | 16.3 | 2026-11-23 |
 | core/setup/ | 10 | 4358 | 0 | 0 | 0 | 943 | 224 | 719 | 80.9 | 2026-11-24 |
 | cli/ | 15 | 1157 | 0 | 0 | 0 | 469 | 330 | 139 | 73.8 | 2026-11-24 |
 | messages/ | 3 | 2632 | 0 | 0 | 0 | 533 | 253 | 280 | 82.4 | 2026-11-24 |
-| DistSSHRun.jl | 1 | 560 | 0 | 0 | 0 | 192 | 119 | 73 | 73.4 | 2026-11-24 |
+| DistSSHRun.jl | 1 | 560 | 0 | 0 | 0 | 192 | 119 | 73 | 78.0 | 2026-11-24 |
 | core/ | 1 | 172 | 0 | 0 | 0 | 214 | 28 | 186 | 0.0 | 2026-11-23 |
 
 *(root files)*: DistSSHRun/drive.jl, DistSSHRun/execute.jl, DistSSHRun/execute_envelope.jl, DistSSHRun/go.jl, DistSSHRun/heartbeat_module.jl, DistSSHRun/hostinfo.jl, DistSSHRun/pool.jl, DistSSHRun/provenance.jl, DistSSHRun/setup.jl, DistSSHRun/ship_module.jl, DistSSHRun/up_module.jl.
