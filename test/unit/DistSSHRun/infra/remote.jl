@@ -267,6 +267,54 @@ end
         end
     end
 
+    @testset "delete shell stops when the path holds the home or a depot" begin
+        mktempdir() do d
+            data = joinpath(d, "data")
+            home = joinpath(data, "alice")
+            depots = joinpath(d, "depots")
+            custom = joinpath(depots, "shared")
+            linked = joinpath(d, "linked")
+            in_home = joinpath(home, "sub")
+            apps = joinpath(d, "apps")
+            app = joinpath(apps, "proj")
+            foreach(mkpath, (joinpath(home, ".julia"), custom, joinpath(linked, "depot"), joinpath(in_home, "d"), app))
+            symlink(joinpath(linked, "depot"), joinpath(d, "depot-link"))
+            # Same prefix as `data` and `depots`, and no parent of a kept path.
+            siblings = [joinpath(d, "dat"), joinpath(d, "depot"), joinpath(data, "alice2")]
+            foreach(mkpath, siblings)
+            fake = joinpath(d, "bin")
+            mkdir(fake)
+            log = joinpath(d, "rm.log")
+            write(joinpath(fake, "rm"), "#!/bin/sh\necho called >> $(repr(log))\n")
+            chmod(joinpath(fake, "rm"), 0o755)
+            path = fake * ":" * get(ENV, "PATH", "")
+            depot_path = join(["", joinpath(d, "missing"), custom, joinpath(d, "depot-link"), "~/sub/d", ""], ":")
+            function delete_run(target; depot = depot_path)
+                rm(log; force = true)
+                err = IOBuffer()
+                proc = withenv("HOME" => home, "PATH" => path, "JULIA_DEPOT_PATH" => depot) do
+                    _run_sh_script(DistSSHRun._remote_delete_shell(target); stderr = err)
+                end
+                return (code = proc.exitcode, called = isfile(log), err = String(take!(err)))
+            end
+            for target in (data, home, joinpath(home, ".julia"), custom, depots, linked, in_home)
+                got = delete_run(target)
+                @test got.code != 0
+                @test !got.called
+                @test occursin("refusing to delete", got.err)
+            end
+            for target in vcat(siblings, [app, apps])
+                got = delete_run(target)
+                @test got.called
+                @test !occursin("refusing to delete", got.err)
+            end
+            for depot in (nothing, "")
+                @test !delete_run(data; depot = depot).called
+                @test delete_run(depots; depot = depot).called
+            end
+        end
+    end
+
     @testset "tagged pkill pattern does not match its own command" begin
         raw = DistSSHRun.kit_job_pkill_pattern("job.1")
         safe = DistSSHRun._pkill_regex_no_self(raw)
