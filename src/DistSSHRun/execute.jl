@@ -470,7 +470,9 @@ not apply to the subprocess. Detached `:drive` omits `--output-dir` unless
 adds `job=<id>` to every `progress:` log line. `DISTSSH_PROGRESS=1` is
 `--progress` verbosity, not a watcher; read lines with
 `DistSSHRun.parse_progress_line` / `DistSSHRun.progress_latest`.
-Omitted entirely when unset.
+Without `job_id`, the child gets an `auto-…` id of its own, so
+[`cancel!`](@ref) can find its workers. An inherited `DISTSSH_JOB_ID` is
+kept as it is, and `cancel!` does not reap by it.
 
 The detached child starts in `dir` (default: the `project` directory) and
 passes `--history-file=no`. `threads` defaults to `1`, passed as
@@ -978,6 +980,19 @@ function _execute_detached_stdio(kwargs, run_dir::AbstractString)
     return stdio_out, stdio_err, owned_out, owned_err
 end
 
+const _AUTO_JOB_ID_PREFIX = "auto-"
+
+"""Job id of a detached run that was started without one.
+
+`cancel!` finds workers by the job id, and on Julia 1.13 a worker can outlive
+a killed driver (#377). `run_dir` is created exclusively, so its path names
+one run on this machine.
+"""
+function _auto_job_id(run_dir::AbstractString)::String
+    key = string(gethostname(), '\0', canonical_local_path(String(run_dir)))
+    return _AUTO_JOB_ID_PREFIX * bytes2hex(SHA.sha256(key))[1:24]
+end
+
 """Write `kit.pid` only while this `Base.Process` is still running.
 
 If the child already exited (and likely removed the file), skip the write.
@@ -999,7 +1014,7 @@ function _write_detached_kit_pid_file!(
     end
     _write_kit_pid_file(
         child_pid, output_dir, log_dir;
-        job_id = job_id,
+        job_id = job_id === nothing && run_dir !== nothing ? _auto_job_id(run_dir) : job_id,
         run_dir = run_dir,
     )
     process_running(proc) && return nothing
@@ -2353,6 +2368,13 @@ function _detached_child_env(
     for (k, v) in extra
         child[String(k)] = String(v)
     end
+    # An inherited `auto-` id belongs to the run that launched this one.
+    if haskey(extra, DISTSSH_RUN_DIR_ENV) && !haskey(extra, "DISTSSH_JOB_ID")
+        inherited = strip(get(child, "DISTSSH_JOB_ID", ""))
+        if isempty(inherited) || startswith(inherited, _AUTO_JOB_ID_PREFIX)
+            child["DISTSSH_JOB_ID"] = _auto_job_id(extra[DISTSSH_RUN_DIR_ENV])
+        end
+    end
     _drop_unspecified_source_env!(child, source, extra)
 
     if !unset
@@ -2460,7 +2482,8 @@ exit-on-sigint, so SIGINT runs `atexit` and does not enter `catch` or
 `finally`. Then SIGTERM, wait up to `grace` seconds (`0` sends SIGTERM
 and does not wait), then SIGKILL if the process is still alive. Then
 reap only processes tagged with this run's `job_id` (from `kit.job`),
-never `julia.*--worker`. Without `job_id`, only the child is signaled.
+never `julia.*--worker`. A run that inherited `DISTSSH_JOB_ID` has no
+worker with its own tag, so only the child is signaled.
 That reap is one SSH command per host, in parallel, deduplicated, with
 its own 15 second bound (SSH connect plus margin). It does not spend
 `interrupt_grace`. Worst case for those two stages is `interrupt_grace`
