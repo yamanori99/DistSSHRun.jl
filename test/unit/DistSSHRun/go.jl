@@ -617,7 +617,9 @@ using Dates
                 case "\$*" in
                 *'print(joinpath(Sys.BINDIR'*)
                     n=1
-                    while ! mkdir "$(asked)/\$n" 2>/dev/null; do n=\$((n + 1)); done
+                    # `set -C` creates the file or fails, in one step. `mkdir` of
+                    # uutils up to 0.8.0 can succeed twice for one name.
+                    while ! (set -C; : > "$(asked)/\$n") 2>/dev/null; do n=\$((n + 1)); done
                     case \$n in 1) ;; 2) sleep 2 ;; 3) sleep 1 ;; esac
                     exit 0 ;;
                 esac
