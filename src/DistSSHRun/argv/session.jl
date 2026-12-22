@@ -3,22 +3,6 @@
 """One-line meaning of `--require-git` (drive opt-in git parity)."""
 const REQUIRE_GIT_MEANING = "opt-in git parity (off by default)"
 
-"""Setup `git-sync --skip-git-guard`: deploy when the local tree may be dirty."""
-const SETUP_SKIP_GIT_GUARD_MEANING =
-    "git-sync only: skip local dirty check; deploy record marks dirty=true."
-
-"""Shared collect-mode labels for help / docs."""
-const COLLECT_MODE_HELP = """
-Collect modes:
-  post-run-new       drive after main(): files newer than run start (sentinel)
-  collect-missing    drive --collect-missing / collect!(merge=false): absent locally
-  collect-overwrite  drive --collect-overwrite / collect!(merge=true): merge remote tree
-  slot-overwrite     go after each remote slot: Tar the whole slot directory
-Pull-back uses stdlib Tar. Remote mtimes are not kept. File modes are not kept
-(0644, or 0755 if the file is executable). The remote Julia executable is
---julia, or auto-detect. An escaping symlink is refused.
-"""
-
 const KIT_QUIET_FLAG_HELP =
     "-q, --quiet         hide terminal detail"
 const KIT_PROGRESS_FLAG_HELP =
@@ -35,8 +19,6 @@ const KIT_HEAD_SLOTS_FLAG_HELP =
     "--head-slots N      head subprocess slots on this machine (go only)"
 const KIT_MACHINE_FILE_FLAG_HELP =
     "--machine-file PATH Julia machine-file subset (one line per `N*host`)"
-const KIT_QUIET_ENV_HELP =
-    "DISTSSH_QUIET                  Same as --quiet"
 const KIT_PROGRESS_ENV_HELP =
     "DISTSSH_PROGRESS               Same as --progress"
 const KIT_VERBOSE_ENV_HELP =
@@ -47,9 +29,6 @@ const KIT_SKIP_PKILL_ENV_HELP =
     "DISTSSH_SKIP_GLOBAL_WORKER_PKILL  skip drive leftover tagged remote pkill"
 const KIT_JOBS_ENV_HELP =
     "DISTSSH_JOBS                   max concurrent host jobs (default 1)"
-"""Drive opt-in: workers exit when the controller (master) stops answering heartbeats."""
-const DRIVE_UNSAFE_MASTER_SILENCE_EXIT_FLAG_HELP =
-    "--unsafe-master-silence-exit  opt-in worker self-exit when the controller (master) is silent"
 const DRIVE_UNSAFE_MASTER_SILENCE_EXIT_ENV_HELP =
     "DISTSSH_UNSAFE_MASTER_SILENCE_EXIT  Same as --unsafe-master-silence-exit"
 const DRIVE_HEARTBEAT_DEADLINE_ENV_HELP =
@@ -76,22 +55,6 @@ function _env_verbosity(env::ProcessEnv)::Union{Nothing, Symbol}
     want_progress && return :progress
     want_verbose && return :verbose
     return nothing
-end
-
-"""Removed run-time sync flags delegate to `_reject_run_transfer_cli!`."""
-function _kit_set_sync_mode!(
-        current::Union{Nothing, Symbol, Bool},
-        next::Union{Symbol, Bool};
-        source::AbstractString = "kit",
-    )
-    next === :git_sync && _reject_run_transfer_cli!(String(source), "--git-sync")
-    next === :ship_tree && _reject_run_transfer_cli!(String(source), "--ship-tree")
-    next === :rsync && _throw_rsync_removed()
-    next === :sync && _reject_run_transfer_cli!(String(source), "--sync")
-    if current !== nothing && current !== next
-        throw(ArgumentError("$source: conflicting removed transfer flags"))
-    end
-    return next
 end
 
 """Resolve verbosity; `quiet=true` maps to `:quiet`. Rejects quiet+progress/verbose."""
@@ -318,27 +281,6 @@ end
 """User-facing `-m` for setup/go/drive. Queue's entry is not those commands."""
 function _kit_user_cli_m()::String
     return cli_entry() === :DistSSHQueue ? "julia -m DistSSHKit" : cli_m()
-end
-
-"""`go` / `drive` transfer flags are setup-only (#386)."""
-function _throw_go_drive_ship_cli_removed(command::AbstractString, flag::AbstractString)
-    return _reject_run_transfer_cli!(command, flag)
-end
-
-function _throw_detached_ship_tree_removed()
-    throw(
-        ArgumentError(
-            join_explained_message(
-                "execute!(...; detached=true, sync=:ship_tree) cannot pass --ship-tree to go/drive.",
-                string(
-                    "Call setup!(session, :ship_tree; extra_files=[script]) when the script is outside the project ",
-                    "(one file, at _distsshrun_external/<basename>), then setup!(session, :instantiate; ship_id=id), ",
-                    "then execute!(...; ship_id=id). ",
-                    "In-process go! / drive! reject sync=:ship_tree the same way.",
-                ),
-            ),
-        )
-    )
 end
 
 function _parse_deploy_root_value(raw::AbstractString, flag::AbstractString)::String
@@ -699,13 +641,6 @@ function hosts_file_bind_overrides(
         planned_hosts = planned_hosts,
         command = command,
     )
-end
-
-function append_hosts_file!(hosts::Vector{String}, session::CliSharedFlags)
-    hosts_file = session.hosts_file
-    hosts_file === nothing && return hosts
-    append!(hosts, read_hosts_file(hosts_file; surface = session.hint_surface))
-    return hosts
 end
 
 """True when CLI host token collection already includes the active hosts file."""

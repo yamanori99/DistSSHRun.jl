@@ -82,44 +82,6 @@ function _pull_remote_julia(
     return found
 end
 
-"""Reject a symlink whose chain leaves `root`. Do not follow a hop that is outside."""
-function _assert_extracted_symlink_under!(path::AbstractString, root::AbstractString)
-    root = canonical_local_path(root)
-    rel = relpath(canonical_local_path(path), root)
-    sep = Base.Filesystem.path_separator
-    (rel == ".." || startswith(rel, ".." * sep)) &&
-        throw(ArgumentError("tar pull refuses escaping symlink $path"))
-    pending = rel
-    hops = 0
-    seen = Set{String}()
-    restarted = true
-    while restarted
-        parts = split(pending, sep)
-        current = root
-        restarted = false
-        for (i, part) in enumerate(parts)
-            (isempty(part) || part == ".") && continue
-            part == ".." && throw(ArgumentError("tar pull refuses escaping symlink $path"))
-            nxt = joinpath(current, String(part))
-            islink(nxt) || (current = nxt; continue)
-            hops += 1
-            hops > 40 && throw(ArgumentError("tar pull refuses symlink loop $path"))
-            nxt in seen && throw(ArgumentError("tar pull refuses symlink loop $path"))
-            push!(seen, nxt)
-            target = readlink(nxt)
-            resolved = isabspath(target) ? normpath(target) : normpath(joinpath(dirname(nxt), target))
-            _path_is_under(resolved, root) ||
-                throw(ArgumentError("tar pull refuses escaping symlink $path"))
-            rest = String[String(later) for later in parts[(i + 1):end]]
-            newrel = relpath(canonical_local_path(resolved), root)
-            pending = isempty(rest) ? newrel : joinpath(newrel, rest...)
-            restarted = true
-            break
-        end
-    end
-    return nothing
-end
-
 function _finish_extracted_tree!(dest::AbstractString; allow_external_symlinks::Bool = false)
     DistSSHShip.assert_extracted_tree_contained!(
         dest; allow_external_symlinks = allow_external_symlinks,

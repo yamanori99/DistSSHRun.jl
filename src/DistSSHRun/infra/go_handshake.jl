@@ -282,8 +282,6 @@ end
 const _GO_SLOT_REAP_WAIT_S = 5.0
 const _GO_SLOT_REAP_POLL_S = 0.05
 const _GO_SLOT_REAP_KILL_WAIT_S = 1.0
-const _WNOHANG = 1
-
 function _pgrep_pattern_pids(pattern::AbstractString)::Vector{Int}
     Sys.isunix() || return Int[]
     pgrep = Sys.which("pgrep")

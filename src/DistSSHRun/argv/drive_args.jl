@@ -4,42 +4,6 @@ function _parse_worker_token(spec::AbstractString)
     return split_worker_token(String(spec))
 end
 
-"""Parse `--flag:N` / `-f:N` into `N`; return `nothing` if `arg` is not that form."""
-function _drive_flag_int_suffix(
-        arg::String,
-        prefixes::Union{Tuple{Vararg{String}}, AbstractVector{String}},
-    )::Union{Nothing, Int}
-    for prefix in prefixes
-        prefix_str = String(prefix)
-        if !startswith(arg, prefix_str) || length(arg) <= length(prefix_str) || arg[length(prefix_str) + 1] != ':'
-            continue
-        end
-        suffix = arg[(length(prefix_str) + 2):end]
-        isempty(suffix) &&
-            throw(ArgumentError("$(prefix_str) requires a worker count (e.g. $(prefix_str) 2 or $(prefix_str):2)"))
-        return parse(Int, suffix)
-    end
-    return nothing
-end
-
-function _parse_drive_flag_count(flag::String, args::Vector, i::Int)::Int
-    i >= length(args) &&
-        throw(ArgumentError("$flag requires a worker count (e.g. $flag 2 or $(flag):2)"))
-    value = String(args[i + 1])
-    if endswith(value, ".jl")
-        throw(
-            ArgumentError(
-                "$flag requires a worker count before the script (e.g. $flag 2 script.jl)",
-            )
-        )
-    end
-    try
-        return parse(Int, value)
-    catch
-        throw(ArgumentError("$flag worker count must be an integer, got $(repr(value))"))
-    end
-end
-
 function _drive_set_head_workers!(
         head_workers::Int,
         count::Int,

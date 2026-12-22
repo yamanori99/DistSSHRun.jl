@@ -359,10 +359,6 @@ function worker_exeflag_strings(
     return flags
 end
 
-function _drive_worker_exeflags(project::AbstractString)
-    return Cmd(worker_exeflag_strings(project; local_cpu = false, job_id = resolved_kit_job_id()))
-end
-
 """Env pairs for workers. `JULIA_PROJECT` matches `--project=` so LocalManager does not copy the parent."""
 function worker_env_pairs(
         project::AbstractString;
@@ -394,10 +390,6 @@ function worker_env_pairs(
         push!(pairs, String(first(p)) => String(last(p)))
     end
     return pairs
-end
-
-function _drive_worker_env(project::AbstractString)
-    return worker_env_pairs(project)
 end
 
 function launch_override_names(ambient)::Vector{String}

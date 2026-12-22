@@ -1195,14 +1195,6 @@ function print_cli_error(msg::AbstractString; io::IO = stderr)
     return nothing
 end
 
-function print_info(msg; io = stdout, bold = false)
-    if kit_output_detail()
-        _print_colored(io, msg, :cyan, bold)
-    end
-    _kit_log_write(string(msg))
-    return nothing
-end
-
 """Always-visible warning text (terminal + kit log)."""
 function print_warn(msg; io = stdout, bold = false)
     _print_colored(io, msg, :yellow, bold)

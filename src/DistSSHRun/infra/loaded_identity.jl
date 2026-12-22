@@ -82,10 +82,6 @@ function _kit_loaded_diagnostic()::String
     return ""
 end
 
-function _slot_states()::Tuple{Symbol, Symbol, Symbol, Symbol}
-    return (:Loaded, :NotLoaded, :Unreadable, :ProbeFailed)
-end
-
 function _component_id_from_module(mod::Module)::LoadedComponentId
     id = getfield(mod, :COMPONENT_ID)
     name = String(getproperty(id, :name))

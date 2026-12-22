@@ -191,29 +191,6 @@ function _append_force_entry!(
     return nothing
 end
 
-"""Manifest outside scanned trees but ignored on disk (e.g. `manifest =` elsewhere)."""
-function _append_external_ignored_manifest_hits!(
-        project::ShipProject,
-        anchor::String,
-        included::Set{String},
-        hits::Vector{String},
-        seen::Set{String},
-    )
-    man = project.manifest
-    man isa String || return nothing
-    isfile(man) || return nothing
-    rel_anchor = replace(relpath(_fs_path(man), _fs_path(anchor)), '\\' => '/')
-    rel_anchor in included && return nothing
-    rel_anchor in seen && return nothing
-    man_dir = canonical_local_path(dirname(man))
-    inside = replace(relpath(_fs_path(man), _fs_path(man_dir)), '\\' => '/')
-    _projectish_name(basename(man)) || return nothing
-    path_ignored(man_dir, inside, false) || return nothing
-    push!(seen, rel_anchor)
-    push!(hits, rel_anchor)
-    return nothing
-end
-
 function _force_ship_env_lock_files!(
         project::ShipProject,
         anchor::String,
@@ -550,22 +527,4 @@ function pack_tree(
         rm(tmpd; force = true, recursive = true)
         rethrow()
     end
-end
-
-function script_relpath(project_dir::AbstractString, script::AbstractString)::String
-    proj = canonical_local_path(project_dir)
-    path = canonical_local_path(script)
-    prefix = joinpath(proj, "")
-    if startswith(path, prefix) || path == proj
-        rel = relpath(path, proj)
-        return rel == "." ? basename(path) : replace(rel, '\\' => '/')
-    end
-    return string(EXTERNAL_DIR_NAME, "/", basename(path))
-end
-
-function script_outside_project(project_dir::AbstractString, script::AbstractString)::Bool
-    proj = canonical_local_path(project_dir)
-    path = canonical_local_path(script)
-    prefix = joinpath(proj, "")
-    return !(startswith(path, prefix) || path == proj)
 end

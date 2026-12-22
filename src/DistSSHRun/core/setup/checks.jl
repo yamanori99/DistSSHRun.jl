@@ -1,5 +1,3 @@
-check_ssh(host::String)::Bool = probe_setup_ssh(host) === nothing
-
 """Per-host `setup check` failure. `:progress` prefixes the host; `:verbose` keeps the host heading."""
 function _fail_host(host::AbstractString, msg)
     return fail(kit_output_detail() ? string(msg) : "$(String(host)): $msg")

@@ -1,11 +1,5 @@
 # Git-based setup / pre-run sync names (CLI git-* / API :git_*).
 
-const _SETUP_GIT_SUBCOMMAND_CLI = (
-    :git_clone => "git-clone",
-    :git_sync => "git-sync",
-    :git_pull => "git-pull",
-)
-
 const _SETUP_GIT_SUBCOMMAND_LEGACY_CLI = Dict(
     "clone" => "git-clone",
     "sync" => "git-sync",
@@ -57,41 +51,6 @@ function _reject_removed_git_setup_mode!(mode::Symbol)
         )
     end
     return nothing
-end
-
-"""Reject old pre-run git sync (`:sync` on `sync=` / `sync_mode`)."""
-function _reject_removed_pre_run_git_sync!(sym::Symbol; api::AbstractString)
-    sym === :sync || throw(ArgumentError("internal: expected :sync"))
-    throw(
-        ArgumentError(
-            join_explained_message(
-                "$api: sync=:sync was removed; use sync=:git_sync",
-                "CLI: --git-sync.",
-            ),
-        ),
-    )
-end
-
-function _throw_drive_go_removed_git_sync_flag!(command::AbstractString)
-    throw(
-        ArgumentError(
-            join_explained_message(
-                "$(command) --sync was removed; use --git-sync",
-                "Run `$(cli_m()) help $(command)` for flags.",
-            ),
-        ),
-    )
-end
-
-function _throw_go_removed_skip_sync_flag!()
-    throw(
-        ArgumentError(
-            join_explained_message(
-                "go --skip-sync was removed; use --skip-git-sync",
-                "`--skip-git-guard` still skips pre-run git sync.",
-            ),
-        ),
-    )
 end
 
 """Reject old `sync!(; mode=:sync)`."""

@@ -93,10 +93,6 @@ function _ship_run_project_logical(
     return rel == "." ? src : _posix_join(src, rel)
 end
 
-function _ship_run_leaf_logical(deploy_root::AbstractString, ship_id::AbstractString)::String
-    return _posix_join(String(deploy_root), "ships", validate_ship_id(ship_id))
-end
-
 function _ship_record_dir(env_dir::AbstractString)::String
     return DistSSHBase.resolve_local_state_dir(env_dir)
 end

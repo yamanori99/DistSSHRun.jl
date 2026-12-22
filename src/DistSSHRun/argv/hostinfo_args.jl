@@ -1,20 +1,5 @@
 # Argument parsing for `hostinfo` (facts; no worker-count estimate).
 
-function _absorb_parent_hosts!(hosts::Vector{String}, include_parent::Bool)::Bool
-    kept = String[]
-    inc = include_parent
-    for h in hosts
-        if is_parent_host_name(h)
-            inc = true
-        else
-            push!(kept, h)
-        end
-    end
-    empty!(hosts)
-    append!(hosts, kept)
-    return inc
-end
-
 function _hostinfo_parsed(;
         show_help::Bool,
         show_version::Bool,
