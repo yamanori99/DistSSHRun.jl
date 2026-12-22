@@ -215,7 +215,6 @@ using Dates
     # The slot `ssh` is SIGTERM'd and never writes `go.exitcode`. `scp` exits 0
     # and leaves that file absent, so the slot keeps `128 + signal`.
     @testset "_go_run_remote_slot! signal without go.exitcode" begin
-        DistSSHRun.reset_launch_rank_plan!([1])
         _with_tempdir() do dir
             proj = joinpath(dir, "proj")
             mkdir(proj)
@@ -286,6 +285,7 @@ using Dates
                         String[],
                         "slot",
                         slot;
+                        rank = 1,
                         quiet = true,
                         julia = "/usr/bin/julia"
                     )
@@ -389,13 +389,13 @@ using Dates
     end
 
     @testset "_go_remote_slot_shell_inner" begin
-        DistSSHRun.reset_launch_rank_plan!(collect(1:8))
         inner = DistSSHRun._go_remote_slot_shell_inner(
             "~/proj",
             "demos/output/go_sim/root@192.0.2.10-1",
             "demos/pi_file.jl",
             String[],
-            "julia"
+            "julia",
+            1
         )
         @test startswith(inner, "_distssh_start_hex()")
         @test occursin("cd ", inner)
@@ -420,7 +420,8 @@ using Dates
             "slot",
             "job.jl",
             String[],
-            "/opt/Julia 1.12/bin/julia"
+            "/opt/Julia 1.12/bin/julia",
+            1
         )
         @test occursin(DistSSHRun._remote_shell_path_word("/opt/Julia 1.12/bin/julia"), spaced)
 
@@ -429,7 +430,8 @@ using Dates
             "slot",
             "job.jl",
             ["8", "a b"],
-            "julia"
+            "julia",
+            1
         )
         @test occursin("env -u JULIA_PROJECT", with_args)
         @test occursin("JULIA_LOAD_PATH=", with_args)
@@ -450,7 +452,8 @@ using Dates
                 "slot",
                 "job.jl",
                 String[],
-                "julia"
+                "julia",
+                1
             )
             @test occursin(" -L ", tagged)
             @test occursin("distsshkit-job:repro-1", tagged)
@@ -539,7 +542,6 @@ using Dates
     end
 
     @testset "job_id slot programfile + ARGS" begin
-        DistSSHRun.reset_launch_rank_plan!([1])
         _with_tempdir() do d
             write(joinpath(d, "Project.toml"), "[deps]\n")
             mark = joinpath(d, "RAN")
@@ -558,7 +560,7 @@ using Dates
             slot = joinpath(d, "slot")
             withenv("DISTSSH_JOB_ID" => "repro-1") do
                 r = DistSSHRun._go_run_local_slot!(
-                    d, script, ["a", "b c"], slot; quiet = true
+                    d, script, ["a", "b c"], slot; rank = 1, quiet = true
                 )
                 @test r.ok
             end
@@ -572,6 +574,74 @@ using Dates
             )
             @test snap["version"] == string(VERSION)
         end
+    end
+
+    @testset "remote slot shell uses the rank it is given" begin
+        DistSSHRun.reset_launch_rank_plan!(Int[])
+        withenv("DISTSSH_JOB_SEED" => "11") do
+            for rank in (3, 1)
+                inner = DistSSHRun._go_remote_slot_shell_inner(
+                    "~/proj", "slot", "job.jl", String[], "julia", rank
+                )
+                seed = DistSSHRun.worker_seed(11, rank)
+                @test occursin(
+                    "export DISTSSH_JOB_SEED=11 DISTSSH_WORKER_RANK=$(rank) DISTSSH_WORKER_SEED=$(seed) && ",
+                    inner
+                )
+            end
+        end
+        DistSSHRun.reset_worker_seeds!()
+    end
+
+    @testset "slot rank and seed do not depend on start order" begin
+        _with_tempdir() do proj
+            write(joinpath(proj, "Project.toml"), "name = \"GoRanks\"\n")
+            _sync_test_project_manifest!(proj)
+            script = joinpath(proj, "job.jl")
+            write(
+                script, """
+                write(
+                    joinpath(ENV["DISTSSH_OUTPUT_DIR"], "rank.txt"),
+                    ENV["DISTSSH_WORKER_RANK"] * " " * ENV["DISTSSH_WORKER_SEED"],
+                )
+                """
+            )
+            # This Julia never reports its own path, so every slot asks again.
+            # Earlier askers wait longer: the first slot is the last to start.
+            asked = mkpath(joinpath(proj, "asked"))
+            real = joinpath(Sys.BINDIR, "julia")
+            starter = joinpath(proj, "slow_julia")
+            write(
+                starter, """
+                #!/bin/sh
+                case "\$*" in
+                *'print(joinpath(Sys.BINDIR'*)
+                    n=1
+                    while ! mkdir "$(asked)/\$n" 2>/dev/null; do n=\$((n + 1)); done
+                    case \$n in 1) ;; 2) sleep 2 ;; 3) sleep 1 ;; esac
+                    exit 0 ;;
+                esac
+                exec "$(real)" "\$@"
+                """
+            )
+            chmod(starter, 0o755)
+            r = withenv("DISTSSH_JOB_SEED" => "11") do
+                redirect_stdout(devnull) do
+                    DistSSHRun.go!(
+                        script, String[]; head_slots = 3,
+                        project = proj, quiet = true, julia = starter
+                    )
+                end
+            end
+            @test r.ok
+            # One lookup before the slots start, then one for each slot.
+            @test length(readdir(asked)) == 4
+            for i in 1:3
+                got = read(joinpath(r.output_dir, _go_local_slot_dir(i; multi = true), "rank.txt"), String)
+                @test got == "$(i) $(DistSSHRun.worker_seed(11, i))"
+            end
+        end
+        DistSSHRun.reset_worker_seeds!()
     end
 
     @testset "report_go_errors" begin

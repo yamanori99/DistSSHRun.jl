@@ -1023,7 +1023,8 @@ using Pkg
             "slot",
             "job.jl",
             String[],
-            "julia"
+            "julia",
+            1
         )
         @test occursin("experiments/run1", inner)
         @test occursin("--project=.", inner)
