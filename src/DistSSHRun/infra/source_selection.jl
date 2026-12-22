@@ -267,7 +267,7 @@ end
 
 """Drop the local last-ship convenience default for `deploy_root`.
 
-Call after a successful `:delete`, `:git_clone`, `:git_sync`, or `:git_pull` so a later
+Call after a successful `:delete` so a later
 instantiate / check / go / drive can select a git checkout at that root. Does
 not delete remote `ships/<id>/` leaves. An explicit `--ship-id` still works.
 Also clears this process's ship cache when it targeted the same deploy root.

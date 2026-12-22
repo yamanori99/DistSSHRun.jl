@@ -42,11 +42,7 @@ using Test
         )
     end
 
-    @testset "clone / probe / driver" begin
-        @test occursin("repo=", DistSSHBase.explain_clone_repo_required(; surface = :api))
-        @test occursin("--repo", DistSSHBase.explain_clone_repo_required(; surface = :cli))
-        @test occursin("--repo", DistSSHBase.explain_clone_origin_missing(; surface = :cli))
-        @test occursin("repo=", DistSSHBase.explain_clone_origin_missing(; surface = :api))
+    @testset "placement / driver" begin
         @test occursin("head_slots=", DistSSHBase.explain_bare_placement_tokens(["parent"]; surface = :api))
         @test occursin("driver=", DistSSHBase.explain_pipeline_driver_missing(; surface = :api))
     end

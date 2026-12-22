@@ -371,8 +371,7 @@ using Pkg
             out, result = with_kit_verbosity(:verbose) do
                 _capture_stdio() do _, _
                     DistSSHRun.check_prerequisites(
-                        String[], "auto", "~/App.jl", dir;
-                        require_clean_git = false
+                        String[], "auto", "~/App.jl", dir
                     )
                 end
             end
@@ -396,8 +395,7 @@ using Pkg
                     _, result_clean = with_kit_verbosity(:verbose) do
                         _capture_stdio() do _, _
                             DistSSHRun.check_prerequisites(
-                                String[], "auto", "~/App.jl", dir;
-                                require_clean_git = false
+                                String[], "auto", "~/App.jl", dir
                             )
                         end
                     end
@@ -408,8 +406,7 @@ using Pkg
                 out_warn, result_warn = with_kit_verbosity(:verbose) do
                     _capture_stdio() do _, _
                         DistSSHRun.check_prerequisites(
-                            String[], "auto", "~/App.jl", dir;
-                            require_clean_git = false
+                            String[], "auto", "~/App.jl", dir
                         )
                     end
                 end
@@ -420,18 +417,6 @@ using Pkg
                 @test length(dirty) == 1
                 @test dirty[1].host == DistSSHRun.PARENT_HOST_NAME
                 @test dirty[1].message == "Git has uncommitted changes"
-
-                out_fail, result_fail = with_kit_verbosity(:verbose) do
-                    _capture_stdio() do _, _
-                        DistSSHRun.check_prerequisites(
-                            String[], "auto", "~/App.jl", dir;
-                            require_clean_git = true
-                        )
-                    end
-                end
-                @test !result_fail.ok
-                @test occursin("Git has uncommitted changes", out_fail)
-                @test !any(w -> w.kind === :git_dirty, result_fail.warnings)
             end
         end
     end
@@ -547,37 +532,6 @@ using Pkg
             rm(joinpath(linked, "Manifest.toml"))
             symlink(outside_manifest, joinpath(linked, "Manifest.toml"))
             @test_throws ArgumentError DistSSHRun.ensure_manifest_ships!(linked)
-
-            if Sys.which("git") !== nothing
-                repo = joinpath(root, "repo")
-                mkpath(repo)
-                write(joinpath(repo, "Project.toml"), "name = \"Repo\"\nmanifest = \"$(outside_manifest)\"\n")
-                run(pipeline(`git -C $repo init -q`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $repo add Project.toml`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q -m init`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                @test_throws ArgumentError DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                held = joinpath(root, "held")
-                mkpath(held)
-                inside_lock = joinpath(held, "inside.toml")
-                write(inside_lock, "# inside\n")
-                ext = joinpath(root, "extlocks")
-                mkpath(ext)
-                ext_manifest = joinpath(ext, "Manifest.toml")
-                symlink(inside_lock, ext_manifest)
-                write(
-                    joinpath(held, "Project.toml"),
-                    "name = \"Held\"\nmanifest = \"$(ext_manifest)\"\n"
-                )
-                run(pipeline(`git -C $held init -q`; stdout = devnull, stderr = devnull))
-                @test_throws ArgumentError DistSSHRun.ensure_manifest_in_git_worktree!(held)
-            end
         end
     end
 
@@ -696,194 +650,6 @@ using Pkg
                 """
             )
             @test_throws ArgumentError DistSSHRun.ensure_manifest_ships!(member)
-
-            if Sys.which("git") !== nothing
-                repo = joinpath(root, "srcjob")
-                foo_src = joinpath(repo, "dev", "Foo")
-                mkpath(foo_src)
-                write(joinpath(foo_src, "Project.toml"), "name = \"Foo\"\n")
-                write(joinpath(repo, "Project.toml"), "name = \"Src\"\n")
-                _sync_test_project_manifest!(repo)
-                run(pipeline(`git -C $repo init -q`; stdout = devnull, stderr = devnull))
-                nocommit_err = try
-                    DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-                    nothing
-                catch e
-                    e
-                end
-                @test nocommit_err isa ArgumentError
-                @test occursin("has no commit yet", nocommit_err.msg)
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Foo = {path = "dev/Foo"}
-                    """
-                )
-                run(pipeline(`git -C $repo add -A`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m init`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(repo) === nothing
-                alias = joinpath(root, "srcjob-alias")
-                symlink(repo, alias)
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(alias) === nothing
-
-                write(joinpath(repo, ".gitignore"), "dev/Foo/\n")
-                run(pipeline(`git -C $repo add -A`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m ignore`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(repo) === nothing
-
-                bar_src = joinpath(repo, "dev", "Bar")
-                mkpath(bar_src)
-                write(joinpath(bar_src, "Project.toml"), "name = \"Bar\"\n")
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Bar = {path = "dev/Bar"}
-                    """
-                )
-                bar_loc = DistSSHRun.canonical_local_path(bar_src)
-                @test_throws ArgumentError(
-                    "Source path $bar_loc for Bar is not in the git commit a clone or git sync would send."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                write(joinpath(repo, ".gitignore"), "dev/Foo/\ndev/Skip/\n")
-                skip_src = joinpath(repo, "dev", "Skip")
-                mkpath(skip_src)
-                write(joinpath(skip_src, "Project.toml"), "name = \"Skip\"\n")
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Skip = {path = "dev/Skip"}
-                    """
-                )
-                skip_loc = DistSSHRun.canonical_local_path(skip_src)
-                @test_throws ArgumentError(
-                    "Source path $skip_loc for Skip is not in the git commit a clone or git sync would send."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                loose = joinpath(repo, "vendor", "Loose")
-                mkpath(loose)
-                write(joinpath(loose, "Project.toml"), "name = \"Loose\"\n")
-                symlink(joinpath("..", "vendor", "Loose"), joinpath(repo, "dev", "Loose"))
-                run(pipeline(`git -C $repo add -- dev/Loose`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m link`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Loose = {path = "dev/Loose"}
-                    """
-                )
-                link_loc = DistSSHRun.canonical_local_path(joinpath(repo, "dev", "Loose"))
-                @test_throws ArgumentError(
-                    "Source path $link_loc for Loose is a symlink to ../vendor/Loose in the git commit, which a clone or git sync would omit."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                inn = joinpath(repo, "vendor", "In")
-                mkpath(inn)
-                write(joinpath(inn, "Project.toml"), "name = \"In\"\n")
-                symlink(joinpath("..", "vendor", "In"), joinpath(repo, "dev", "Rel"))
-                run(pipeline(`git -C $repo add -- vendor/In dev/Rel`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m rel`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Rel = {path = "dev/Rel"}
-                    """
-                )
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(repo) === nothing
-
-                abs_in = DistSSHRun.canonical_local_path(inn)
-                symlink(abs_in, joinpath(repo, "dev", "Abs"))
-                run(pipeline(`git -C $repo add -- dev/Abs`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m abs`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Abs = {path = "dev/Abs"}
-                    """
-                )
-                abs_loc = DistSSHRun.canonical_local_path(joinpath(repo, "dev", "Abs"))
-                @test_throws ArgumentError(
-                    "Source path $abs_loc for Abs is a symlink to $abs_in in the git commit. A clone keeps that absolute target."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                esc = joinpath(repo, "dev", "Esc")
-                symlink(joinpath("..", "..", "ext", "Baz"), esc)
-                run(pipeline(`git -C $repo add -- dev/Esc`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $repo -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m esc`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                rm(esc)
-                symlink("Foo", esc)
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Esc = {path = "dev/Esc"}
-                    """
-                )
-                esc_loc = DistSSHRun.canonical_local_path(esc)
-                top = DistSSHRun.git_work_tree(repo)
-                @test_throws ArgumentError(
-                    "Source path $esc_loc for Esc is a symlink to ../../ext/Baz in the git commit, outside the git work tree ($top). The path would not reach a clone or git sync."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-
-                write(
-                    joinpath(repo, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Baz = {path = "../ext/Baz"}
-                    """
-                )
-                @test_throws ArgumentError DistSSHRun.ensure_manifest_in_git_worktree!(repo)
-            end
         end
     end
 
@@ -919,100 +685,6 @@ using Pkg
             @test_throws ArgumentError(
                 "Source path $link_loc for Foo is a symlink to ~/nope. Ship keeps that absolute target, so workers would not see the staged tree."
             ) DistSSHRun.ensure_manifest_ships!(job)
-
-            if Sys.which("git") !== nothing
-                # `/var` -> `/private/var`: git's toplevel and Julia's path differ.
-                phys = joinpath(base, "private", "var", "repo")
-                foo = joinpath(phys, "dev", "Foo")
-                inn = joinpath(phys, "vendor", "In")
-                mkpath(foo)
-                mkpath(inn)
-                write(joinpath(foo, "Project.toml"), "name = \"Foo\"\n")
-                write(joinpath(inn, "Project.toml"), "name = \"In\"\n")
-                write(
-                    joinpath(phys, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Foo = {path = "dev/Foo"}
-                    """
-                )
-                write(joinpath(phys, "Manifest.toml"), "manifest_format = \"2.0\"\n")
-                symlink(joinpath("private", "var"), joinpath(base, "var"))
-                logical = joinpath(base, "var", "repo")
-                run(pipeline(`git -C $phys init -q`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $phys add -A`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $phys -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m init`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                top = DistSSHRun.git_work_tree(logical)
-                @test top !== nothing
-                foo_logical = joinpath(logical, "dev", "Foo")
-                @test DistSSHRun._git_worktree_relpath(top, foo_logical) == "dev/Foo"
-                @test !startswith(DistSSHRun._git_worktree_relpath(top, foo_logical), "..")
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(logical) === nothing
-
-                abs_foo = DistSSHRun.canonical_local_path(foo_logical)
-                write(
-                    joinpath(logical, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Foo = {path = "$(abs_foo)"}
-                    """
-                )
-                @test_throws ArgumentError(
-                    "Source path $abs_foo for Foo is absolute. Workers resolve it on their own filesystem, so it would not be the staged tree."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(logical)
-
-                write(
-                    joinpath(phys, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    In = {path = "dev/In"}
-                    """
-                )
-                symlink(joinpath("..", "vendor", "In"), joinpath(phys, "dev", "In"))
-                run(pipeline(`git -C $phys add -- vendor/In dev/In Project.toml`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $phys -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m rel`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                in_logical = joinpath(logical, "dev", "In")
-                @test DistSSHRun._git_worktree_relpath(top, in_logical) == "dev/In"
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(logical) === nothing
-
-                abs_inn = DistSSHRun.canonical_local_path(joinpath(logical, "vendor", "In"))
-                symlink(abs_inn, joinpath(phys, "dev", "Abs"))
-                run(pipeline(`git -C $phys add -- dev/Abs`; stdout = devnull, stderr = devnull))
-                run(
-                    pipeline(
-                        `git -C $phys -c user.email=kit@example.com -c user.name=kit -c commit.gpgsign=false commit -q -m abs`;
-                        stdout = devnull,
-                        stderr = devnull
-                    )
-                )
-                write(
-                    joinpath(phys, "Project.toml"),
-                    """
-                    name = "Src"
-                    [sources]
-                    Abs = {path = "dev/Abs"}
-                    """
-                )
-                abs_loc = DistSSHRun.canonical_local_path(joinpath(logical, "dev", "Abs"))
-                @test_throws ArgumentError(
-                    "Source path $abs_loc for Abs is a symlink to $abs_inn in the git commit. A clone keeps that absolute target."
-                ) DistSSHRun.ensure_manifest_in_git_worktree!(logical)
-            end
         end
     end
 
@@ -1050,31 +722,10 @@ using Pkg
                 @test rsync_err isa ArgumentError
                 @test occursin("not in the send list", rsync_err.msg)
                 @test !occursin("will be an error", rsync_err.msg)
-                git_err = try
-                    DistSSHRun.ensure_manifest_in_git_worktree!(tmp)
-                    nothing
-                catch e
-                    e
-                end
-                @test git_err isa ArgumentError
-                @test occursin("is not tracked", git_err.msg)
 
                 rm(joinpath(tmp, ".gitignore"))
                 run(pipeline(`git -C $tmp add -A`; stdout = devnull, stderr = devnull))
                 run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m track`; stdout = devnull, stderr = devnull))
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                open(joinpath(tmp, "Manifest.toml"), "a") do io
-                    println(io, "# dirty")
-                end
-                dirty_err = try
-                    DistSSHRun.ensure_manifest_in_git_worktree!(tmp)
-                    nothing
-                catch e
-                    e
-                end
-                @test dirty_err isa ArgumentError
-                @test occursin("uncommitted changes", dirty_err.msg)
-                run(pipeline(`git -C $tmp checkout -q -- Manifest.toml`; stdout = devnull, stderr = devnull))
 
                 foo = joinpath(tmp, "vendor", "Foo")
                 mkpath(joinpath(foo, "lib"))
@@ -1092,111 +743,10 @@ using Pkg
                 write(joinpath(tmp, ".gitignore"), "lib/\ndocs/build/\nvendor/**/Manifest.toml\n")
                 run(pipeline(`git -C $tmp add -A`; stdout = devnull, stderr = devnull))
                 run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m foo`; stdout = devnull, stderr = devnull))
-                # Path-source Manifest under app gitignore must not warn.
-                out_dep_manifest, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test !occursin("vendor/Foo/Manifest.toml", out_dep_manifest)
-                @test !occursin("will be an error", out_dep_manifest)
                 write(joinpath(foo, "lib", "x.jl"), "x = 1\n")
-                out_jl, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test occursin("ignored by this repo", out_jl)
-                @test occursin("will be an error", out_jl)
                 listed = DistSSHRun._git_send_list(tmp, DistSSHRun.resolve_pkg_env(tmp))
                 @test "vendor/Foo/lib/x.jl" in listed
                 @test DistSSHRun.ensure_manifest_ships!(tmp).env_dir == DistSSHRun.canonical_local_path(tmp)
-                rm(joinpath(foo, "lib", "x.jl"))
-                @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                # Untracked project files use the same ship names as ignored files.
-                bar = joinpath(tmp, "vendor", "Bar")
-                mkpath(joinpath(bar, "src"))
-                write(joinpath(bar, "src", "Bar.jl"), "module Bar end\n")
-                write(
-                    joinpath(tmp, "Project.toml"), """
-                    name = "App"
-                    [sources]
-                    Foo = {path = "vendor/Foo"}
-                    Bar = {path = "vendor/Bar"}
-                    """
-                )
-                run(pipeline(`git -C $tmp add Project.toml vendor/Bar/src`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m bar-src`; stdout = devnull, stderr = devnull))
-                write(joinpath(bar, "Project.toml"), "name = \"Bar\"\n")
-                out_proj, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test occursin("untracked files", out_proj)
-                @test occursin("vendor/Bar/Project.toml", out_proj)
-                @test occursin("will be an error", out_proj)
-                write(joinpath(bar, "Manifest.toml"), "# dep lock\n")
-                write(joinpath(bar, "LocalPreferences.toml"), "[Bar]\nx = 1\n")
-                out_skip, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test !occursin("vendor/Bar/Manifest.toml", out_skip)
-                @test !occursin("LocalPreferences.toml", out_skip)
-                @test occursin("vendor/Bar/Project.toml", out_skip)
-                run(pipeline(`git -C $tmp add vendor/Bar/Project.toml`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m bar-proj`; stdout = devnull, stderr = devnull))
-
-                # Path-source symlink: ignored files under the target must warn.
-                mkpath(joinpath(tmp, "dev"))
-                symlink(joinpath("..", "vendor", "Foo"), joinpath(tmp, "dev", "Foo"))
-                write(
-                    joinpath(tmp, "Project.toml"), """
-                    name = "App"
-                    [sources]
-                    Foo = {path = "dev/Foo"}
-                    """
-                )
-                write(joinpath(foo, "lib", "x.jl"), "x = 1\n")
-                run(pipeline(`git -C $tmp add Project.toml dev/Foo`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m link-foo`; stdout = devnull, stderr = devnull))
-                out_link, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test occursin("ignored by this repo", out_link)
-                @test occursin("vendor/Foo/lib/x.jl", out_link)
-                @test occursin("will be an error", out_link)
-                rm(joinpath(foo, "lib", "x.jl"))
-
-                # Manifest symlink: the lock bytes must be at HEAD, not only the link.
-                write(joinpath(tmp, "Manifest-real.toml"), "# lock\n")
-                rm(joinpath(tmp, "Manifest.toml"))
-                symlink("Manifest-real.toml", joinpath(tmp, "Manifest.toml"))
-                run(pipeline(`git -C $tmp add Manifest.toml`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m manifest-link`; stdout = devnull, stderr = devnull))
-                mlink_err = try
-                    DistSSHRun.ensure_manifest_in_git_worktree!(tmp)
-                    nothing
-                catch e
-                    e
-                end
-                @test mlink_err isa ArgumentError
-                @test occursin("Manifest-real.toml", mlink_err.msg)
-                @test occursin("is not tracked", mlink_err.msg)
-                run(pipeline(`git -C $tmp add Manifest-real.toml`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $tmp -c commit.gpgsign=false commit -q -m manifest-bytes`; stdout = devnull, stderr = devnull))
-                quiet_mlink, = _capture_stdio() do _, _
-                    @test DistSSHRun.ensure_manifest_in_git_worktree!(tmp) === nothing
-                end
-                @test !occursin("will be an error", quiet_mlink)
-            end
-        end
-    end
-
-    @testset "a malformed Project.toml stays on the warning path" begin
-        if _test_skip_unless_git()
-            _with_tempdir() do tmp
-                write(joinpath(tmp, "Project.toml"), "name = \"Bad\"\n[deps\n")
-                run(pipeline(`git -C $tmp init -q`; stdout = devnull, stderr = devnull))
-                out, = _capture_stdio() do _, _
-                    @test DistSSHRun._warn_git_worktree_ship!(tmp) === nothing
-                end
-                @test occursin("could not read", out)
-                @test occursin("Project.toml", out)
             end
         end
     end

@@ -148,7 +148,7 @@ using Test
             end
             @test err_sync isa ArgumentError
             @test occursin("go: --sync was removed", err_sync.msg)
-            @test occursin("setup git-sync", err_sync.msg)
+            @test occursin("setup ship-tree", err_sync.msg)
         end
         let err_git = try
                 parse_go_args(["--git-sync", "1*h1", "job.jl"])

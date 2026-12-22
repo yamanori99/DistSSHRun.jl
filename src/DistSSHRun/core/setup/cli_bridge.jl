@@ -47,7 +47,7 @@ end
         kwargs...
     ) -> SyncResult
 
-Run one setup mode through [`setup!`](@ref). Git prerequisite checks live in core.
+Run one setup mode through [`setup!`](@ref).
 """
 function run_setup_bang_mode!(session::DistSSHSession, mode::Symbol; kwargs...)::SyncResult
     return setup!(session, mode; kwargs...)
@@ -62,9 +62,6 @@ end
 
 const _SETUP_CLI_FINISH_LABEL = Dict(
     :cleanup => "Cleanup",
-    :git_clone => "Clone",
-    :git_pull => "git-pull",
-    :git_sync => "git-sync",
     :instantiate => "Instantiate",
     :remote_root => "remote-root",
     :runtest => "Pkg.test",
@@ -115,9 +112,6 @@ function setup_cli_via_bang!(
         end
     end
     mode_name = Dict(
-        :git_clone => "git-clone",
-        :git_pull => "git-pull",
-        :git_sync => "git-sync",
         :ship_tree => "ship-tree",
         :remote_root => "remote-root",
         :instantiate => "Instantiate",
@@ -150,24 +144,11 @@ function setup_cli_via_bang!(
         session.cli_session = prev.cli_session
     end
     result = try
-        if mode === :git_clone
-            run_setup_bang_mode!(
-                session,
-                mode;
-                repo = opts.repo_url,
-                julia = opts.julia_path,
-            )
-        elseif mode === :cleanup
+        if mode === :cleanup
             run_setup_bang_mode!(
                 session,
                 mode;
                 job_id = String(opts.job_id),
-            )
-        elseif mode === :git_sync
-            run_setup_bang_mode!(
-                session,
-                mode;
-                allow_dirty = opts.skip_git_guard,
             )
         elseif mode === :ship_tree
             run_setup_bang_mode!(

@@ -1,6 +1,6 @@
 # Setup host validation, SSH preflight, and multi-host result reporting.
 
-"""Outcome of a multi-host setup op (`delete` / `clone` / `instantiate` / …)."""
+"""Outcome of a multi-host setup op (`delete` / `ship_tree` / `instantiate` / …)."""
 host_op_result(; cancelled::Bool = false, succeeded::Int = 0, failed::Int = 0) =
     (; cancelled, succeeded, failed)
 

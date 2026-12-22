@@ -75,8 +75,7 @@ record’s `content_tree_hash` still detects content or mode drift. A
 symlink that points outside the copied tree is refused.
 `push_cache!` uses stdlib Tar over SSH and needs a remote Julia executable
 (`--julia`, or auto-detect) that can load stdlib `Tar` and `SHA`. Ship uses
-stdlib Tar over SSH. Git `setup git-clone`, `setup git-sync`, and
-`setup git-pull` also need **`git`**.
+stdlib Tar over SSH.
 
 `setup ship-tree` walks the
 ship root and applies each directory's `.gitignore` (case-sensitive).
@@ -109,8 +108,8 @@ directory. Controller-local result copies are not visible to remote scripts.
 Put `.distssh/` in the project `.gitignore` (this repository already does).
 Ship skips that directory by name; git still tracks it if you add it.
 `ship_send_list(root)` is that path list for the directory it is
-given. It is public and is not exported. `git_send_list` remains the git
-list for git-clone, git-sync, and git-pull. Extract is into
+given. It is public and is not exported. `git_send_list` is the list
+that git gives for a work tree; `setup` does not use it. Extract is into
 `<remote_root>/ships/<ship_id>/src/` (`ship_id` is UTC plus 6 hex). The same leaf also gets an empty
 `<remote_root>/ships/<ship_id>/out/`. A repeated host is refused. A missing
 `remote_root` is created when safe: a `~/…` layout may create components
@@ -135,11 +134,11 @@ Later `setup instantiate` / `doctor --deploy` / `go` / `drive` select a
 shipped run with `--ship-id ID` (or `ship_id=` on `setup!` / `go!` / `drive!`),
 else the local `.distssh/last-ship.toml` written after a
 successful ship, else a git checkout that has `Project.toml` at the deploy
-root on every host. A successful delete / git-clone / git-sync / git-pull
+root on every host. A successful delete
 clears that local record for the matching deploy root. `go` / `drive` do not
 copy on run (`--git-sync` / `--ship-tree` were removed); deploy with
-`setup git-sync` or `setup ship-tree` first. Do not run `setup git-sync` on
-hosts that are running `go` / `drive` against the same deploy root. Lexical
+`setup ship-tree` first. DistSSHRun does not update a git checkout on a host;
+update it there yourself, or ship. Lexical
 latest `runs/*/src` is not used. An explicit
 ID is validated on every host and never falls back. After extract, the remote
 leaf `run.toml` records `complete = true` and the shipped `content_tree_hash`

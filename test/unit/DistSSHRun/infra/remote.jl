@@ -34,14 +34,12 @@ end
             _with_tempdir() do tmp
                 @test DistSSHRun.get_local_git_hash(tmp) === nothing
                 @test DistSSHRun.local_git_clean(tmp)
-                @test DistSSHRun.DistSSHBase.clone_url_from_local_origin(tmp) === nothing
             end
             _with_tempdir() do tmp
                 run(Cmd(["git", "-C", tmp, "init", "-q"]))
                 run(Cmd(["git", "-C", tmp, "config", "user.email", "test@example.com"]))
                 run(Cmd(["git", "-C", tmp, "config", "user.name", "Test"]))
                 @test DistSSHRun.get_local_git_hash(tmp) === nothing
-                @test DistSSHRun.DistSSHBase.clone_url_from_local_origin(tmp) === nothing
                 @test DistSSHRun.local_git_clean(tmp)
             end
             _with_tempdir() do tmp
@@ -57,7 +55,6 @@ end
                     for f in (
                             () -> DistSSHRun.get_local_git_hash(tmp),
                             () -> DistSSHRun.local_git_clean(tmp),
-                            () -> DistSSHRun.DistSSHBase.clone_url_from_local_origin(tmp),
                         )
                         err = try
                             f()
@@ -139,67 +136,9 @@ end
         end
     end
 
-    @testset "compat remote git shells" begin
-        tilde = "~/App.jl"
-        abs = "/opt/App.jl"
-        sha = "0123456789abcdef0123456789abcdef01234567"
-        hardened = [
-            "git",
-            "-c", "core.fsmonitor=false",
-            "-c", "core.hooksPath=/dev/null",
-            "-c", "advice.detachedHead=false",
-            "-c", "submodule.recurse=false",
-            "-c", "gc.auto=0",
-            "-c", "core.autocrlf=false",
-            "--no-optional-locks",
-        ]
-        @test DistSSHRun._remote_git_shell(tilde, ["checkout", "--detach", sha]) ==
-            "cd ~/'App.jl' && " * DistSSHRun.DistSSHBase._remote_argv_sh(
-            vcat(hardened, ["checkout", "--detach", sha])
-        )
-        @test DistSSHRun._remote_git_shell(abs, ["checkout", "--detach", sha]) ==
-            DistSSHRun.DistSSHBase._remote_argv_sh(
-            vcat(hardened, ["-C", abs, "checkout", "--detach", sha])
-        )
-        nasty = "/tmp/a'b \$(echo pwned)"
-        shell = DistSSHRun._remote_git_shell(
-            nasty, ["status", "--porcelain", "-z", "--untracked-files=normal"]
-        )
-        @test occursin(DistSSHRun.DistSSHBase._remote_sh_quote(nasty), shell)
-        @test occursin("core.hooksPath=/dev/null", shell)
-        @test occursin("core.fsmonitor=false", shell)
-        @test occursin("--no-optional-locks", shell)
-        @test !occursin("safe.directory", shell)
-        @test DistSSHRun._ls_mode_writable_kind("drwxrwxrwx") === :world
-        @test DistSSHRun._ls_mode_writable_kind("drwxrwxr-x") === :group
-        @test DistSSHRun._ls_mode_writable_kind("drwxr-xr-x") === nothing
-        @test DistSSHRun._ls_directory_mode("drwxr-xr-x")
-        @test DistSSHRun._ls_directory_mode("drwxrwxr-x+")
-        @test !DistSSHRun._ls_directory_mode("lrwxrwxrwx")
-        @test !DistSSHRun._ls_directory_mode("")
-        mode_sh = DistSSHRun._remote_project_mode_sh("/opt/App.jl")
-        @test occursin("missing", mode_sh)
-        @test occursin("ls -ldL", mode_sh)
-        @test occursin("exit 1", mode_sh)
-        @test !occursin("mkdir", mode_sh)
-        clone_sh = DistSSHRun._remote_git_clone_sh("/opt/App.jl", "https://example.test/App.jl")
-        @test occursin("printf '%04o'", clone_sh)
-        @test occursin("| 022", clone_sh)
-        @test !occursin("umask 022 &&", clone_sh)
-        @test occursin("core.hooksPath=/dev/null", clone_sh)
-        @test occursin("core.autocrlf=false", clone_sh)
-        @test occursin("--no-optional-locks", clone_sh)
-        @test occursin("'clone'", clone_sh)
-        @test !occursin("safe.directory", clone_sh)
-        @test endswith(clone_sh, " " * DistSSHRun._remote_shell_path_word("/opt/App.jl"))
-        tilde_clone = DistSSHRun._remote_git_clone_sh("~/App.jl", "git@example.test:App.jl")
-        @test endswith(tilde_clone, " " * DistSSHRun._remote_shell_path_word("~/App.jl"))
-    end
-
     @testset "run_on_host remote sh" begin
         withenv("PATH" => "/nonexistent-distsshkit-path") do
             @test_throws ArgumentError DistSSHRun._remote_ssh_ok("no-such-host.invalid")
-            @test_throws ArgumentError DistSSHRun._remote_git_run("x", "/tmp/App.jl", ["status"])
         end
         if Sys.which("ssh") !== nothing
             @test !DistSSHRun._remote_ssh_ok("no-such-host.invalid")
@@ -211,13 +150,13 @@ end
             mktempdir() do root
                 proj = _remote_delete_fixture(root, ["proj"])
                 @test DistSSHRun.remote_delete_root(proj) == "~/Repo"
-                @test DistSSHRun.remote_git_clone_dest(proj) == "~/Repo"
+                @test DistSSHRun.DistSSHBase.remote_git_clone_dest(proj) == "~/Repo"
             end
             mktempdir() do root
                 proj = _remote_delete_fixture(root, ["a", "proj"])
                 @test DistSSHRun.remote_delete_root(proj) == "~/a/proj"
                 clone_err = try
-                    DistSSHRun.remote_git_clone_dest(proj)
+                    DistSSHRun.DistSSHBase.remote_git_clone_dest(proj)
                     ""
                 catch e
                     e isa ArgumentError ? e.msg : sprint(showerror, e)

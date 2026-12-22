@@ -661,7 +661,7 @@ using Test
         end
     end
 
-    @testset "git_clone requires repo=" begin
+    @testset "removed git delivery modes" begin
         _with_tempdir() do proj
             session = DistSSHRun.DistSSHSession(
                 project = proj,
@@ -669,31 +669,21 @@ using Test
                 remote = "~/App.jl"
             )
             out, _ = _capture_stdio() do _, _
-                @test_throws ArgumentError _setup!(session, :clone)
-                @test_throws ArgumentError _setup!(session, :clone; repo = "")
-                @test_throws ArgumentError _setup!(session, :sync)
-                @test_throws ArgumentError _setup!(session, :pull)
-                @test_throws ArgumentError _setup!(session, :git_clone)
-                @test_throws ArgumentError _setup!(session, :git_clone; repo = "")
+                for mode in (:git_clone, :git_sync, :git_pull, :clone, :sync, :pull)
+                    err = try
+                        _setup!(session, mode)
+                        nothing
+                    catch e
+                        e
+                    end
+                    @test err isa ArgumentError
+                    @test occursin("setup! $(repr(mode)) was removed", err.msg)
+                    @test occursin(":ship_tree", err.msg)
+                end
+                @test_throws MethodError _setup!(session, :ship_tree; repo = "git@example.com:App.jl")
             end
             @test !occursin("Log file:", out)
             @test !isdir(joinpath(proj, ".distssh", "setup"))
-        end
-
-        _with_fake_remotes() do _
-            _with_tempdir() do proj
-                session = DistSSHRun.DistSSHSession(
-                    project = proj,
-                    workers = ["host1"],
-                    remote = "~/App.jl",
-                    quiet = true
-                )
-                res = _setup!(
-                    session, :git_clone; repo = "https://github.com/example/App.jl.git"
-                )
-                @test res.ok && !res.cancelled
-                @test length(res.hosts) == 1 && res.hosts[1].ok
-            end
         end
     end
 

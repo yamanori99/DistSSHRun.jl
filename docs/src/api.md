@@ -155,7 +155,7 @@ end
 ## Setup
 
 `setup!` prepares a host. `sync!` and `instantiate!` are the same jobs as
-`setup git-sync` and `setup instantiate`.
+`setup ship-tree` and `setup instantiate`.
 
 ```@autodocs
 Modules = [DistSSHRun]

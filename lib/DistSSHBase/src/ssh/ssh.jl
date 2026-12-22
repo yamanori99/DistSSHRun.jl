@@ -1219,7 +1219,7 @@ end
 
 # Remote location roles (do not collapse these into one path):
 # - deployment/container root: [`remote_deploy_root`](@ref) — receives ship `ships/`
-# - git clone destination: [`remote_git_clone_dest`](@ref)
+# - git checkout that holds the deploy root: [`remote_git_clone_dest`](@ref)
 # - worker `--project`: [`resolve_remote_project_root`](@ref) (deploy + member rel)
 # - snapshot source: local pack root (unchanged by these helpers)
 # - output / recovery collect: mapped via [`remote_layout_path`](@ref) under the
@@ -1300,11 +1300,14 @@ function resolve_remote_project_root(
 end
 
 """
-Directory `git clone` should create.
+Root of a git checkout that holds the deploy root.
+
+DistSSHRun no longer creates one. `setup delete` uses this path so a checkout
+made by an earlier version is removed whole.
 
 When the git work tree root is [`resolve_pkg_env`](@ref) `env_dir`, this is
 [`remote_deploy_root`](@ref). When `env_dir` sits under that work tree, the
-destination is the ancestor of the deploy root by the same relative path, so
+checkout is the ancestor of the deploy root by the same relative path, so
 the Manifest directory still lands on the deploy root. That ancestor is refused
 when it is `~`, `/`, or a single directory under `/`. Pass `--deploy-root` so
 the git root stays below those. No git work tree keeps
@@ -1445,49 +1448,6 @@ function remote_env_project_root(raw::AbstractString)::String
     return canonical_local_path(s)
 end
 
-"""Convert `https://github.com/...` clone URLs to SSH; leave other URLs unchanged.
-
-# Examples
-```jldoctest
-julia> using DistSSHRun
-
-julia> DistSSHRun.normalize_git_clone_url("https://github.com/org/App.jl.git")
-"git@github.com:org/App.jl.git"
-```
-"""
-function normalize_git_clone_url(url::AbstractString)::String
-    origin_url = strip(String(url))
-    m = match(r"https://github\.com/(.+)", origin_url)
-    if m !== nothing
-        cap = m.captures[1]
-        return cap isa AbstractString ? ("git@github.com:" * String(cap)) : origin_url
-    end
-    return origin_url
-end
-
-"""
-Read `origin` from `proj_dir` and return a clone URL (HTTPS GitHub → SSH).
-
-`nothing` when the path is not a git work tree or `origin` is absent.
-Throws when git fails on a tree that has `.git` metadata.
-"""
-function clone_url_from_local_origin(proj_dir::AbstractString)::Union{Nothing, String}
-    resolved = canonical_local_path(proj_dir)
-    if !_host_tool_present("git")
-        _ancestor_dot_git_entry(resolved) &&
-            throw(ArgumentError(explain_host_tool_missing("git")))
-        return nothing
-    end
-    origin_url, code, detail = _git_read_local(resolved, ["remote", "get-url", "origin"])
-    if code == 0
-        isempty(origin_url) && return nothing
-        return normalize_git_clone_url(origin_url)
-    end
-    _git_absent_plain_directory(code, detail, resolved) && return nothing
-    code == 2 && occursin("no such remote", lowercase(detail)) && return nothing
-    throw(ArgumentError(explain_git_work_tree_failed(resolved, code, detail)))
-end
-
 """Join `rel` under remote repo root without expanding `~` on the local machine."""
 function _join_under_remote_root(rroot::String, rel::String)::String
     if isempty(rel) || rel == "."
@@ -1509,8 +1469,8 @@ A path outside `local_application_repo_root` is returned unchanged.
 That result is the local absolute path, not a remote path.
 
 A path under the repo root is the same relative path under
-[`resolve_remote_project_root`](@ref). The default root matches
-`setup git-clone` (`~/Parent/RepoName`). Override with
+[`resolve_remote_project_root`](@ref). The default root is
+`~/Parent/RepoName`. Override with
 `DISTSSH_REMOTE_PROJECT_ROOT` or `--deploy-root`.
 """
 function remote_layout_path(

@@ -63,9 +63,6 @@ using Test
     end
 
     for (name, mode) in (
-            "git-clone" => :git_clone,
-            "git-sync" => :git_sync,
-            "git-pull" => :git_pull,
             "instantiate" => :instantiate,
             "cleanup" => :cleanup,
             "prune" => :prune,
@@ -79,38 +76,31 @@ using Test
         end
     end
 
-    for (name, repl) in (
-            "clone" => "git-clone",
-            "sync" => "git-sync",
-            "pull" => "git-pull",
+    for name in (
+            "git-clone", "git-sync", "git-pull", "clone", "sync", "pull",
+            "--clone", "--sync", "--pull",
         )
-        let err = try
-                parse_setup_args([name, "host1"])
+        for args in ([name, "host1"], [name, "--repo", "git@ex/app.git", "host1"])
+            err = try
+                parse_setup_args(args)
                 error("expected ArgumentError")
             catch e
                 e
             end
             @test err isa ArgumentError
             @test occursin("setup $(name) was removed", err.msg)
-            @test occursin("setup $(repl)", err.msg)
-            @test occursin("help setup", err.msg)
+            @test occursin("setup ship-tree HOST", err.msg)
         end
     end
-    for (flag, repl) in (
-            "--clone" => "git-clone",
-            "--sync" => "git-sync",
-            "--pull" => "git-pull",
-        )
-        let err = try
-                parse_setup_args([flag, "host1"])
-                error("expected ArgumentError")
-            catch e
-                e
-            end
-            @test err isa ArgumentError
-            @test occursin("setup $(flag) was removed", err.msg)
-            @test occursin("setup $(repl)", err.msg)
+    for flag in ("--repo", "--skip-git-guard")
+        err = try
+            parse_setup_args(["ship-tree", flag, "host1"])
+            error("expected ArgumentError")
+        catch e
+            e
         end
+        @test err isa ArgumentError
+        @test occursin("unknown setup option: $(flag)", err.msg)
     end
 
     let err = try
@@ -125,6 +115,8 @@ using Test
         @test !occursin("--pull", err.msg)
         @test !occursin("--help", err.msg)
     end
+    # The value of an option may spell a removed name.
+    @test parse_setup_args(["runtest", "--julia", "sync", "host1"]).julia_path == "sync"
     @test_throws ArgumentError parse_setup_args(["check", "check", "host1"])
     @test_throws ArgumentError parse_setup_args(["--help", "delete", "sync"])
     @test_throws ArgumentError parse_setup_args(["delete", "sync", "host1"])
@@ -133,10 +125,6 @@ using Test
         @test r.mode == :delete
     end
 
-    let r = parse_setup_args(["git-clone", "--repo", "git@ex/app.git", "host1"])
-        @test r.repo_url == "git@ex/app.git"
-        @test r.mode == :git_clone
-    end
     let r = parse_setup_args(["check", "--deploy-root", "~/work/App.jl", "host1"])
         @test r.deploy_root == "~/work/App.jl"
     end
@@ -344,7 +332,7 @@ using Test
         @test occursin("Recommended:", txt)
         @test occursin("--require-git", txt)
         @test occursin("DISTSSH_JOBS", txt)
-        @test occursin("confirm unless -y", txt)
+        @test !occursin("git-sync", txt)
         @test occursin("does not authorize delete or prune", txt)
         @test occursin("except delete and prune", txt)
         @test !occursin("day-to-day default", lowercase(txt))
@@ -410,6 +398,6 @@ using Test
             e
         end
         @test err_sync isa ArgumentError
-        @test occursin("mode=:sync was removed", err_sync.msg)
+        @test occursin("sync! :sync was removed", err_sync.msg)
     end
 end

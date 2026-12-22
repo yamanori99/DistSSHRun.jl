@@ -21,7 +21,6 @@ const _RUN_SRC_FILES = (
     "DistSSHRun/core/drive/sync.jl",
     "DistSSHRun/core/drive/workers.jl",
     "DistSSHRun/core/setup/checks.jl",
-    "DistSSHRun/core/setup/git.jl",
     "DistSSHRun/core/setup/git_modes.jl",
     "DistSSHRun/core/setup/hosts.jl",
     "DistSSHRun/core/setup/juliaup.jl",

@@ -3,7 +3,6 @@
 include(joinpath(@__DIR__, "core", "setup", "git_modes.jl"))
 include(joinpath(@__DIR__, "core", "setup", "progress.jl"))
 include(joinpath(@__DIR__, "core", "setup", "send_list.jl"))
-include(joinpath(@__DIR__, "core", "setup", "git.jl"))
 include(joinpath(@__DIR__, "core", "setup", "hosts.jl"))
 include(joinpath(@__DIR__, "core", "setup", "checks.jl"))
 include(joinpath(@__DIR__, "core", "setup", "juliaup.jl"))

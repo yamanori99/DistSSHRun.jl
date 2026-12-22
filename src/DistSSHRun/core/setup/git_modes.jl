@@ -1,70 +1,35 @@
-# Git-based setup / pre-run sync names (CLI git-* / API :git_*).
+# Errors for the removed git delivery (CLI git-* / API :git_*) and other removed names.
 
-const _SETUP_GIT_SUBCOMMAND_LEGACY_CLI = Dict(
-    "clone" => "git-clone",
-    "sync" => "git-sync",
-    "pull" => "git-pull",
-)
+const _REMOVED_GIT_SETUP_SUBCOMMANDS =
+    ("git-clone", "git-sync", "git-pull", "clone", "sync", "pull")
+const _REMOVED_GIT_SETUP_MODES =
+    (:git_clone, :git_sync, :git_pull, :clone, :sync, :pull)
 
-"""Reject old setup subcommand tokens (`clone` / `sync` / `pull`)."""
+"""Reject a removed `setup` git subcommand or its old `--clone` / `--sync` / `--pull` flag."""
 function _throw_setup_removed_git_subcommand!(name::AbstractString)
-    repl = get(_SETUP_GIT_SUBCOMMAND_LEGACY_CLI, String(name), nothing)
-    repl === nothing && return
+    bare = startswith(name, "--") ? name[3:end] : String(name)
+    bare in _REMOVED_GIT_SETUP_SUBCOMMANDS || return nothing
     throw(
         ArgumentError(
             join_explained_message(
-                "setup $(name) was removed; use `$(cli_m()) setup $(repl)`.",
-                "Run `$(cli_m()) help setup` for flags.",
+                "setup $(name) was removed; code is sent only with `$(cli_m()) setup ship-tree HOST`.",
+                "Then run `$(cli_m()) setup instantiate HOST`.",
             ),
         ),
     )
 end
 
-"""Reject old `setup!` git mode symbols (`:clone`, `:sync`, `:pull`)."""
-function _reject_removed_git_setup_mode!(mode::Symbol)
-    if mode === :clone
-        throw(
-            ArgumentError(
-                join_explained_message(
-                    "setup! :clone was removed; use :git_clone",
-                    "CLI: `$(cli_m()) setup git-clone`.",
-                ),
-            ),
-        )
-    elseif mode === :sync
-        throw(
-            ArgumentError(
-                join_explained_message(
-                    "setup! :sync was removed; use :git_sync",
-                    "CLI: `$(cli_m()) setup git-sync`.",
-                ),
-            ),
-        )
-    elseif mode === :pull
-        throw(
-            ArgumentError(
-                join_explained_message(
-                    "setup! :pull was removed; use :git_pull",
-                    "CLI: `$(cli_m()) setup git-pull`.",
-                ),
-            ),
-        )
-    end
-    return nothing
-end
-
-"""Reject old `sync!(; mode=:sync)`."""
-function _reject_removed_sync_mode!(mode::Symbol)
-    mode === :sync &&
-        throw(
+"""Reject a removed git delivery mode of `setup!` or `sync!`."""
+function _reject_removed_git_setup_mode!(api::AbstractString, mode::Symbol)
+    mode in _REMOVED_GIT_SETUP_MODES || return nothing
+    throw(
         ArgumentError(
             join_explained_message(
-                "sync! mode=:sync was removed; use mode=:git_sync",
-                "Or `setup!(session, :git_sync)`.",
+                "$api $(repr(mode)) was removed; code is sent only with :ship_tree.",
+                "Use `setup!(session, :ship_tree, :instantiate)`.",
             ),
         ),
     )
-    return nothing
 end
 
 function _throw_drive_removed_sync_script_flag!()

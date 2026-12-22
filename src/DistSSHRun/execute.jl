@@ -437,8 +437,8 @@ and [`drive!`](@ref) already share. With `detached=false`
 
 `detached=true` spawns `julia -m DistSSHKit go|drive` and returns a
 [`DetachedProcess`](@ref). `sync=:ship_tree` or `sync=:git_sync` is an error before
-spawn (run no longer transfers). Ship or git-sync first with [`setup!`](@ref)
-`:ship_tree` / `:git_sync`, or CLI `setup ship-tree` / `setup git-sync`.
+spawn (run no longer transfers). Ship first with [`setup!`](@ref)
+`:ship_tree`, or CLI `setup ship-tree`.
 A script outside the project is `extra_files=[script]` (one file, at
 `_distsshrun_external/<basename>`), then `setup!(session, :instantiate; ship_id=id)`,
 then `execute!(...; ship_id=id)` with that same local script.

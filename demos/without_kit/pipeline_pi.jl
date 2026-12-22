@@ -44,7 +44,6 @@ result = go!(script; head_slots = 2, args = ARGS, project = project)
 #       yes=true,
 #   )
 #   setup!(session, :ship_tree); setup!(session, :instantiate)
-#   # or: setup!(session, :git_clone; repo="https://…"); setup!(session, :instantiate)
 #   result = go!(
 #       script,
 #       "1*user@host1",

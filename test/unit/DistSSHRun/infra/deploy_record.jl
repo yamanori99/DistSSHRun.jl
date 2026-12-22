@@ -39,13 +39,13 @@ end
         _sync_test_project_manifest!(tmp)
         rec = DistSSHRun.build_deploy_record(
             tmp,
-            :git_sync;
+            :ship_tree;
             deploy_id = "a"^40,
             commit_sha = "a"^40,
             dirty = false
         )
         @test rec["writer"] == DistSSHRun.run_record_writer()
-        @test rec["mode"] == "git-sync"
+        @test rec["mode"] == "ship-tree"
         @test rec["deploy_id"] == "a"^40
         @test haskey(rec, "manifest_hash")
         @test haskey(rec, "project_hash")
@@ -53,7 +53,7 @@ end
         body = sprint(TOML.print, rec)
         parsed = DistSSHRun._parse_deploy_record_body(body)
         @test parsed !== nothing
-        @test parsed["mode"] == "git-sync"
+        @test parsed["mode"] == "ship-tree"
     finally
         rm(tmp; force = true, recursive = true)
     end
@@ -185,7 +185,7 @@ end
                                 ["host1"],
                                 "/remote/proj",
                                 pwd(),
-                                :git_sync;
+                                :ship_tree;
                                 deploy_id = "a"^40,
                                 commit_sha = "a"^40
                             )

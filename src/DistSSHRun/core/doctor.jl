@@ -30,7 +30,6 @@ function doctor_deploy_check(
         remote_path,
         project;
         path_anchor = path_anchor,
-        require_clean_git = false,
         check_code_sync = true,
         ignore_julia_version = ignore_julia_version,
     )
@@ -82,14 +81,11 @@ function doctor_launch_assert_host!(
         end
 
         msg = "remote project not ready on $host ($remote_root).\n" *
-            "Run setup first (pick one deploy path), then instantiate:\n" *
+            "Run setup first, then instantiate:\n" *
             "  ship:   $(cli_m_project()) setup ship-tree $(setup_cli_host_token(host))\n" *
-            "  git:    $(cli_m_project()) setup git-clone $(setup_cli_host_token(host))\n" *
-            "          (later updates: setup git-sync $(setup_cli_host_token(host)))\n" *
             "  then:   $(cli_m_project()) setup instantiate $(setup_cli_host_token(host))\n" *
             "  then:   $(cli_m_project()) go --ship-id ID …\n" *
             "Or from Julia: setup!(session, :ship_tree, :instantiate)\n" *
-            "  (or :git_clone, :instantiate; repo=\"…\" for clone; later :git_sync)\n" *
             "Set DISTSSH_REMOTE_PROJECT_ROOT if the remote path is not the default."
         !isempty(ssh_hint) && (msg *= "\n  $ssh_hint")
         throw(ArgumentError(DistSSHBase._append_remote_shell_hint(String(host), code, msg)))
@@ -108,7 +104,7 @@ function doctor_launch_assert_host!(
             ArgumentError(
                 "remote project deps not ready on $host ($remote_root): $deps_err\n" *
                     "Fix: $(cli_m_project()) setup instantiate $(setup_cli_host_token(host))\n" *
-                    "  (or setup!(session, :instantiate) after :ship_tree / :git_clone)",
+                    "  (or setup!(session, :instantiate) after :ship_tree)",
             ),
         )
     end

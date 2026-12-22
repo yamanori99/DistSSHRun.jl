@@ -774,8 +774,8 @@ end
 """
     git_send_list(local_root, env; warn=false) -> Union{Nothing, Vector{String}}
 
-Git send list for a work tree, relative to `local_root`. `setup git-clone`,
-`setup git-sync`, and `setup git-pull` still use this list. `setup ship-tree` does not: it walks the
+Git send list for a work tree, relative to `local_root`. `setup ship-tree` does
+not use it: it walks the
 ship root and applies each directory's `.gitignore` there and below.
 A gitignored preference file is not added back.
 
@@ -855,18 +855,6 @@ Callers that can report the failure use [`_remote_dest_probe`](@ref).
 function remote_dest_status(host::String, remote_path::AbstractString)::Symbol
     status, _ = _remote_dest_probe(host, remote_path)
     return status === :error ? :nonempty : status
-end
-
-function remote_dest_busy_message(host::AbstractString, remote_path::AbstractString)::String
-    return string(
-        "remote path already exists on ",
-        host,
-        ": ",
-        remote_path,
-        " (refusing to overwrite). ",
-        "Delete it first, e.g.: julia --project=. -m DistSSHKit setup delete ",
-        setup_cli_host_token(host),
-    )
 end
 
 function _remote_dir_exists(host::String, remote_path::String)::Bool

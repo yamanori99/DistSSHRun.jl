@@ -14,7 +14,7 @@ end
 
 public SetupWarning
 
-"""Outcome of `sync!` (rsync or git sync). `cancelled` is set when a confirm prompt is aborted.
+"""Outcome of `sync!` (ship). `cancelled` is set when a confirm prompt is aborted.
 
 `warnings` is empty except for `setup!(session, :check)`, which records each warning it printed.
 [`result_content_tree_hash`](@ref) and [`result_ship_id`](@ref) read the

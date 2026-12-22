@@ -168,23 +168,23 @@ using .DistSSHBase: CliCursor, HostFacts, HostResult, OUTPUT_WIDTH, PARENT_HOST_
     _normalize_hint_surface,
     _path_is_under, _path_under_resolved, _print_colored, _remote_julia_path_sh,
     _remote_shell_path_word, _remote_shell_status, _remote_shell_status_parts,
-    _rethrow_missing_host_tool, _scp_cmd, _ssh_cmd, _ssh_exe,
+    _rethrow_missing_host_tool, _scp_cmd, _ssh_cmd,
     _ssh_host_connection_args, _test_doubles_on, _throw_if_nonposix_shell,
     _truncate_ssh_message,
     cli_at_end, cli_consume!, cli_current, cli_entry, cli_heading, cli_m, cli_m_project,
-    cli_match, cli_take_value!, clone_url_from_local_origin, collect_host_facts, detect_julia_path,
+    cli_match, cli_take_value!, collect_host_facts, detect_julia_path,
     display_path, ensure_remote_abs_path, explain_bare_placement_tokens,
-    explain_clone_origin_missing, explain_clone_repo_required, explain_git_work_tree_failed,
+    explain_git_work_tree_failed,
     explain_host_tool_hint, explain_host_tool_missing, explain_no_hosts, explain_pipeline_driver_missing,
     format_placement_token, get_remote_git_hash,
     get_remote_julia_version_full,
     git_work_tree,
     hosts_file_is_toml,
-    is_sigint, join_explained_message, looks_like_path_host, normalize_git_clone_url,
+    is_sigint, join_explained_message, looks_like_path_host,
     parse_placement_token, posix_quote, project_driver_package_name, project_package_name,
     read_hosts_file, read_hosts_file_lines, read_machine_file_lines,
     read_toml_host_entries,
-    remote_delete_root, remote_deploy_root, remote_env_project_root, remote_git_clone_dest,
+    remote_delete_root, remote_deploy_root, remote_env_project_root,
     remote_layout_path, resolve_host_path_abs,
     resolve_remote_julia, resolve_remote_project_root, rule_line, run_ssh, shield_sigint,
     split_hosts_csv, split_worker_token, ssh_addprocs_machine, summarize_ssh_error,
@@ -417,7 +417,7 @@ go(args::Vector{String} = copy(ARGS))::Cint = _run_kit_cli_script("go.jl", args)
 """
     setup(args::Vector{String}=copy(ARGS))
 
-Run `setup.jl` (clone / sync / cleanup) with `args` (same as `julia -m DistSSHKit setup …`).
+Run `setup.jl` (ship-tree / instantiate / cleanup) with `args` (same as `julia -m DistSSHKit setup …`).
 """
 setup(args::Vector{String} = copy(ARGS))::Cint = _run_kit_cli_script("setup.jl", args)
 
@@ -454,7 +454,7 @@ run_pool(args::Vector{String} = copy(ARGS))::Cint = _run_kit_cli_script("pool.jl
 
 CLI entry. Prefer Julia 1.13+ and `julia -m DistSSHKit SUBCOMMAND …`:
 
-    julia --project=. -m DistSSHKit setup git-clone host1 host2
+    julia --project=. -m DistSSHKit setup ship-tree host1 host2
     julia --project=. -m DistSSHKit go SCRIPT.jl
     julia --project=. -m DistSSHKit drive parent:2 script.jl
     julia --project=. -m DistSSHKit hostinfo parent host1

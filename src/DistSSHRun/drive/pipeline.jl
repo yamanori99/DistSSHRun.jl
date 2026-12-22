@@ -162,10 +162,9 @@ pipeline!(driver, "2*host1"; head_workers=0, args=["8"])
 pipeline!(driver, "1*user@h1", "1*user@h2"; remote="/path/to/project", args=["8"], collect=true)
 ```
 
-Remote hosts default to **no** run-time transfer; prepare with one of
-[`setup!`](@ref) `:git_sync` or `:ship_tree`, then `:instantiate` when needed,
-before `pipeline!`. `:git_sync` checks out in an existing remote tree; on a
-**new** target run [`setup!`](@ref)(`session`, `:git_clone`; `repo=...`) first.
+Remote hosts default to **no** run-time transfer; prepare with
+[`setup!`](@ref) `:ship_tree`, then `:instantiate` when needed,
+before `pipeline!`.
 Collect defaults on when remotes are present (`collect=false` to skip).
 
 Returns [`PipelineResult`](@ref); check `result.ok` or use [`report_pipeline_errors`](@ref).

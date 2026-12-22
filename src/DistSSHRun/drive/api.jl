@@ -18,7 +18,7 @@ drive!(session, "job.jl")  # uses `session.tokens`
 With `sync` omitted or `false` (the default), prepare remotes with
 [`setup!`](@ref) or CLI `setup` first; remotes are checked before execution.
 The `drive` CLI does not take `--ship-tree` or `--git-sync`; prepare with
-`setup ship-tree` or `setup git-sync`, then `setup instantiate` when needed,
+`setup ship-tree`, then `setup instantiate` when needed,
 then `drive --ship-id ID`. Passing `sync=:git_sync` or `sync=:ship_tree` on
 [`drive!`](@ref) is an `ArgumentError` (transfer on run was removed).
 Git parity is off by default (`skip_hash_check=true`).
