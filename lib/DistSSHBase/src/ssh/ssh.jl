@@ -19,35 +19,67 @@ const _SSH_FORBIDDEN_OPT_OVERRIDES = Dict{String, String}(
     "requesttty" => "RequestTTY=no",
 )
 
-function _ssh_o_option_keys(argv::AbstractVector{<:AbstractString})::Set{String}
-    keys = Set{String}()
-    for i in eachindex(argv)
-        argv[i] == "-o" || continue
-        i + 1 > length(argv) && break
-        keyval = String(argv[i + 1])
-        eq = findfirst('=', keyval)
-        eq === nothing && continue
-        push!(keys, lowercase(keyval[1:(eq - 1)]))
+# `ssh` short options that take a value, attached or as the next token.
+const _SSH_FLAGS_WITH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw"
+
+"""Lowercase name and value of one `ssh -o` argument: `K=V`, `K V`, or `K = V`."""
+function _ssh_o_name_value(arg::AbstractString)::Pair{String, String}
+    s = strip(String(arg))
+    stop = findfirst(c -> isspace(c) || c == '=', s)
+    stop === nothing && return lowercase(strip(s, '"')) => ""
+    name = lowercase(strip(SubString(s, 1, prevind(s, stop)), '"'))
+    value = strip(SubString(s, stop))
+    startswith(value, '=') && (value = strip(SubString(value, 2)))
+    return name => String(strip(value, '"'))
+end
+
+"""Read `argv` as `ssh` does: every `-o` option, and whether `-t` asks for a TTY.
+
+Knows attached values (`-oK=V`) and clusters (`-vt`, `-voK=V`). A value is
+never read as an option, so `-l -t` is the user name `-t`.
+"""
+function _parse_ssh_opts(
+        argv::AbstractVector{<:AbstractString},
+    )::@NamedTuple{options::Vector{Pair{String, String}}, tty::Bool}
+    options = Pair{String, String}[]
+    tty = false
+    i = 1
+    while i <= length(argv)
+        chars = collect(String(argv[i]))
+        i += 1
+        (length(chars) > 1 && chars[1] == '-') || continue
+        for j in 2:length(chars)
+            flag = chars[j]
+            flag == 't' && (tty = true)
+            flag in _SSH_FLAGS_WITH_VALUE || continue
+            value = String(chars[(j + 1):end])
+            if isempty(value) && i <= length(argv)
+                value = String(argv[i])
+                i += 1
+            end
+            flag == 'o' && push!(options, _ssh_o_name_value(value))
+            break
+        end
     end
-    return keys
+    return (; options, tty)
+end
+
+function _throw_ssh_opt_override(want::AbstractString)
+    throw(
+        ArgumentError(
+            "DISTSSH_SSH_OPTS cannot override $(repr(want)); " *
+                "DistSSH requires non-interactive SSH",
+        ),
+    )
 end
 
 function _validate_distributed_ssh_o!(extra::AbstractVector{String})
-    for i in 1:2:length(extra)
-        extra[i] == "-o" || continue
-        i + 1 > length(extra) && break
-        keyval = extra[i + 1]
-        eq = findfirst('=', keyval)
-        eq === nothing && continue
-        key = lowercase(keyval[1:(eq - 1)])
-        haskey(_SSH_FORBIDDEN_OPT_OVERRIDES, key) || continue
-        want = _SSH_FORBIDDEN_OPT_OVERRIDES[key]
-        keyval != want && throw(
-            ArgumentError(
-                "DISTSSH_SSH_OPTS cannot override $(repr(want)); " *
-                    "DistSSH requires non-interactive SSH",
-            ),
-        )
+    parsed = _parse_ssh_opts(extra)
+    parsed.tty && _throw_ssh_opt_override(_SSH_FORBIDDEN_OPT_OVERRIDES["requesttty"])
+    for (name, value) in parsed.options
+        haskey(_SSH_FORBIDDEN_OPT_OVERRIDES, name) || continue
+        want = _SSH_FORBIDDEN_OPT_OVERRIDES[name]
+        lowercase(value) == _ssh_o_name_value(want).second || _throw_ssh_opt_override(want)
     end
     return nothing
 end
@@ -81,7 +113,7 @@ function build_ssh_opts(; request_tty::Bool = false)
     custom = strip(get(ENV, "DISTSSH_SSH_OPTS", ""))
     extra = isempty(custom) ? String[] : _split_ssh_opts(custom)
     !isempty(extra) && _validate_distributed_ssh_o!(extra)
-    user_keys = _ssh_o_option_keys(extra)
+    user_keys = Set{String}(first.(_parse_ssh_opts(extra).options))
     defaults = String[]
     for kv in _default_ssh_o_values(; request_tty = request_tty)
         key = lowercase(split(kv, '=', limit = 2)[1])

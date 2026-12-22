@@ -191,6 +191,48 @@ using Test
         @test_throws ArgumentError DistSSHBase.build_ssh_opts()
     end
 
+    @testset "DISTSSH_SSH_OPTS stays non-interactive in every spelling" begin
+        refused = (
+            "-oBatchMode=no", "-o 'BatchMode no'", "-o 'BatchMode = no'", "-o batchmode=no",
+            "-o '\"BatchMode\" no'", "-o BatchMode=", "-o BatchMode", "-voBatchMode=no", "-vo BatchMode=no",
+            "-o RequestTTY=force", "-oRequestTTY=yes", "-o 'requesttty auto'",
+            "-t", "-tt", "-vt", "-tv",
+        )
+        accepted = (
+            "-o BatchMode=yes", "-oBatchMode=yes", "-o 'BatchMode yes'", "-o batchmode=YES",
+            "-o RequestTTY=no", "-oRequestTTY=no", "-T", "-v", "-l tt", "-i /tmp/-t", "-J t@jump", "-p 2200",
+        )
+        # Alone, after one token, and after a flag with a value.
+        for before in ("", "-v ", "-l me ", "-v -l me ")
+            for opt in refused
+                withenv("DISTSSH_SSH_OPTS" => before * opt) do
+                    @test_throws "requires non-interactive SSH" DistSSHBase.build_ssh_opts()
+                end
+            end
+            for opt in accepted
+                withenv("DISTSSH_SSH_OPTS" => before * opt) do
+                    argv = DistSSHBase.build_ssh_opts()
+                    options = DistSSHBase._parse_ssh_opts(argv).options
+                    @test [lowercase(v) for (k, v) in options if k == "batchmode"] == ["yes"]
+                    @test [lowercase(v) for (k, v) in options if k == "requesttty"] == ["no"]
+                    if Sys.which("ssh") !== nothing
+                        # What OpenSSH itself makes of the argv.
+                        shown = readchomp(
+                            pipeline(`ssh -F /dev/null $argv -G -- kit-opts.invalid`; stderr = devnull)
+                        )
+                        @test occursin(r"^batchmode yes$"m, shown)
+                        @test occursin(r"^requesttty (no|false)$"m, shown)
+                    end
+                end
+            end
+        end
+        # A user value replaces the default, whatever its spelling.
+        withenv("DISTSSH_SSH_OPTS" => "-v -oConnectTimeout=99") do
+            argv = DistSSHBase.build_ssh_opts()
+            @test !("ConnectTimeout=10" in argv)
+        end
+    end
+
     @testset "git_work_tree" begin
         _with_tempdir() do tmp
             @test DistSSHBase.git_work_tree(tmp) === nothing
