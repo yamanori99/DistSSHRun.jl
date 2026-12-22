@@ -980,8 +980,6 @@ function _execute_detached_stdio(kwargs, run_dir::AbstractString)
     return stdio_out, stdio_err, owned_out, owned_err
 end
 
-const _AUTO_JOB_ID_PREFIX = "auto-"
-
 """Job id of a detached run that was started without one.
 
 `cancel!` finds workers by the job id, and on Julia 1.13 a worker can outlive
@@ -990,7 +988,7 @@ one run on this machine.
 """
 function _auto_job_id(run_dir::AbstractString)::String
     key = string(gethostname(), '\0', canonical_local_path(String(run_dir)))
-    return _AUTO_JOB_ID_PREFIX * bytes2hex(SHA.sha256(key))[1:24]
+    return "auto-" * bytes2hex(SHA.sha256(key))[1:24]
 end
 
 """Write `kit.pid` only while this `Base.Process` is still running.
@@ -2368,10 +2366,11 @@ function _detached_child_env(
     for (k, v) in extra
         child[String(k)] = String(v)
     end
-    # An inherited `auto-` id belongs to the run that launched this one.
+    # The automatic id of the run that launched this one is not this run's id.
     if haskey(extra, DISTSSH_RUN_DIR_ENV) && !haskey(extra, "DISTSSH_JOB_ID")
         inherited = strip(get(child, "DISTSSH_JOB_ID", ""))
-        if isempty(inherited) || startswith(inherited, _AUTO_JOB_ID_PREFIX)
+        outer = get(parent, DISTSSH_RUN_DIR_ENV, "")
+        if isempty(inherited) || (!isempty(outer) && inherited == _auto_job_id(outer))
             child["DISTSSH_JOB_ID"] = _auto_job_id(extra[DISTSSH_RUN_DIR_ENV])
         end
     end

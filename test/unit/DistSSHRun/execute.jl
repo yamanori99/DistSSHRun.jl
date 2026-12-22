@@ -1338,9 +1338,10 @@ end
         @test id_a == DistSSHRun._auto_job_id("/tmp/run_a")
         @test id_a != child_id(Dict{String, String}(), run_b)
         # A run started inside another one gets its own id, not the outer one.
-        @test child_id(Dict("DISTSSH_JOB_ID" => id_a), run_b) == DistSSHRun._auto_job_id("/tmp/run_b")
+        inside_a = Dict("DISTSSH_JOB_ID" => id_a, "DISTSSH_RUN_DIR" => "/tmp/run_a")
+        @test child_id(inside_a, run_b) == DistSSHRun._auto_job_id("/tmp/run_b")
         @test child_id(Dict("DISTSSH_JOB_ID" => "q-1"), run_b) == "q-1"
-        @test child_id(Dict("DISTSSH_JOB_ID" => id_a), merge(run_b, Dict("DISTSSH_JOB_ID" => "q-2"))) == "q-2"
+        @test child_id(inside_a, merge(run_b, Dict("DISTSSH_JOB_ID" => "q-2"))) == "q-2"
     end
 
     @testset "cancel! stops a worker that outlives a killed driver" begin
