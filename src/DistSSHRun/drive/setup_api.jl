@@ -550,6 +550,7 @@ function _setup_bind_confirm_path!(
     return plan
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """Per-host plans for one CLI `--confirm-path` value. Empty `givens` is `nothing`."""
 function _setup_confirm_plans(
         hosts::AbstractVector{<:AbstractString},

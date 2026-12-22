@@ -520,4 +520,5 @@ function show_drive_usage(; io::IO = stdout)
     )
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 drive_help_text()::String = sprint(io -> show_drive_usage(; io))

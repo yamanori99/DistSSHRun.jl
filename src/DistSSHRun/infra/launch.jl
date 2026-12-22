@@ -247,6 +247,7 @@ function _requested_worker_blas_count()::Union{Nothing, Int}
     return n
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """`addprocs` keyword args for BLAS threading on workers."""
 function worker_addprocs_blas_kwargs()::NamedTuple
     _requested_worker_blas_count() === nothing && return NamedTuple()
@@ -461,6 +462,7 @@ function ssh_addprocs_machine_bind(host::AbstractString, bind::AbstractString)::
     return string(ssh_addprocs_machine(host), " ", String(strip(bind)))
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function ssh_addprocs_bind_localhost(host::AbstractString)::String
     return ssh_addprocs_machine_bind(host, "127.0.0.1")
 end
@@ -512,6 +514,7 @@ function _distributed_multi_initialized()::Bool
     return _distributed_inited_value()
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Loud check that the Distributed `inited` probe still matches stdlib layout.
 Called from cluster-cookie tests so CI fails if the internal layout changes.
