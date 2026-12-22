@@ -298,7 +298,7 @@ function _remote_delete_shell(
         _distssh_depots=\${_distssh_depots#*:}
         case "\$_distssh_entry" in
           '~') _distssh_entry=~ ;;
-          '~/'*) _distssh_entry=~/"\${_distssh_entry#??}" ;;
+          '~'/*) _distssh_entry=~/"\${_distssh_entry#??}" ;;
         esac
         if test -d "\$_distssh_entry"; then
           _distssh_refuse_target_holding "\$_distssh_entry"
