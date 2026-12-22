@@ -64,7 +64,7 @@ using Test
         @test occursin("scp not found", DistSSHBase.explain_host_tool_missing("scp"))
         @test occursin("OpenSSH", DistSSHBase.explain_host_tool_missing("scp"))
         @test_throws ArgumentError DistSSHBase.explain_host_tool_missing("rsync")
-        @test occursin("clone", DistSSHBase.explain_host_tool_missing("git"))
+        @test occursin("read a git work tree", DistSSHBase.explain_host_tool_missing("git"))
     end
 
     @testset "hosts file throws" begin
