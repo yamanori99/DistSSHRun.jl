@@ -70,6 +70,10 @@ end
 # Visible on worker / go-slot argv so `pkill -f` can be run-scoped (see `cancel!`).
 const KIT_JOB_CMDLINE_MARK::String = "distsshkit-job:"
 
+# The characters `_parse_kit_job_id` accepts, as the inside of a POSIX bracket
+# expression (`-` stays last). None of them may end a match of the mark.
+const _KIT_JOB_ID_CHARS::String = "A-Za-z0-9._:@+-"
+
 """`DISTSSH_JOB_ID` if set and non-empty. Restricted charset for `pkill -f`."""
 function _parse_kit_job_id(raw::AbstractString)::String
     s = strip(String(raw))
@@ -116,6 +120,7 @@ function kit_write_job_mark_file(dir::AbstractString, job_id::AbstractString)::S
     return path
 end
 
+"""Literal job mark for file names and comments. To match processes, escape it and add delimiters (see below)."""
 function kit_job_pkill_pattern(job_id::AbstractString)::String
     return string(KIT_JOB_CMDLINE_MARK, String(job_id))
 end
@@ -142,12 +147,6 @@ function _pkill_ere_literal(s::AbstractString)::String
     return String(take!(io))
 end
 
-"""Kill local processes whose argv contains this run's job mark. No-op if `job_id` is unset."""
-function _pkill_local_tagged_workers!(job_id::AbstractString)
-    _pkill_pattern!(kit_job_pkill_pattern(job_id))
-    return nothing
-end
-
 """Regex that matches `pattern` and not a shell line that contains this text.
 
 `pkill -f` on Linux matches the full command line. OpenSSH runs
@@ -163,9 +162,28 @@ function _pkill_regex_no_self(pattern::AbstractString)::String
     return string('[', s[1], ']', s[nextind(s, 1):end])
 end
 
+"""POSIX ERE that matches a command line with the job mark of exactly `job_id`.
+
+The id is escaped, and a character that cannot be part of an id, or an end of
+the command line, must stand on both sides. A space is not enough as the
+delimiter: the shell of a remote go slot has `'` after the mark. Throws
+`ArgumentError` on an invalid id.
+"""
+function _kit_job_pkill_regex(job_id::AbstractString)::String
+    mark = _pkill_ere_literal(kit_job_pkill_pattern(_parse_kit_job_id(job_id)))
+    other = string("[^", _KIT_JOB_ID_CHARS, "]")
+    return string("(^|", other, ")", _pkill_regex_no_self(mark), "(", other, "|\$)")
+end
+
+"""Kill local processes whose argv contains this run's job mark. No-op if `job_id` is unset."""
+function _pkill_local_tagged_workers!(job_id::AbstractString)
+    _pkill_pattern!(_kit_job_pkill_regex(job_id))
+    return nothing
+end
+
 """Remote `pkill -9 -f` for this job mark. Exit 1 (no match) is success."""
 function _remote_tagged_pkill_sh(job_id::AbstractString)::String
-    pattern = _pkill_regex_no_self(kit_job_pkill_pattern(job_id))
+    pattern = _kit_job_pkill_regex(job_id)
     return "pkill -9 -f $(posix_quote(pattern))"
 end
 
