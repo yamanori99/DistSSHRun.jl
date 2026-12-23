@@ -1,5 +1,6 @@
 # Ship send list: paths a ship tar contains for one directory (see DistSSHShip.pack_paths).
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Gitignore walk only (no parent expansion, sort, or omit). Used in tests."""
 function _ship_gitignore_send_list(root::AbstractString)::Vector{String}
     return DistSSHShip.gitignore_paths(root)

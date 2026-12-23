@@ -26,11 +26,13 @@ public ShipTreeResult
 # `source_selection.jl` registers a hook so ship clear also drops active selection.
 const _CLEAR_SELECTION_HOOK = Ref{Any}(() -> nothing)
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _clear_last_ship!()
     _CLEAR_SELECTION_HOOK[]()
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Removed with run-time transfer (#386); always `nothing`."""
 function last_ship_result()::Union{Nothing, Dict{String, Any}}
     return nothing
@@ -48,6 +50,7 @@ function _throw_rsync_removed()
     throw(ArgumentError(RSYNC_REMOVED_MSG))
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Directory `setup ship-tree` walks. The project directory, not the Manifest directory."""
 function _ship_tree_root(local_root::AbstractString)::String
     return resolve_pkg_env(canonical_local_path(local_root)).project_dir
@@ -59,6 +62,7 @@ struct ShipInput
     hash::Bool
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _ship_input_covers(rel::AbstractString, inputs::Vector{ShipInput})::Bool
     for input in inputs
         rel == input.path && return true

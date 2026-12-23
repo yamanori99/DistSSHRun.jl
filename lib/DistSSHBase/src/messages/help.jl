@@ -78,6 +78,7 @@ function _help_section_line(line::AbstractString)::Bool
     return length(line) <= HELP_SECTION_MAX_LEN
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Render a plain-text `--help` body under [`print_help_chrome`](@ref).
 Non-indented `Heading:` lines are styled like [`print_help_section`](@ref).

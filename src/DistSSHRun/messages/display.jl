@@ -30,6 +30,7 @@ const _KIT_INPROC_OWNER = Ref{Union{Nothing, Task}}(nothing)
 const _KIT_INPROC_KIND = Ref{Union{Nothing, Symbol}}(nothing)
 const _KIT_INPROC_DEPTH = Ref(0)
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _kit_inproc_run_kind()
     return _KIT_INPROC_KIND[]
 end
@@ -323,6 +324,7 @@ function _cli_manifest_refusal_message(msg::AbstractString)::Bool
     return false
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Print a Manifest refusal as one stderr line and return true.
 
@@ -344,6 +346,7 @@ function _cli_output_dir_refusal_message(msg::AbstractString)::Bool
     return false
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Print an output-directory refusal on stderr and return true.
 
@@ -472,6 +475,7 @@ function _cli_job_root(kit::AbstractString, cwd::AbstractString)::String
     return cwd_abs
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """Local project root for kit CLI scripts (`ENV[DISTSSH_PROJECT_ROOT]` or cwd / [`kit_project_root`](@ref))."""
 function cli_project_root(kit_src_dir::AbstractString)
     return get(ENV, "DISTSSH_PROJECT_ROOT") do
@@ -519,6 +523,7 @@ function set_kit_verbosity!(v::Symbol)
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Compat: `true` → `:quiet`, `false` → `:verbose` (clears `:progress`)."""
 function set_kit_output_quiet!(v::Bool)
     set_kit_verbosity!(v ? :quiet : :verbose)
@@ -1149,6 +1154,7 @@ function _progress_glyph(state::ProgressState; finished::Bool = false, ok::Bool 
     return string(SPINNER_FRAMES[mod1(state.tick, length(SPINNER_FRAMES))])
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _progress_line(
         state::ProgressState;
         finished::Bool = false,
@@ -1634,6 +1640,7 @@ function _kit_progress_last_run(recs)
     return recs[start:end]
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
     kit_progress_phases(log_dir_or_file; job_id=nothing) -> Vector{NamedTuple}
 
@@ -2269,6 +2276,7 @@ function warn(msg)
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """One error line after a live phase bar; two-space indent like [`fail`](@ref)."""
 function println_err_after_progress(msg)
     text = "  " * string(msg)

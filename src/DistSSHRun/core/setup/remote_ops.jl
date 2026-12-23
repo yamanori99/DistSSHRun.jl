@@ -1,11 +1,14 @@
 # Delete / instantiate / cleanup / ship CLI ops (shared display + counts).
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 remote_dir_exists(host::String, remote_path::String)::Bool =
     _remote_dir_exists(host, remote_path)
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 ensure_remote_dir(host::String, remote_path::String)::Bool =
     _ensure_remote_dir(host, remote_path)
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
     ship_to_remotes(hosts, remote_path, project; path_anchor=project)
 

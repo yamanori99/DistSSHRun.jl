@@ -86,6 +86,7 @@ function parse_env_float(
     return Float64(v)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Test-only SSH/juliaup hooks. Product code never reads test env names."""
 struct InjectedSshTransport{A, B, C, D, E, F}
     is_on::A
