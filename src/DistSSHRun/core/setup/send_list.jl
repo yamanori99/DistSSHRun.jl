@@ -345,7 +345,7 @@ function _reject_backslash_send_path(rel::AbstractString)
     throw(
         ArgumentError(
             "cannot ship a path that contains a backslash ($(repr(rel))). " *
-                "GitIgnore.jl treats '\\' as a separator, so the file would be dropped or mis-ignored. " *
+                "DistSSHRun reads '\\' as a path separator, so the file would be dropped or mis-ignored. " *
                 "Rename it (for example mv $(repr(rel)) $(repr(replace(rel, '\\' => '_')))) and retry.",
         ),
     )

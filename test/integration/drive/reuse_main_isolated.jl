@@ -4,6 +4,25 @@ using Test
 # `reuse_main=true` or `isolated=true`. Runs after `integration/drive/api.jl`,
 # so this process already loaded a driver into `Main`.
 
+# With `--warn-overwrite=yes` (`Pkg.test`), every driver after the first one warns
+# that `main()` in `Main` is redefined. `reuse_main=true` asks for exactly that.
+# Only those lines are dropped; the rest still reaches the stderr check.
+function _drive_reusing_main!(script; kwargs...)
+    return mktemp() do path, io
+        try
+            redirect_stderr(io) do
+                DistSSHRun.drive!(script; kwargs...)
+            end
+        finally
+            flush(io)
+            for line in eachline(path)
+                startswith(line, "WARNING: Method definition main() in module Main at ") && continue
+                println(stderr, line)
+            end
+        end
+    end
+end
+
 @testset "drive! reuse_main and isolated" begin
     @testset "fail closed without reuse_main or isolated" begin
         _mktemp_host() do proj
@@ -25,7 +44,7 @@ using Test
             try
                 DistSSHRun.set_kit_verbosity!(:quiet)
                 if DistSSHRun._drive_main_driver_included()
-                    DistSSHRun.drive!(
+                    _drive_reusing_main!(
                         first; head_workers = 1,
                         project = proj,
                         enable_log = false,
@@ -96,7 +115,7 @@ using Test
             prev = DistSSHRun.kit_verbosity()
             try
                 DistSSHRun.set_kit_verbosity!(:quiet)
-                res = DistSSHRun.drive!(
+                res = _drive_reusing_main!(
                     outer; head_workers = 1,
                     project = proj,
                     enable_log = false,
@@ -127,7 +146,7 @@ using Test
             prev = DistSSHRun.kit_verbosity()
             try
                 DistSSHRun.set_kit_verbosity!(:quiet)
-                res = DistSSHRun.drive!(
+                res = _drive_reusing_main!(
                     script; head_workers = 1,
                     project = proj,
                     enable_log = false,
