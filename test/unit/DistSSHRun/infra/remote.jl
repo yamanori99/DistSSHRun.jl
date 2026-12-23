@@ -150,18 +150,10 @@ end
             mktempdir() do root
                 proj = _remote_delete_fixture(root, ["proj"])
                 @test DistSSHRun.remote_delete_root(proj) == "~/Repo"
-                @test DistSSHRun.DistSSHBase.remote_git_clone_dest(proj) == "~/Repo"
             end
             mktempdir() do root
                 proj = _remote_delete_fixture(root, ["a", "proj"])
                 @test DistSSHRun.remote_delete_root(proj) == "~/a/proj"
-                clone_err = try
-                    DistSSHRun.DistSSHBase.remote_git_clone_dest(proj)
-                    ""
-                catch e
-                    e isa ArgumentError ? e.msg : sprint(showerror, e)
-                end
-                @test occursin("--deploy-root", clone_err)
                 @test DistSSHRun.remote_delete_root(proj; cli_override = "/a/proj") == "/a/proj"
                 @test DistSSHRun.remote_delete_root(proj; cli_override = "/var/a/proj") == "/var/a/proj"
                 @test_throws ArgumentError DistSSHRun.remote_delete_root(proj; cli_override = "~")

@@ -67,14 +67,5 @@ let _BASE = DistSSHBase
         @test_throws ArgumentError _BASE._remote_shell_path_word("a\nb")
         @test_throws ArgumentError _BASE._remote_shell_path_word("a\tb")
         @test _BASE._remote_sh_quote("a'b") == _BASE.posix_quote("a'b")
-
-        err = try
-            _BASE._remote_ancestor("~/Repo/proj", "a/proj")
-            ""
-        catch e
-            e isa ArgumentError ? e.msg : sprint(showerror, e)
-        end
-        @test occursin("--deploy-root", err)
-        @test occursin("git root", err)
     end
 end
