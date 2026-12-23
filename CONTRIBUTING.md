@@ -122,7 +122,7 @@ JETLS is the type gate. Do not commit `.vscode/settings.json` to silence the Lan
 - The type label stays out of the body. CI applies it.
 - Every pull request needs one type label (`bug` / `enhancement` / `breaking` / `chore`) when labels exist.
 - When this pull request finishes the remaining work of an issue, write `Closes #N`. When work remains, write `Part of #N` and name the leftover as another `#M`. Do not write `Part of` alone.
-- When a generative tool wrote a substantive part of a pull request or an issue, add one line after the body, `Generative tool: <name>`. Review the change before opening. Do not put that line in Summary, Testing, or Risk.
+- When a generative tool wrote a substantive part of a pull request or an issue, end the body with the line `Assisted-by: <tool> (<model>)`. Review the change before opening. Do not put that line in Summary, Testing, or Risk.
 
 ### CodeRabbit (optional)
 

@@ -12,4 +12,4 @@
 
 ## Revert
 
-<!-- How to undo this after it merges. Delete this section if undo is the squash merge of this branch. If a generative tool wrote a substantive part, add one line after the last section: Generative tool: <name>. -->
+<!-- How to undo this after it merges. Delete this section if undo is the squash merge of this branch. If a generative tool wrote a substantive part, add one line after the last section: Assisted-by: <tool> (<model>). -->
