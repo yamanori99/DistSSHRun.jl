@@ -1991,6 +1991,7 @@ function _execute_detached_bootstrap_argv(
     return argv
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _execute_detached_argv(
         kind::Symbol,
         script_path::AbstractString,

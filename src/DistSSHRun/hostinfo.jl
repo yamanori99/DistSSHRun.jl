@@ -7,6 +7,7 @@ function session_inventory_hosts(session::DistSSHSession)::Vector{String}
     return out
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """SSH host names used for pool / hostinfo (head first when `session.include_head_for_size`)."""
 function session_size_hosts(session::DistSSHSession)::Tuple{Vector{String}, Vector{String}}
     child_hosts = copy(session.hosts)

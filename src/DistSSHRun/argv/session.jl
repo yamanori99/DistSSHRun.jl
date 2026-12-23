@@ -19,8 +19,10 @@ const KIT_HEAD_SLOTS_FLAG_HELP =
     "--head-slots N      head subprocess slots on this machine (go only)"
 const KIT_MACHINE_FILE_FLAG_HELP =
     "--machine-file PATH Julia machine-file subset (one line per `N*host`)"
+# jetls: expect-next=binding/unused/global -- only tests use it
 const KIT_PROGRESS_ENV_HELP =
     "DISTSSH_PROGRESS               Same as --progress"
+# jetls: expect-next=binding/unused/global -- only tests use it
 const KIT_VERBOSE_ENV_HELP =
     "DISTSSH_VERBOSE                Same as --verbose"
 const KIT_HOSTS_ENV_HELP =
@@ -643,6 +645,7 @@ function hosts_file_bind_overrides(
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """True when CLI host token collection already includes the active hosts file."""
 function hosts_file_worker_tokens_merged(source::Union{Nothing, Symbol})::Bool
     return source === :hosts_file || source === :env_file
@@ -730,6 +733,7 @@ function cli_confirm(prompt::AbstractString; keyword::Union{Nothing, String} = n
     end
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function cli_confirm!(prompt::AbstractString; keyword::Union{Nothing, String} = nothing)::Bool
     cli_confirm(prompt; keyword = keyword) || return false
     return true

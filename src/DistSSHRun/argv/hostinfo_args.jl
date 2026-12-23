@@ -18,6 +18,7 @@ function _hostinfo_parsed(;
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function show_hostinfo_usage(; io::IO = stdout)
     print_help_chrome(cli_heading("hostinfo"); io = io)
     print_help_lines(
@@ -58,6 +59,7 @@ function show_hostinfo_usage(; io::IO = stdout)
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function parse_hostinfo_args(args::Vector{String}; env::ProcessEnv = snapshot_process_env())
     _reject_unknown_cli_options(
         args,

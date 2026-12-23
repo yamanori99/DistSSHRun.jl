@@ -21,6 +21,7 @@ function _heartbeat_deadline_explicit(env)::Union{Nothing, Float64}
     )
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Interval and an explicit deadline (caller must validate opt-in and deadline)."""
 function _heartbeat_config(env = ENV; deadline::Real)
     dl = Float64(deadline)

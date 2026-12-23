@@ -124,6 +124,7 @@ function _drive_publish_extract(script_path::AbstractString)::Tuple{String, Vect
     return body, warns
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Worker source: defs / `using` / `import` / `include`, not top-level work."""
 function _drive_publish_source(
         script_path::AbstractString;

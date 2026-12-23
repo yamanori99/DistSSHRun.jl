@@ -306,6 +306,7 @@ function _project_deps_probe_expr(path_specs::Vector{_PathProbeSpec})::String
     """
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Return `nothing` when project deps resolve, else a short error string.
 Runs `julia --project=… -e …` (local).

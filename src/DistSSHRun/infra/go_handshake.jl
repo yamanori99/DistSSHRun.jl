@@ -164,6 +164,7 @@ function _go_handshake_frame_line(payload::AbstractString, nonce::AbstractString
     return string(_GO_HANDSHAKE_FRAME_PREFIX, ' ', nonce, ' ', plen, ' ', digest, ' ', hexpay)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Controller-expected `DISTSSH-REPORT/major.minor` line (test doubles and remote sh helpers)."""
 function go_handshake_report_frame(nonce::AbstractString)::String
     slots = _controller_loaded_slots(loaded_launch_mode())

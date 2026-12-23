@@ -283,6 +283,7 @@ function forget_last_ship_default!(
 end
 public forget_last_ship_default!
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Forget the last-ship default after a host op that changed deploy state.
 

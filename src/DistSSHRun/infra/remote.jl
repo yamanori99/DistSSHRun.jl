@@ -450,6 +450,7 @@ function _toml_parse_failed(e)::Bool
     return e isa Base.TOML.ParserError || e isa TOML.ParserError
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Warn about a lock or path source that git sync would not ship.
 
