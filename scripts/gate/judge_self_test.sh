@@ -53,7 +53,7 @@ pass_scenario "bash32_compat_self_test"
 pass_scenario "bash32_compat_verify"
 
 SKIP_JOBS=(
-  test-unit test-integration test-tty test-coverage test-macos-unit test-macos-integration test-macos-tty test-wsl
+  test-unit test-integration test-tty test-coverage test-macos test-wsl
   test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty test-1-14-pre-macos-unit test-1-14-pre-macos-integration test-1-14-pre-macos-tty
   test-nightly pkgeval
   base-test-ubuntu base-test-macos base-test-wsl
@@ -74,7 +74,7 @@ export_judge_skipped() {
 
 export_heavy_pr_core_success() {
   local id norm
-  for id in test-unit test-integration test-tty test-macos-unit test-macos-integration test-macos-tty \
+  for id in test-unit test-integration test-tty test-macos \
     test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty; do
     norm="${id//-/_}"
     export "RESULT_${norm}=success"
