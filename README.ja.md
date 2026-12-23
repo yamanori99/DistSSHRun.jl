@@ -36,8 +36,8 @@ Julia **1.13+**。
   実行ファイルが要る（`--julia`、または自動検出）。
   `push_cache!` はその Julia が stdlib の `Tar` と `SHA` を
   読めることも要る。
-- **`git`** はなくても動く。あれば、実行の記録と `doctor` が
-  コミットを示す。
+- **`git`** が手元のマシンに要るのは `setup ship-tree` のときである。
+  あれば、実行の記録と `doctor` がコミットを示す。
 
 ### コピーしたファイル
 
@@ -53,7 +53,8 @@ Julia **1.13+**。
 - ship の根を歩き、各ディレクトリの `.gitignore` を適用する
   （大文字小文字を区別する）。`.git/info/exclude`、
   `core.excludesFile`、根より上の `.gitignore` は使わない。
-  git は起動しない。
+  規則の判定には手元の `git` を使う。git リポジトリである
+  必要はない。
 - 送る根は渡したプロジェクトのディレクトリであり、その上の
   workspace の Manifest ディレクトリには広げない。根の外の
   Manifest と path 依存は載せず、警告する。

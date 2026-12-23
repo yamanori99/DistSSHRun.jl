@@ -25,7 +25,7 @@ end
         return bindir, logp
     end
 
-    function _drive_bind_reject_session(tmp::AbstractString, hosts_path::AbstractString, best_effort::Bool)
+    function _drive_bind_reject_session(tmp::AbstractString, hosts_path::AbstractString, best_effort::Bool; enable_log::Bool = false)
         proj = joinpath(tmp, "proj")
         mkpath(proj)
         write(joinpath(proj, "Project.toml"), "name = \"BindPreSsh\"\n")
@@ -46,7 +46,7 @@ end
             session,
             script;
             workers = DistSSHRun.WorkerPlan(0, Dict("reject-ssh.test" => 1)),
-            enable_log = false,
+            enable_log = enable_log,
             skip_hash_check = true,
             best_effort = best_effort,
             julia = joinpath(Sys.BINDIR, Base.julia_exename()),
@@ -124,6 +124,35 @@ end
             end
             @test code == CLI_EXIT_USAGE
             @test !isfile(logp) || read(logp, String) == ""
+        end
+    end
+
+    @testset "a rejected drive leaves no progress state or open log" begin
+        _with_tempdir() do tmp
+            hosts_path = joinpath(tmp, "hosts.toml")
+            write(
+                hosts_path,
+                """
+                [[hosts]]
+                name = "reject-ssh.test"
+                bind = "localhost"
+                """,
+            )
+            parsed, proj = _drive_bind_reject_session(tmp, hosts_path, false; enable_log = true)
+            try
+                redirect_stdout(devnull) do
+                    redirect_stderr(devnull) do
+                        @test_throws CliUsageError DistSSHRun.run_drive_parsed!(parsed; project_root = proj)
+                    end
+                end
+                @test DistSSHRun.CURRENT_PROGRESS[] === nothing
+                @test DistSSHRun.KIT_PROGRESS_SIDECAR[] === nothing
+                @test DistSSHRun.LOG_FILE_HANDLE[] === nothing
+            finally
+                DistSSHRun.progress_done!(; ok = false)
+                DistSSHRun._set_kit_progress_sidecar!(nothing)
+                DistSSHRun.close_log_file()
+            end
         end
     end
 

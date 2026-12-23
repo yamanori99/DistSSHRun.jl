@@ -469,6 +469,11 @@ function _run_drive_parsed_specialized!(
                 )
                 return code
             finally
+                # The body closes these itself, except when it rejects the run
+                # before its own `try` (a bad bind config, for example).
+                progress_done!(; ok = false)
+                DistSSHRun._set_kit_progress_sidecar!(nothing)
+                enable_log && close_log_file()
                 # The locked body throws before it can return 130. The result
                 # file is what `cancel!` reads.
                 _drive_was_interrupted() && (code = Cint(130))

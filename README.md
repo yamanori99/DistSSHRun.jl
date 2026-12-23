@@ -34,7 +34,8 @@ Julia **1.13+**.
 - Collect, pull-back, and `push_cache!` need a remote Julia
   executable (`--julia`, or auto-detect). `push_cache!` also needs
   that Julia to load stdlib `Tar` and `SHA`.
-- **`git`** is optional. With it, run records and `doctor` name the commit.
+- **`git`** is required on the controller for `setup ship-tree`. With it,
+  run records and `doctor` name the commit.
 
 ### Copied files
 
@@ -49,7 +50,8 @@ Julia **1.13+**.
 
 - Walk the ship root and apply each directory's `.gitignore`
   (case-sensitive). `.git/info/exclude`, `core.excludesFile`, and a
-  `.gitignore` above the ship root are not used. No git binary is run.
+  `.gitignore` above the ship root are not used. The controller's `git` matches the rules, and
+  the project does not have to be a git repository.
 - The tar root is the project directory when every path dependency stays
   inside it. A relative path dependency outside it, or a workspace member,
   ships under the common ancestor. An absolute path, or a root of `$HOME`

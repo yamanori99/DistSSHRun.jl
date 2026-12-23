@@ -13,7 +13,8 @@ separators. The same paths with or without a `.git` directory.
 
 The walk applies each `.gitignore` at `root` and below (case-sensitive).
 `.git/info/exclude`, `core.excludesFile`, and a `.gitignore` above `root`
-are not used. The git index is not consulted, and git is not run. `.git`
+are not used. The git index is not consulted. `git` must be on
+`PATH`, and `root` does not have to be a git repository. `.git`
 and state directories (`.distssh`, legacy `.distsshkit`) are omitted. A tracked file that `.gitignore` names is
 omitted. A gitignored `LocalPreferences.toml` stays out unless a later `!`
 pattern puts it back. Declared inputs and fifos and other unshippable
@@ -22,8 +23,7 @@ nodes are omitted. Ancestor directories of a kept path are included.
 This does not print the gitignored-project warning. That warning stays on
 ship. `git_send_list` is the list that git gives for a work tree.
 
-The first call loads GitIgnore, which can write a compiled cache into the
-active depot. It does not write the project or `run.toml`.
+This does not write the project or `run.toml`.
 """
 function ship_send_list(root::AbstractString)::Vector{String}
     root_c = canonical_local_path(root)
