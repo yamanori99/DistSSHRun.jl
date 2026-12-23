@@ -3,6 +3,9 @@ using Test
 # SIGINT while `main` is in `pmap`: exit 130, process state restored, and
 # Distributed's atexit does not report `TaskFailedException`.
 
+# Base has no `SIGUSR1`. The number differs by kernel.
+const _SIGUSR1 = Sys.isapple() ? 30 : 10
+
 function _sigint_restore_lines(path)::Dict{String, String}
     lines = Dict{String, String}()
     isfile(path) || return lines
@@ -40,7 +43,7 @@ end
         kill(proc, Base.SIGINT)
         stopped = timedwait(() -> !process_running(proc), 60.0; pollint = 0.5)
         if stopped !== :ok && process_running(proc)
-            kill(proc, Base.SIGUSR1)
+            kill(proc, _SIGUSR1)
             timedwait(() -> !process_running(proc), 2.0; pollint = 0.05)
             process_running(proc) && kill(proc, Base.SIGKILL)
         end
@@ -98,7 +101,7 @@ end
         if stopped !== :ok && process_running(proc)
             # Linux Julia dumps every thread on SIGUSR1. Capture that before
             # SIGKILL so a hung first SIGINT leaves a backtrace in the log.
-            kill(proc, Base.SIGUSR1)
+            kill(proc, _SIGUSR1)
             timedwait(() -> !process_running(proc), 2.0; pollint = 0.05)
             process_running(proc) && kill(proc, Base.SIGKILL)
         end
