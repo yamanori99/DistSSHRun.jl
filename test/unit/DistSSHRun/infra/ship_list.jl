@@ -471,6 +471,18 @@ using Test
         end
     end
 
+    @testset "file names that look like git pathspec magic" begin
+        _with_tempdir() do tmp
+            write(joinpath(tmp, "Project.toml"), "name = \"App\"\n")
+            write(joinpath(tmp, ".gitignore"), ":drop\n")
+            for name in (":drop", ":!keep", ":(top)keep", ":(glob)*.txt", "*.txt", "-n")
+                write(joinpath(tmp, name), "x\n")
+            end
+            @test DistSSHRun.ship_send_list(tmp) ==
+                sort(["*.txt", "-n", ".gitignore", ":!keep", ":(glob)*.txt", ":(top)keep", "Project.toml"])
+        end
+    end
+
     @testset "nested git still applies the parent gitignore" begin
         _with_tempdir() do tmp
             write(joinpath(tmp, "Project.toml"), "name = \"App\"\n")
@@ -539,7 +551,7 @@ end
         end
     end
 
-    @testset "does not warn and does not run git" begin
+    @testset "does not warn or print git errors" begin
         _with_tempdir() do tmp
             write(joinpath(tmp, ".gitignore"), "Project.toml\n")
             write(joinpath(tmp, "Project.toml"), "name = \"App\"\n")

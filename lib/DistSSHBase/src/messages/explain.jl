@@ -152,7 +152,7 @@ function explain_host_tool_hint(tool::AbstractString; surface::Symbol = :api)::S
     pkg = cli_entry()
     t == "ssh" && return "Hint: $pkg does not install OpenSSH; see Requirements"
     t == "scp" && return "Hint: $pkg does not install OpenSSH (scp); see Requirements"
-    return "Hint: $pkg does not install git; needed for clone / sync / pull (see Requirements)"
+    return "Hint: $pkg does not install git; needed for ship-tree and clone / sync / pull (see Requirements)"
 end
 
 """Full message when a required host tool is not on `PATH`."""
