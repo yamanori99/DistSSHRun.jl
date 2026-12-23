@@ -315,7 +315,7 @@ When a new RC of the floor's minor lands, point **1.13** jobs at `~1.13.0-0` so 
 
 These run as jobs of the `Test` workflow
 ([`.github/workflows/CI.yml`](.github/workflows/CI.yml)). Ubuntu:
-`Pkg.test` 1.13, `Pkg.test` 1.14-pre, `Registry install (1.13, ubuntu-latest, x64)`, JETLS 1.13, Aqua 1.13, Gitleaks. macOS (`xcode-27`):
+`Pkg.test` 1.13, `Pkg.test` 1.14-pre, `Registry install (1.13, ubuntu-latest, x64)`, JETLS 1.13, Aqua 1.13, Gitleaks. macOS (`macos-26`; CI weekly stays on `xcode-27`, which is macOS 27):
 `Pkg.test` 1.13 after Runic, JETLS 1.13, and Aqua 1.13, same heavy gate, no coverage
 upload. macOS runs `/bin/ps -o lstart=` in `process_start_key`. macOS is
 required. WSL2 1.13 is a main push and CI weekly, not a pull request.
@@ -376,7 +376,7 @@ julia --project=. -e 'using Pkg; Pkg.test(; coverage=true)'
 DISTSSHQUEUE_CODE_COVERAGE=1 ./testenv/docker-ssh/scripts/up.sh --e2e
 ```
 
-Required to merge (ruleset `main` uses these names). **nightly** jobs, and **1.14-pre** jobs other than Ubuntu and macOS `Pkg.test`, are allow-failure. A job skipped by the heavy / E2E gate shows as skipping (not a green empty run). Ubuntu **1.14-pre** `Pkg.test`, Aqua, and JETLS run on ordinary heavy PRs. macOS **1.14-pre** `Pkg.test` is not a pull-request check (schedule and `workflow_dispatch` in Test). Linux SSH E2E **1.14-pre** uses the E2E path filter (`DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`). Ubuntu nightly `Pkg.test` and Aqua run on **main**, weekly, and workflow_dispatch, not ordinary PRs (version-cut pull requests skip them too). macOS **nightly**, and WSL2 **1.14-pre** and nightly, run on CI weekly only. PkgEval runs on push and dispatch (heavy gate), not on ordinary pull requests, and is not in the list below. `Registry install (1.13, ubuntu-latest, x64)`, and the three Ubuntu 1.14-pre Run group checks (`unit` / `integration` / `tty`) are in the list below and in ruleset `main`. The required Linux E2E title is now `DistSSHRun (1.13, ubuntu-latest → ubuntu-26.04)` (was `DistSSHRun (ubuntu-latest → ubuntu-26.04)`); update ruleset `main` in the same PR. E2E weekly and CI weekly are not required. Run's titles are `DistSSHRun (...)`, the same shape as DistSSHBase, DistSSHUp, and DistSSHShip, plus `DistSSHRun (1.14-pre, ubuntu-latest, x64)`, `DistSSHRun (1.14-pre, xcode-27, aarch64, unit)` / `integration`, `DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`, `DistSSHRun (nightly, ubuntu-latest, x64)`, `Aqua (1.14-pre, ubuntu-latest, x64)`, `Aqua (nightly, ubuntu-latest, x64)`, `JETLS (1.14-pre, ubuntu-latest, x64)`, and `PkgEval (nightly, ubuntu-latest, x64)`. DistSSHBase, DistSSHUp, and DistSSHShip are their own jobs on Ubuntu and macOS. DistSSHBase, DistSSHUp, and DistSSHShip each have their own Ubuntu SSH E2E rows (`lib/<pkg>/test/e2e.jl`). Their WSL2 titles run on a main push and CI weekly, not a pull request. Downstream is `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`. `Downstream SSH E2E (DistSSHQueue, 1.13)` runs on a version-cut pull request, a push to `main`, and `workflow_dispatch`. Ordinary pull requests skip it. Downstream runs on a pull request only with the `downstream` or `cut` label; when it runs, failures block `gate`. Names outside the list are not in the ruleset. The ruleset itself is edited on GitHub; this list is the names to add. A required check that its gate skips reports as skipping and does not block merge. The rows under "Run only on some pull requests" are the ones an ordinary pull request usually skips.
+Required to merge (ruleset `main` uses these names). **nightly** jobs, and **1.14-pre** jobs other than Ubuntu and macOS `Pkg.test`, are allow-failure. A job skipped by the heavy / E2E gate shows as skipping (not a green empty run). Ubuntu **1.14-pre** `Pkg.test`, Aqua, and JETLS run on ordinary heavy PRs. macOS **1.14-pre** `Pkg.test` is not a pull-request check (schedule and `workflow_dispatch` in Test). Linux SSH E2E **1.14-pre** uses the E2E path filter (`DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`). Ubuntu nightly `Pkg.test` and Aqua run on **main**, weekly, and workflow_dispatch, not ordinary PRs (version-cut pull requests skip them too). macOS **nightly**, and WSL2 **1.14-pre** and nightly, run on CI weekly only. PkgEval runs on push and dispatch (heavy gate), not on ordinary pull requests, and is not in the list below. `Registry install (1.13, ubuntu-latest, x64)`, and the three Ubuntu 1.14-pre Run group checks (`unit` / `integration` / `tty`) are in the list below and in ruleset `main`. The required Linux E2E title is now `DistSSHRun (1.13, ubuntu-latest → ubuntu-26.04)` (was `DistSSHRun (ubuntu-latest → ubuntu-26.04)`); update ruleset `main` in the same PR. E2E weekly and CI weekly are not required. Run's titles are `DistSSHRun (...)`, the same shape as DistSSHBase, DistSSHUp, and DistSSHShip, plus `DistSSHRun (1.14-pre, ubuntu-latest, x64)`, `DistSSHRun (1.14-pre, macos-26, aarch64, unit)` / `integration`, `DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`, `DistSSHRun (nightly, ubuntu-latest, x64)`, `Aqua (1.14-pre, ubuntu-latest, x64)`, `Aqua (nightly, ubuntu-latest, x64)`, `JETLS (1.14-pre, ubuntu-latest, x64)`, and `PkgEval (nightly, ubuntu-latest, x64)`. DistSSHBase, DistSSHUp, and DistSSHShip are their own jobs on Ubuntu and macOS. DistSSHBase, DistSSHUp, and DistSSHShip each have their own Ubuntu SSH E2E rows (`lib/<pkg>/test/e2e.jl`). Their WSL2 titles run on a main push and CI weekly, not a pull request. Downstream is `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`. `Downstream SSH E2E (DistSSHQueue, 1.13)` runs on a version-cut pull request, a push to `main`, and `workflow_dispatch`. Ordinary pull requests skip it. Downstream runs on a pull request only with the `downstream` or `cut` label; when it runs, failures block `gate`. Names outside the list are not in the ruleset. The ruleset itself is edited on GitHub; this list is the names to add. A required check that its gate skips reports as skipping and does not block merge. The rows under "Run only on some pull requests" are the ones an ordinary pull request usually skips.
 
 - `DistSSHRun (1.13, ubuntu-latest, x64, unit)`
 - `DistSSHRun (1.13, ubuntu-latest, x64, integration)`
@@ -384,18 +384,18 @@ Required to merge (ruleset `main` uses these names). **nightly** jobs, and **1.1
 - `DistSSHRun (1.14-pre, ubuntu-latest, x64, unit)`
 - `DistSSHRun (1.14-pre, ubuntu-latest, x64, integration)`
 - `DistSSHRun (1.14-pre, ubuntu-latest, x64, tty)`
-- `DistSSHRun (1.13, xcode-27, aarch64, unit)`
-- `DistSSHRun (1.13, xcode-27, aarch64, integration)`
-- `DistSSHRun (1.13, xcode-27, aarch64, tty)`
+- `DistSSHRun (1.13, macos-26, aarch64, unit)`
+- `DistSSHRun (1.13, macos-26, aarch64, integration)`
+- `DistSSHRun (1.13, macos-26, aarch64, tty)`
 - `Registry install (1.13, ubuntu-latest, x64)`
 - `DistSSHBase (1.13, ubuntu-latest, x64)`
-- `DistSSHBase (1.13, xcode-27, aarch64)`
+- `DistSSHBase (1.13, macos-26, aarch64)`
 - `DistSSHUp (1.13, ubuntu-latest, x64)`
-- `DistSSHUp (1.13, xcode-27, aarch64)`
+- `DistSSHUp (1.13, macos-26, aarch64)`
 - `DistSSHShip (1.13, ubuntu-latest, x64)`
-- `DistSSHShip (1.13, xcode-27, aarch64)`
+- `DistSSHShip (1.13, macos-26, aarch64)`
 - `DistSSHHeartbeat (1.13, ubuntu-latest, x64)`
-- `DistSSHHeartbeat (1.13, xcode-27, aarch64)`
+- `DistSSHHeartbeat (1.13, macos-26, aarch64)`
 - `JETLS (1.13, ubuntu-latest, x64)`
 - `Aqua (1.13, ubuntu-latest, x64)`
 - `Documenter (1.13, ubuntu-latest, x64)`

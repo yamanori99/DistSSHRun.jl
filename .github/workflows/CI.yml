@@ -48,7 +48,9 @@ permissions:
   contents: read
 
 jobs:
-  # `Pkg.test` 1.13 on a pull request is ubuntu-latest and xcode-27.
+  # `Pkg.test` 1.13 on a pull request is ubuntu-latest and macos-26.
+  # macos-26, not xcode-27: many xcode-27 jobs are cancelled before a hosted
+  # runner takes them. CI weekly keeps xcode-27 (macOS 27).
   # WSL2 Ubuntu is a main push and CI weekly, not a pull request.
   # macOS is required. The macOS job exercises `ps -o lstart=`
   # in kit_process_start_key (no /proc). Coverage uploads from Ubuntu only.
@@ -388,7 +390,7 @@ jobs:
           upload: true
 
   test-macos-unit:
-    name: DistSSHRun (1.13, xcode-27, aarch64, unit)
+    name: DistSSHRun (1.13, macos-26, aarch64, unit)
     needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
     # success() is false when a needed job is skipped, which would skip Run
     # after a path-gated Base or Up. Failure still blocks; skip does not.
@@ -396,7 +398,7 @@ jobs:
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
     env:
       DISTSSH_TEST_GROUP: unit
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
@@ -413,12 +415,12 @@ jobs:
       - uses: ./.github/actions/pkg-parallel-test
 
   test-macos-integration:
-    name: DistSSHRun (1.13, xcode-27, aarch64, integration)
+    name: DistSSHRun (1.13, macos-26, aarch64, integration)
     needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
     env:
       DISTSSH_TEST_GROUP: integration
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
@@ -436,10 +438,10 @@ jobs:
 
 
   test-macos-tty:
-    name: DistSSHRun (1.13, xcode-27, aarch64, tty)
+    name: DistSSHRun (1.13, macos-26, aarch64, tty)
     needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    runs-on: xcode-27
+    runs-on: macos-26
     env:
       DISTSSH_TEST_GROUP: tty
     timeout-minutes: 45
@@ -623,11 +625,11 @@ jobs:
           fail_ci_if_error: true
 
   ship-test-macos:
-    name: DistSSHShip (1.13, xcode-27, aarch64)
+    name: DistSSHShip (1.13, macos-26, aarch64)
     needs: [detect, runic, jetls, aqua, up-test-macos]
     # A skipped Up must not skip Ship. A failed Up still does.
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.detect.outputs.ship == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
@@ -718,10 +720,10 @@ jobs:
           fail_ci_if_error: true
 
   heartbeat-test-macos:
-    name: DistSSHHeartbeat (1.13, xcode-27, aarch64)
+    name: DistSSHHeartbeat (1.13, macos-26, aarch64)
     needs: [detect, runic, jetls, aqua, ship-test-macos]
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.detect.outputs.heartbeat == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
@@ -806,11 +808,11 @@ jobs:
           fail_ci_if_error: true
 
   up-test-macos:
-    name: DistSSHUp (1.13, xcode-27, aarch64)
+    name: DistSSHUp (1.13, macos-26, aarch64)
     needs: [detect, runic, jetls, aqua, base-test-macos]
     # A skipped Base must not skip Up. A failed Base still does.
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.detect.outputs.up == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
@@ -941,10 +943,10 @@ jobs:
           fail_ci_if_error: true
 
   base-test-macos:
-    name: DistSSHBase (1.13, xcode-27, aarch64)
+    name: DistSSHBase (1.13, macos-26, aarch64)
     needs: [detect, runic, jetls, aqua]
     if: needs.detect.outputs.heavy == 'true' && needs.detect.outputs.base == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && success()
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1180,12 +1182,12 @@ jobs:
       - uses: ./.github/actions/pkg-parallel-test
 
   test-1-14-pre-macos-unit:
-    name: DistSSHRun (1.14-pre, xcode-27, aarch64, unit)
+    name: DistSSHRun (1.14-pre, macos-26, aarch64, unit)
     needs: [detect, runic, jetls, aqua]
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' }}
     env:
       DISTSSH_TEST_GROUP: unit
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1200,12 +1202,12 @@ jobs:
       - uses: ./.github/actions/pkg-parallel-test
 
   test-1-14-pre-macos-integration:
-    name: DistSSHRun (1.14-pre, xcode-27, aarch64, integration)
+    name: DistSSHRun (1.14-pre, macos-26, aarch64, integration)
     needs: [detect, runic, jetls, aqua]
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' }}
     env:
       DISTSSH_TEST_GROUP: integration
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1221,12 +1223,12 @@ jobs:
 
 
   test-1-14-pre-macos-tty:
-    name: DistSSHRun (1.14-pre, xcode-27, aarch64, tty)
+    name: DistSSHRun (1.14-pre, macos-26, aarch64, tty)
     needs: [detect, runic, jetls, aqua]
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' }}
     env:
       DISTSSH_TEST_GROUP: tty
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
