@@ -623,13 +623,20 @@ function _go_remote_slot_rel(
     return joinpath(DistSSHBase.LOCAL_STATE_DIR, "go", batch, label)
 end
 
-"""Remote SSH shell snippet for one `go` slot (cd project root before mkdir/log paths)."""
+"""Remote SSH shell snippet for one `go` slot (cd project root before mkdir/log paths).
+
+`go.exitcode` gets two lines: Julia's exit code, then `exit_nonce`. The file of
+an earlier launch in the same slot is removed under the output lock. The
+controller accepts the code only with this launch's nonce
+([`_go_slot_exitcode`](@ref)).
+"""
 function _go_remote_slot_shell_inner(
         remote_root::AbstractString,
         slot_rel::AbstractString,
         script_rel::AbstractString,
         script_args::AbstractVector{<:AbstractString},
-        julia_bin::AbstractString,
+        julia_bin::AbstractString;
+        exit_nonce::AbstractString = go_handshake_nonce(),
     )::String
     rr = _remote_shell_path_word(remote_root)
     rel_q = _remote_shell_path_word(script_rel)
@@ -648,6 +655,7 @@ function _go_remote_slot_shell_inner(
     jb_launch = go_remote_julia_prefix(julia_bin; blas = _explicit_blas_threads())
     log_q = _remote_shell_path_word(joinpath(slot_rel, "julia.stdout.log"))
     exit_q = _remote_shell_path_word(joinpath(slot_rel, "go.exitcode"))
+    nonce_q = posix_quote(String(exit_nonce))
     job_id = resolved_kit_job_id()
     job_export = ""
     job_load = ""
@@ -676,13 +684,14 @@ function _go_remote_slot_shell_inner(
         "cd $rr && mkdir -p $slot_q && mkdir -p $kit_q && ",
         hold_lock,
         " || { printf 'output lock: refusing %s\\n' $(slot_q) >&2; exit 1; } && ",
+        "{ rm -f $exit_q || exit 1; } && ",
         "export DISTSSH_OUTPUT_DIR=$slot_q && ",
         seed_export,
         job_export,
         job_mark,
         write_loader,
         write_hs,
-        "{ $jb_launch$job_load$prov_load $rel_q$args_s 2>&1; echo \$? > $exit_q; } | tee $log_q; ",
+        "{ $jb_launch$job_load$prov_load $rel_q$args_s 2>&1; echo \$? > $exit_q; echo $nonce_q >> $exit_q; } | tee $log_q; ",
         "ec=\$(sed -n '1p' $exit_q 2>/dev/null); ",
         "case \"\$ec\" in ''|*[!0-9]*) ec=127;; esac; exit \$ec",
     )
@@ -702,8 +711,9 @@ function _go_run_remote_slot!(
     mkpath(slot_dir)
     rel = _go_script_relpath(project, script)
     julia_bin = something(pin_remote_julia(String(host), julia), _go_resolve_julia(julia; host = String(host)))
+    exit_nonce = go_handshake_nonce()
     inner = _go_remote_slot_shell_inner(
-        remote_root, slot_rel, rel, script_args, julia_bin,
+        remote_root, slot_rel, rel, script_args, julia_bin; exit_nonce = exit_nonce,
     )
     cmd = ignorestatus(_host_sync_remote_shell_cmd(String(host), inner; forward_stdin = true))
     site = "GoRemoteSlot host=$(String(host)) slot=$(basename(slot_dir))"
@@ -742,21 +752,31 @@ function _go_run_remote_slot!(
         _rethrow_missing_host_tool(e)
         scp_failed = true
     end
-    code = _go_slot_exitcode(ssh_code, ec_path; scp_failed)
+    code = _go_slot_exitcode(ssh_code, ec_path, exit_nonce; scp_failed)
     return DriveResult(code == 0, code; output_dir = slot_dir)
 end
 
-"""Prefer `go.exitcode` when present. If scp failed, ignore a local file (may be stale)."""
+"""Exit code of one remote slot.
+
+`go.exitcode` counts only when it holds this launch's `exit_nonce`. Any other
+file is from an earlier launch, or was cut off: then the ssh status stands, and
+an ssh status of 0 is a failure. If scp failed, ignore a local file (may be
+stale).
+"""
 function _go_slot_exitcode(
         ssh_code::Int,
-        ec_path::AbstractString;
+        ec_path::AbstractString,
+        exit_nonce::AbstractString;
         scp_failed::Bool,
     )::Int
-    if !scp_failed && isfile(ec_path)
-        parsed = tryparse(Int, strip(read(ec_path, String)))
+    scp_failed && return 1
+    isfile(ec_path) || return ssh_code
+    lines = split(strip(read(ec_path, String)), '\n')
+    if length(lines) == 2 && lines[2] == exit_nonce
+        parsed = tryparse(Int, lines[1])
         parsed !== nothing && return parsed
     end
-    return scp_failed ? 1 : ssh_code
+    return ssh_code == 0 ? 1 : ssh_code
 end
 
 """Tar one remote slot directory into the local slot directory (slot-overwrite collect)."""
