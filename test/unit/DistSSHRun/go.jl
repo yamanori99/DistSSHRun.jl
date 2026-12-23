@@ -197,121 +197,148 @@ using Dates
     @testset "_go_slot_exitcode" begin
         _with_tempdir() do d
             ssh0 = 0
+            nonce = "thisLaunch"
+            code(ssh, path; scp_failed) =
+                DistSSHRun._go_slot_exitcode(ssh, path, nonce; scp_failed = scp_failed)
             missing = joinpath(d, "no-such")
-            @test DistSSHRun._go_slot_exitcode(ssh0, missing; scp_failed = false) == 0
-            @test DistSSHRun._go_slot_exitcode(ssh0, missing; scp_failed = true) == 1
-            @test DistSSHRun._go_slot_exitcode(7, missing; scp_failed = false) == 7
-            @test DistSSHRun._go_slot_exitcode(143, missing; scp_failed = false) == 143
-            @test DistSSHRun._go_slot_exitcode(137, missing; scp_failed = false) == 137
+            @test code(ssh0, missing; scp_failed = false) == 0
+            @test code(ssh0, missing; scp_failed = true) == 1
+            @test code(7, missing; scp_failed = false) == 7
+            @test code(143, missing; scp_failed = false) == 143
+            @test code(137, missing; scp_failed = false) == 137
             ec = joinpath(d, "go.exitcode")
-            write(ec, "3\n")
-            @test DistSSHRun._go_slot_exitcode(ssh0, ec; scp_failed = true) == 1
-            @test DistSSHRun._go_slot_exitcode(ssh0, ec; scp_failed = false) == 3
-            write(ec, "0\n")
-            @test DistSSHRun._go_slot_exitcode(ssh0, ec; scp_failed = true) == 1
+            write(ec, "3\n$(nonce)\n")
+            @test code(ssh0, ec; scp_failed = true) == 1
+            @test code(ssh0, ec; scp_failed = false) == 3
+            @test code(255, ec; scp_failed = false) == 3
+            write(ec, "0\n$(nonce)\n")
+            @test code(ssh0, ec; scp_failed = true) == 1
+            @test code(ssh0, ec; scp_failed = false) == 0
+            @test code(255, ec; scp_failed = false) == 0
+            # Another launch's file, one with no nonce, and cut-off writes.
+            for stale in ("0\nearlierLaunch\n", "0\n", "", "\n$(nonce)\n", "0\n$(nonce)\n0\n")
+                write(ec, stale)
+                @test code(255, ec; scp_failed = false) == 255
+                @test code(143, ec; scp_failed = false) == 143
+                @test code(ssh0, ec; scp_failed = false) == 1
+            end
         end
     end
 
-    # The slot `ssh` is SIGTERM'd and never writes `go.exitcode`. `scp` exits 0
-    # and leaves that file absent, so the slot keeps `128 + signal`.
+    # The slot `ssh` is SIGTERM'd before this launch writes `go.exitcode`. `scp`
+    # brings back nothing, or the file an earlier launch left in the same remote
+    # slot (its `0` was once reported as success). The slot keeps `128 + signal`.
     @testset "_go_run_remote_slot! signal without go.exitcode" begin
-        DistSSHRun.reset_launch_rank_plan!([1])
-        _with_tempdir() do dir
-            proj = joinpath(dir, "proj")
-            mkdir(proj)
-            script = joinpath(proj, "job.jl")
-            write(script, "sleep(120)\n")
-            slot = joinpath(dir, "slot")
-            bindir = joinpath(dir, "bin")
-            mkdir(bindir)
-            ready = joinpath(dir, "ssh.ready")
-            ssh = joinpath(bindir, "ssh")
-            scp = joinpath(bindir, "scp")
-            fake_ssh = abspath(joinpath(@__DIR__, "..", "..", "fixtures", "fake_snapshot_ssh.jl"))
-            ready_shell = replace(ready, "'" => "'\\''")
-            write(
-                ssh,
-                """
-                #!/bin/sh
-                ready='$ready_shell'
-                for arg in "\$@"; do
-                  case "\$arg" in
-                    *--version*)
-                      printf '%s\\n' 'julia version 1.10.10'
-                      exit 0
-                      ;;
-                    *__DSR_POSIX_OK_*)
-                      printf '%s\\n' "\$arg" | sed -n 's/.*\\(__DSR_POSIX_OK_[0-9a-fA-F][0-9a-fA-F]*__\\).*/\\1/p'
-                      exit 0
-                      ;;
-                  esac
-                  if [ -n "\$ready" ] && [ \${#arg} -gt 200 ]; then
-                    printf '%s\\n' "\$\$" > "\$ready"
-                    exec sleep 30
-                  fi
-                done
-                printf '%s\\n' /usr/bin/julia
-                exit 0
-                """
-            )
-            write(scp, "#!/bin/sh\nexit 0\n")
-            chmod(ssh, 0o755)
-            chmod(scp, 0o755)
-            host = "go-slot-sig.test"
-            roots = joinpath(dir, "hosts")
-            remote_fs = joinpath(roots, host)
-            mkpath(remote_fs)
-            cp(script, joinpath(remote_fs, "job.jl"))
-            repo = abspath(joinpath(@__DIR__, "..", "..", ".."))
-            ctl_lp = join(string.(LOAD_PATH), ':')
-            path = string(bindir, ":", get(ENV, "PATH", ""))
-            result = try
-                withenv(
-                    "PATH" => path,
-                    "DISTSSH_TEST" => "1",
-                    "DISTSSH_TEST_SSH" => fake_ssh,
-                    "GO_SLOT_SSH_READY" => ready,
-                    "DISTSSH_JOB_ID" => nothing,
-                    "DISTSSH_TEST_SSH_LOGICAL_ROOT" => "/remote/proj",
-                    "DISTSSH_TEST_SSH_HOST_ROOTS" => roots,
-                    "DISTSSH_TEST_ACTIVE_PROJECT" => repo,
-                    "DISTSSH_TEST_CONTROLLER_LOAD_PATH" => ctl_lp,
-                    "JULIA_DEPOT_PATH" => get(ENV, "JULIA_DEPOT_PATH", nothing)
-                ) do
-                    task = @async DistSSHRun._go_run_remote_slot!(
-                        host,
-                        proj,
-                        "/remote/proj",
-                        script,
-                        String[],
-                        "slot",
-                        slot;
-                        quiet = true,
-                        julia = "/usr/bin/julia"
-                    )
-                    t0 = time()
-                    pid = nothing
-                    while time() - t0 < 60
-                        if isfile(ready)
-                            pid = tryparse(Int, strip(read(ready, String)))
-                            pid === nothing || break
+        for stale in (nothing, "0\n", "0\nearlierLaunch\n")
+            DistSSHRun.reset_launch_rank_plan!([1])
+            _with_tempdir() do dir
+                proj = joinpath(dir, "proj")
+                mkdir(proj)
+                script = joinpath(proj, "job.jl")
+                started = joinpath(dir, "job.started")
+                # The job runs only after the handshake, so `started` means the
+                # signal cannot arrive before it.
+                write(script, "write($(repr(started)), \"\"); sleep(5)\n")
+                slot = joinpath(dir, "slot")
+                bindir = joinpath(dir, "bin")
+                mkdir(bindir)
+                ready = joinpath(dir, "ssh.ready")
+                ssh = joinpath(bindir, "ssh")
+                scp = joinpath(bindir, "scp")
+                fake_ssh = abspath(joinpath(@__DIR__, "..", "..", "fixtures", "fake_snapshot_ssh.jl"))
+                ready_shell = replace(ready, "'" => "'\\''")
+                write(
+                    ssh,
+                    """
+                    #!/bin/sh
+                    ready='$ready_shell'
+                    for arg in "\$@"; do
+                      case "\$arg" in
+                        *--version*)
+                          printf '%s\\n' 'julia version 1.10.10'
+                          exit 0
+                          ;;
+                        *__DSR_POSIX_OK_*)
+                          printf '%s\\n' "\$arg" | sed -n 's/.*\\(__DSR_POSIX_OK_[0-9a-fA-F][0-9a-fA-F]*__\\).*/\\1/p'
+                          exit 0
+                          ;;
+                      esac
+                      if [ -n "\$ready" ] && [ \${#arg} -gt 200 ]; then
+                        printf '%s\\n' "\$\$" > "\$ready"
+                        exec sleep 30
+                      fi
+                    done
+                    printf '%s\\n' /usr/bin/julia
+                    exit 0
+                    """
+                )
+                stale_src = joinpath(dir, "stale.exitcode")
+                stale === nothing || write(stale_src, stale)
+                write(
+                    scp,
+                    """
+                    #!/bin/sh
+                    for dest in "\$@"; do :; done
+                    [ ! -f '$stale_src' ] || cat '$stale_src' > "\$dest"
+                    """
+                )
+                chmod(ssh, 0o755)
+                chmod(scp, 0o755)
+                host = "go-slot-sig.test"
+                roots = joinpath(dir, "hosts")
+                remote_fs = joinpath(roots, host)
+                mkpath(remote_fs)
+                cp(script, joinpath(remote_fs, "job.jl"))
+                repo = abspath(joinpath(@__DIR__, "..", "..", ".."))
+                ctl_lp = join(string.(LOAD_PATH), ':')
+                path = string(bindir, ":", get(ENV, "PATH", ""))
+                result = try
+                    withenv(
+                        "PATH" => path,
+                        "DISTSSH_TEST" => "1",
+                        "DISTSSH_TEST_SSH" => fake_ssh,
+                        "GO_SLOT_SSH_READY" => ready,
+                        "DISTSSH_JOB_ID" => nothing,
+                        "DISTSSH_TEST_SSH_LOGICAL_ROOT" => "/remote/proj",
+                        "DISTSSH_TEST_SSH_HOST_ROOTS" => roots,
+                        "DISTSSH_TEST_ACTIVE_PROJECT" => repo,
+                        "DISTSSH_TEST_CONTROLLER_LOAD_PATH" => ctl_lp,
+                        "JULIA_DEPOT_PATH" => get(ENV, "JULIA_DEPOT_PATH", nothing)
+                    ) do
+                        task = @async DistSSHRun._go_run_remote_slot!(
+                            host,
+                            proj,
+                            "/remote/proj",
+                            script,
+                            String[],
+                            "slot",
+                            slot;
+                            quiet = true,
+                            julia = "/usr/bin/julia"
+                        )
+                        t0 = time()
+                        pid = nothing
+                        while time() - t0 < 60
+                            if isfile(ready) && isfile(started)
+                                pid = tryparse(Int, strip(read(ready, String)))
+                                pid === nothing || break
+                            end
+                            sleep(0.02)
                         end
-                        sleep(0.02)
+                        pid === nothing && error("timed out waiting for $(ready)")
+                        rc = ccall(:kill, Cint, (Cint, Cint), Cint(pid), Cint(Base.SIGTERM))
+                        rc != 0 &&
+                            Base.Libc.errno() != Base.Libc.ESRCH &&
+                            error("kill $(pid) failed (errno=$(Base.Libc.errno()))")
+                        return fetch(task)::DistSSHRun.DriveResult
                     end
-                    pid === nothing && error("timed out waiting for $(ready)")
-                    sleep(3)
-                    rc = ccall(:kill, Cint, (Cint, Cint), Cint(pid), Cint(Base.SIGTERM))
-                    rc != 0 &&
-                        Base.Libc.errno() != Base.Libc.ESRCH &&
-                        error("kill $(pid) failed (errno=$(Base.Libc.errno()))")
-                    return fetch(task)::DistSSHRun.DriveResult
+                finally
+                    DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!(host)
                 end
-            finally
-                DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!(host)
+                @test !result.ok
+                @test result.exit_code == 143
+                @test isfile(joinpath(slot, "go.exitcode")) == (stale !== nothing)
             end
-            @test !result.ok
-            @test result.exit_code == 143
-            @test !isfile(joinpath(slot, "go.exitcode"))
         end
     end
 
@@ -457,6 +484,29 @@ using Dates
             @test occursin("printf '%s\\n' '#distsshkit-job:repro-1'", tagged)
             @test !occursin("--eval=", tagged)
             @test !occursin("include(popfirst!(ARGS))", tagged)
+        end
+    end
+
+    @testset "remote slot shell drops a stale exit file" begin
+        _with_tempdir() do d
+            root = joinpath(d, "proj")
+            slot = joinpath(root, "slot")
+            mkpath(slot)
+            write(joinpath(root, "job.jl"), "nothing\n")
+            exitf = joinpath(slot, "go.exitcode")
+            julia = joinpath(d, "julia")
+            write(julia, "#!/bin/sh\nif [ -e slot/go.exitcode ]; then echo stale; else echo clean; fi\nexit 7\n")
+            chmod(julia, 0o755)
+            write(exitf, "0\n")
+            inner = withenv("DISTSSH_JOB_ID" => nothing) do
+                DistSSHRun._go_remote_slot_shell_inner(
+                    root, "slot", "job.jl", String[], julia; exit_nonce = "n1"
+                )
+            end
+            proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = devnull, stderr = devnull)))
+            @test proc.exitcode == 7
+            @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n"
+            @test read(exitf, String) == "7\nn1\n"
         end
     end
 

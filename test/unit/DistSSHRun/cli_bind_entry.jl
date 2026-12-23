@@ -7,6 +7,15 @@ using DistSSHRun.DistSSHBase: CliUsageError, CLI_EXIT_USAGE, with_cli_exit
 const _CLI_BIND_FAKE_SSH =
     abspath(joinpath(@__DIR__, "..", "..", "..", "test", "fixtures", "fake_snapshot_ssh.jl"))
 
+# Own modules: `DistSSHRun.go` in an earlier file of the same process already
+# defined `go_main` in `Main`, and a second definition is a warn-overwrite.
+module CliBindDrive
+    include(joinpath(@__DIR__, "..", "..", "..", "src", "cli", "drive.jl"))
+end
+module CliBindGo
+    include(joinpath(@__DIR__, "..", "..", "..", "src", "cli", "go.jl"))
+end
+
 @testset "drive and go CLI bind paths" begin
 
     function _recording_ssh_bin(tmp::AbstractString)
@@ -86,7 +95,6 @@ const _CLI_BIND_FAKE_SSH =
             proj, script, hosts_path = _minimal_proj(tmp)
             bindir, logp = _recording_ssh_bin(tmp)
             path = bindir * ":" * get(ENV, "PATH", "")
-            include(joinpath(@__DIR__, "..", "..", "..", "src", "cli", "drive.jl"))
             env = _cli_bind_test_env(path, logp, proj)
             code = _with_cli_bind_env(
                 env, () ->
@@ -99,7 +107,7 @@ const _CLI_BIND_FAKE_SSH =
                     return redirect_stdout(devnull) do
                         redirect_stderr(devnull) do
                             with_cli_exit() do
-                                return Base.invokelatest(drive_main)
+                                return CliBindDrive.drive_main()
                             end
                         end
                     end
@@ -120,7 +128,6 @@ const _CLI_BIND_FAKE_SSH =
             write(script, "map(identity, 1:2)\n")
             bindir, logp = _recording_ssh_bin(tmp)
             path = bindir * ":" * get(ENV, "PATH", "")
-            include(joinpath(@__DIR__, "..", "..", "..", "src", "cli", "go.jl"))
             env = _cli_bind_test_env(path, logp, proj)
             _with_cli_bind_env(
                 env, () ->
@@ -130,7 +137,7 @@ const _CLI_BIND_FAKE_SSH =
                     return redirect_stdout(devnull) do
                         redirect_stderr(devnull) do
                             with_cli_exit() do
-                                return Base.invokelatest(go_main)
+                                return CliBindGo.go_main()
                             end
                         end
                     end
