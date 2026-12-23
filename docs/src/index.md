@@ -75,13 +75,15 @@ record’s `content_tree_hash` still detects content or mode drift. A
 symlink that points outside the copied tree is refused.
 `push_cache!` uses stdlib Tar over SSH and needs a remote Julia executable
 (`--julia`, or auto-detect) that can load stdlib `Tar` and `SHA`. Ship uses
-stdlib Tar over SSH. Git `setup git-clone`, `setup git-sync`, and
-`setup git-pull` also need **`git`**.
+stdlib Tar over SSH and needs **`git`** on the controller to read
+`.gitignore`. `setup git-clone`, `setup git-sync`, and `setup git-pull` also
+need **`git`**.
 
 `setup ship-tree` walks the
 ship root and applies each directory's `.gitignore` (case-sensitive).
 `.git/info/exclude`, `core.excludesFile`, and a `.gitignore` above the
-project directory are not used. No git binary is run. The tar root is that
+project directory are not used. The controller's `git` matches the rules, and
+the project does not have to be a git repository. The tar root is that
 project directory when every path dependency stays inside it. A relative
 path dependency outside it, or a workspace member, is shipped under the
 common ancestor so the relative path still resolves. The recorded project
@@ -309,6 +311,14 @@ ancestor of that deploy root; the stamp check still uses the deploy root.
 `prune` uses the same ownership rule on `.distssh` and legacy `.distsshkit`
 candidates. A
 missing stamp (older trees) still uses structural checks only.
+
+!!! warning "Do not prune a remote that has a `drive` or a detached job running"
+    `prune` refuses a leaf whose output lock is held by a live run. On an SSH
+    host only a `go` slot takes that lock. A `drive` leaf and a detached
+    `runs/<kind>/<leaf>` leaf there have none, so `prune` can delete them
+    while the run still writes to them. Wait until the run has ended.
+    `--older-than DAYS` leaves newer leaves alone, but it does not check
+    whether a run is live.
 
 From Julia, `setup!(session, :delete; confirm_path)` and `:prune` follow
 the same rule. `session.yes` does not delete. One SSH host accepts a

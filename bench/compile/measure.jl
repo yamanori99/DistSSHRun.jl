@@ -414,10 +414,10 @@ function command_env(raw::Any, work::AbstractString, store::AbstractString)::Dic
     return env
 end
 
-"""Copy `bench/compile/fixtures` into a fresh directory. The process cwd for a run."""
+"""Copy `bench/fixtures` into a fresh directory. The process cwd for a run."""
 function stage_work()::String
     work = mktempdir()
-    src = joinpath(@__DIR__, "fixtures")
+    src = joinpath(ROOT, "bench", "fixtures")
     isdir(src) || return work
     for name in readdir(src)
         cp(joinpath(src, name), joinpath(work, name))
