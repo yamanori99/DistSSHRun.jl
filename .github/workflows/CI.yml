@@ -387,17 +387,18 @@ jobs:
           coverage: true
           upload: true
 
-  test-macos-unit:
-    name: DistSSHRun (1.13, xcode-27, aarch64, unit)
+  # One job for the three groups, so a pull request needs one hosted macOS
+  # runner, not three (GitHub is short of them). A failed group does not stop
+  # the next one.
+  test-macos:
+    name: DistSSHRun (1.13, xcode-27, aarch64)
     needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
     # success() is false when a needed job is skipped, which would skip Run
     # after a path-gated Base or Up. Failure still blocks; skip does not.
     # The static gate is result == success, so a skipped Runic does not start Run.
     if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    env:
-      DISTSSH_TEST_GROUP: unit
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 95
     permissions:
       contents: read
     steps:
@@ -407,55 +408,28 @@ jobs:
       - uses: ./.github/actions/julia-slot
         with:
           version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
+      - id: depot
+        uses: ./.github/actions/julia-depot-cache
         with:
           cache-scratchspaces: false
-      - uses: ./.github/actions/pkg-parallel-test
-
-  test-macos-integration:
-    name: DistSSHRun (1.13, xcode-27, aarch64, integration)
-    needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
-    if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    env:
-      DISTSSH_TEST_GROUP: integration
-    runs-on: xcode-27
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - uses: ./.github/actions/pkg-parallel-test
-
-
-  test-macos-tty:
-    name: DistSSHRun (1.13, xcode-27, aarch64, tty)
-    needs: [detect, runic, jetls, aqua, base-test-macos, up-test-macos, ship-test-macos, heartbeat-test-macos]
-    if: ${{ needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success' && !cancelled() && !failure() }}
-    runs-on: xcode-27
-    env:
-      DISTSSH_TEST_GROUP: tty
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - uses: ./.github/actions/pkg-parallel-test
+      - name: Run unit tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 40
+        env:
+          DISTSSH_TEST_GROUP: unit
+        uses: ./.github/actions/pkg-parallel-test
+      - name: Run integration tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 30
+        env:
+          DISTSSH_TEST_GROUP: integration
+        uses: ./.github/actions/pkg-parallel-test
+      - name: Run tty tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          DISTSSH_TEST_GROUP: tty
+        uses: ./.github/actions/pkg-parallel-test
 
   test-wsl:
     name: DistSSHRun (1.13, WSL2 ubuntu-24.04, x64)
@@ -1796,9 +1770,7 @@ jobs:
       - test-integration
       - test-tty
       - test-coverage
-      - test-macos-unit
-      - test-macos-integration
-      - test-macos-tty
+      - test-macos
       - test-wsl
       - test-1-14-pre-unit
       - test-1-14-pre-integration
@@ -1940,9 +1912,7 @@ jobs:
           RESULT_test_integration: ${{ needs.test-integration.result }}
           RESULT_test_tty: ${{ needs.test-tty.result }}
           RESULT_test_coverage: ${{ needs.test-coverage.result }}
-          RESULT_test_macos_unit: ${{ needs.test-macos-unit.result }}
-          RESULT_test_macos_integration: ${{ needs.test-macos-integration.result }}
-          RESULT_test_macos_tty: ${{ needs.test-macos-tty.result }}
+          RESULT_test_macos: ${{ needs.test-macos.result }}
           RESULT_test_wsl: ${{ needs.test-wsl.result }}
           RESULT_test_1_14_pre_unit: ${{ needs.test-1-14-pre-unit.result }}
           RESULT_test_1_14_pre_integration: ${{ needs.test-1-14-pre-integration.result }}
@@ -1986,9 +1956,7 @@ jobs:
       - test-integration
       - test-tty
       - test-coverage
-      - test-macos-unit
-      - test-macos-integration
-      - test-macos-tty
+      - test-macos
       - test-wsl
       - ship-test-ubuntu
       - ship-test-macos
@@ -2035,9 +2003,7 @@ jobs:
             test-integration:${{ needs.test-integration.result }}
             test-tty:${{ needs.test-tty.result }}
             test-coverage:${{ needs.test-coverage.result }}
-            test-macos-unit:${{ needs.test-macos-unit.result }}
-            test-macos-integration:${{ needs.test-macos-integration.result }}
-            test-macos-tty:${{ needs.test-macos-tty.result }}
+            test-macos:${{ needs.test-macos.result }}
             test-wsl:${{ needs.test-wsl.result }}
             ship-test-ubuntu:${{ needs.ship-test-ubuntu.result }}
             ship-test-macos:${{ needs.ship-test-macos.result }}
