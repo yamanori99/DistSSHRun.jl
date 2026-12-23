@@ -1,4 +1,4 @@
-# File selection under one directory. `.gitignore` via GitIgnore.jl, plus the
+# File selection under one directory. `.gitignore` via `git check-ignore`, plus the
 # ship excludes `.git` and state dirs (`.distssh`, legacy `.distsshkit`) by name. The git index is not read,
 # so a force-added file that `.gitignore` names is not selected.
 
@@ -30,7 +30,7 @@ function _reject_backslash(rel::AbstractString, root_c::AbstractString)
     throw(
         ArgumentError(
             "cannot ship a path that contains a backslash ($(repr(rel)) under $under). " *
-                "GitIgnore.jl treats '\\' as a separator, so the file would be dropped or mis-ignored. " *
+                "DistSSHRun reads '\\' as a path separator, so the file would be dropped or mis-ignored. " *
                 "Rename it (for example mv $(repr(rel)) $(repr(replace(rel, '\\' => '_')))) and retry.",
         ),
     )
@@ -130,50 +130,118 @@ function _projectish_name(name::AbstractString)::Bool
     return false
 end
 
+# Drop every `GIT_*` variable, so a caller inside a git hook (`GIT_DIR`,
+# `GIT_INDEX_FILE`) or with `GIT_CONFIG_*` set gets the same list.
+function _ignore_git_env()::Dict{String, String}
+    env = Dict{String, String}(k => v for (k, v) in ENV if !startswith(k, "GIT_"))
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    return env
+end
+
+"""
+Run `f(git_dir)` with a new, empty git directory.
+
+`git check-ignore` needs a repository. The project's own `.git` is not used:
+its `info/exclude` and config would change the list, and a project without
+`.git` must give the same one.
+"""
+function _with_ignore_git_dir(f)
+    return mktempdir(; prefix = "distssh_ignore_") do git_dir
+        cmd = DistSSHBase._git_cmd(["init", "--quiet", "--bare", "--template=", git_dir])
+        err = IOBuffer()
+        proc = run(pipeline(ignorestatus(setenv(cmd, _ignore_git_env())); stdout = devnull, stderr = err))
+        success(proc) || error("ship-tree: git init failed: $(strip(String(take!(err))))")
+        return f(git_dir)
+    end
+end
+
+"""The entries of `rels` (relative to `root_c`) that a `.gitignore` at `root_c` or below ignores."""
+function _git_ignored(
+        git_dir::AbstractString,
+        root_c::AbstractString,
+        rels::Vector{String},
+    )::Set{String}
+    isempty(rels) && return Set{String}()
+    cmd = DistSSHBase._git_cmd(
+        [
+            "--git-dir=$git_dir", "--work-tree=$root_c",
+            "-c", "core.excludesFile=/dev/null", "-c", "core.ignoreCase=false",
+            "check-ignore", "--no-index", "-z", "--stdin",
+        ],
+    )
+    out = IOBuffer()
+    err = IOBuffer()
+    proc = run(
+        pipeline(
+            ignorestatus(setenv(cmd, _ignore_git_env(); dir = String(root_c)));
+            # `./` keeps a name such as `:!x` from being read as pathspec magic.
+            stdin = IOBuffer(join(("./" * rel * "\0" for rel in rels))), stdout = out, stderr = err,
+        ),
+    )
+    # 0: at least one path is ignored. 1: none is.
+    proc.termsignal == 0 && proc.exitcode in (0, 1) ||
+        error("ship-tree: git check-ignore failed in $root_c: $(strip(String(take!(err))))")
+    return Set{String}(
+        chopprefix(path, "./") for path in split(String(take!(out)), '\0'; keepempty = false)
+    )
+end
+
 """Relative paths under `root` that `.gitignore` keeps, not yet sorted."""
 function gitignore_paths(root::AbstractString)::Vector{String}
     root_c = canonical_local_path(root)
-    _assert_gitignore_rules_for_dir!(root_c)
     # When `.shipignore` exists, it will fully replace `.gitignore` for ship here (same syntax).
-    matcher = GitIgnore.IgnoreMatcher(root_c; excludes = false)
-    out = String[]
-    stack = String[root_c]
-    while !isempty(stack)
-        cur = pop!(stack)
-        _assert_gitignore_rules_for_dir!(cur)
-        names = try
-            readdir(cur; join = false, sort = false)
-        catch
-            throw(ArgumentError("ship-tree: cannot read directory $cur"))
+    return _with_ignore_git_dir() do git_dir
+        out = String[]
+        level = String[""]
+        # One git process per directory level. An ignored directory is not entered.
+        while !isempty(level)
+            rels = String[]
+            for dir in level
+                cur = isempty(dir) ? root_c : joinpath(root_c, dir)
+                _assert_gitignore_rules_for_dir!(cur)
+                names = try
+                    readdir(cur; join = false, sort = false)
+                catch
+                    throw(ArgumentError("ship-tree: cannot read directory $cur"))
+                end
+                for name in names
+                    name == ".git" && continue
+                    DistSSHBase.is_local_state_dir_name(name) && continue
+                    _reject_backslash(name, root_c)
+                    push!(rels, isempty(dir) ? name : string(dir, "/", name))
+                end
+            end
+            ignored = _git_ignored(git_dir, root_c, rels)
+            empty!(level)
+            for rel in rels
+                rel in ignored && continue
+                _reject_newline(rel)
+                push!(out, rel)
+                child = joinpath(root_c, rel)
+                isdir(child) && !islink(child) && push!(level, rel)
+            end
         end
-        for name in names
-            name == ".git" && continue
-            DistSSHBase.is_local_state_dir_name(name) && continue
-            occursin('\\', name) && _reject_backslash(name, root_c)
-            child = joinpath(cur, name)
-            rel = relpath(child, root_c)
-            _reject_backslash(rel, root_c)
-            is_dir = isdir(child) && !islink(child)
-            GitIgnore.isignored(matcher, rel, is_dir) && continue
-            _reject_newline(rel)
-            push!(out, rel)
-            is_dir && push!(stack, child)
-        end
+        return out
     end
-    unique!(out)
-    return out
 end
 
-"""True when `rel` (relative to `root`) is ignored. A missing matcher ignores nothing."""
-function path_ignored(root::AbstractString, rel::AbstractString, is_dir::Bool)::Bool
+"""The entries of `rels` (relative to `root`) that a `.gitignore` at `root` or below ignores."""
+function paths_ignored(root::AbstractString, rels::Vector{String})::Set{String}
+    isempty(rels) && return Set{String}()
     root_c = canonical_local_path(root)
-    shown = String(rel)
-    _reject_backslash(shown, root_c)
-    _assert_gitignore_rules_for_rel!(root_c, shown)
-    # When `.shipignore` exists, it will fully replace `.gitignore` for ship here (same syntax).
-    matcher = GitIgnore.IgnoreMatcher(root_c; excludes = false)
-    return GitIgnore.isignored(matcher, shown, is_dir)
+    for rel in rels
+        _reject_backslash(rel, root_c)
+        _assert_gitignore_rules_for_rel!(root_c, rel)
+    end
+    return _with_ignore_git_dir() do git_dir
+        return _git_ignored(git_dir, root_c, rels)
+    end
 end
+
+"""True when `rel` (relative to `root`) is ignored by a `.gitignore` at `root` or below."""
+path_ignored(root::AbstractString, rel::AbstractString)::Bool =
+    !isempty(paths_ignored(root, [String(rel)]))
 
 function _with_parents(rels::Vector{String})::Vector{String}
     extras = String[]

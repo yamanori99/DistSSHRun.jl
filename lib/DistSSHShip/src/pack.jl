@@ -208,7 +208,7 @@ function _append_external_ignored_manifest_hits!(
     man_dir = canonical_local_path(dirname(man))
     inside = replace(relpath(_fs_path(man), _fs_path(man_dir)), '\\' => '/')
     _projectish_name(basename(man)) || return nothing
-    path_ignored(man_dir, inside, false) || return nothing
+    path_ignored(man_dir, inside) || return nothing
     push!(seen, rel_anchor)
     push!(hits, rel_anchor)
     return nothing
@@ -243,14 +243,15 @@ function _force_ship_env_lock_files!(
     end
     for (root, prefix) in roots
         isdir(root) || continue
+        # (path relative to root, path in the tar, local path)
+        candidates = Tuple{String, String, String}[]
         for name in _FORCE_SHIP_PREFERENCE_NAMES
             child = joinpath(root, name)
             isfile(child) || continue
             child_rel = name
             full = prefix == "." || prefix == "" ? child_rel : string(prefix, "/", child_rel)
             full in included && continue
-            path_ignored(root, child_rel, false) || continue
-            _append_force_entry!(entries, seen, full, child, forced)
+            push!(candidates, (child_rel, full, child))
         end
         stack = [(root, "")]
         while !isempty(stack)
@@ -260,19 +261,21 @@ function _force_ship_env_lock_files!(
                 child = joinpath(dir, name)
                 child_rel = isempty(rel) ? name : string(rel, "/", name)
                 full = prefix == "." || prefix == "" ? child_rel : string(prefix, "/", child_rel)
-                if _projectish_name(name)
-                    if !(full in included) && path_ignored(root, child_rel, false)
-                        isfile(child) && _append_force_entry!(entries, seen, full, child, forced)
-                    end
+                if _projectish_name(name) && !(full in included) && isfile(child)
+                    push!(candidates, (child_rel, full, child))
                 end
                 isdir(child) && !islink(child) && push!(stack, (child, child_rel))
             end
+        end
+        ignored = paths_ignored(root, String[first(c) for c in candidates])
+        for (child_rel, full, child) in candidates
+            child_rel in ignored && _append_force_entry!(entries, seen, full, child, forced)
         end
     end
     man = project.manifest
     if man isa String
         rel = replace(relpath(_fs_path(man), _fs_path(anchor)), '\\' => '/')
-        if !(rel in included) && isfile(man) && path_ignored(dirname(man), basename(man), false)
+        if !(rel in included) && isfile(man) && path_ignored(dirname(man), basename(man))
             _append_force_entry!(entries, seen, rel, man, forced)
         end
     end
@@ -363,7 +366,7 @@ function _collect_entries(
             rel = replace(relpath(_fs_path(file), _fs_path(anchor)), '\\' => '/')
             rel in seen && continue
             inside = replace(relpath(_fs_path(file), _fs_path(ws)), '\\' => '/')
-            if path_ignored(ws, inside, false)
+            if path_ignored(ws, inside)
                 continue
             end
             push!(seen, rel)
@@ -373,7 +376,7 @@ function _collect_entries(
         man = project.manifest
         rel = replace(relpath(_fs_path(man), _fs_path(anchor)), '\\' => '/')
         if !(rel in seen) && isfile(man)
-            if path_ignored(dirname(man), basename(man), false)
+            if path_ignored(dirname(man), basename(man))
                 # `_refuse_omitted_project_files!` reports ignored project files.
             else
                 push!(seen, rel)
