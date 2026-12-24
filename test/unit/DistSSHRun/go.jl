@@ -495,7 +495,7 @@ using Dates
                 1
             )
             @test occursin(" -L ", tagged)
-            @test occursin("distsshkit-job:repro-1", tagged)
+            @test occursin(" -L " * DistSSHRun._remote_shell_path_word("slot/distsshkit-job:repro-1"), tagged)
             @test occursin("printf '%s\\n' '#distsshkit-job:repro-1'", tagged)
             @test !occursin("--eval=", tagged)
             @test !occursin("include(popfirst!(ARGS))", tagged)
@@ -513,6 +513,8 @@ using Dates
                 started = joinpath(d, "started")
                 write(script, "write($(repr(started)), \"\")\n" * body)
                 cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no -L $loader $script`
+                # `Pkg.test` has no `@stdlib` in its load path, and the loader needs SHA.
+                cmd = addenv(cmd, "JULIA_LOAD_PATH" => _child_load_path(), "PATH" => "")
                 proc = open(pipeline(ignorestatus(cmd); stderr = devnull); write = true, read = true)
                 try
                     DistSSHRun.go_slot_controller_handshake!(proc, "stdin test")

@@ -654,11 +654,10 @@ function _go_remote_slot_shell_inner(
     job_mark = ""
     # The slot has its own tag in every run, so that a stopped `go!` can find it
     # without a job id.
-    for tag in (job_id, _go_slot_tag(exit_nonce))
+    state_rel = joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR)
+    for (tag, dir) in ((job_id, slot_rel), (_go_slot_tag(exit_nonce), state_rel))
         tag === nothing && continue
-        mark_q = _remote_shell_path_word(
-            joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR, kit_job_pkill_pattern(tag)),
-        )
+        mark_q = _remote_shell_path_word(joinpath(dir, kit_job_pkill_pattern(tag)))
         # The mark file is a shell comment. Quote it even though the path word
         # is already quoted: the printf argument is the comment text.
         comment_q = "'" * kit_job_mark_comment(tag) * "'"

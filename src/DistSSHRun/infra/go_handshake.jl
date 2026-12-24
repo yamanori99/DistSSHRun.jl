@@ -19,8 +19,10 @@ const _GO_HANDSHAKE_FRAME_PREFIX_S = string(_GO_HANDSHAKE_FRAME_PREFIX)
 # task gets no turn while the script computes without a yield. The command line
 # is compared before each signal, because the pid can belong to another process
 # by then. Ctrl-C also reaches this process on the controller, so INT is ignored.
+# The slot's `PATH` may lack `sh`, `ps`, and `cat`.
 const _GO_SLOT_WATCH_SH = """
 trap '' INT HUP
+PATH="\$PATH:/usr/bin:/bin"
 until cat > /dev/null; do sleep 1; done
 slot_is_up() {
   case "\$(ps -ww -o args= -p "\$1" 2> /dev/null)" in
@@ -137,7 +139,7 @@ const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
         redirect_stderr(stdout)
         run(
             pipeline(
-                Cmd(["sh", "-c", $(repr(_GO_SLOT_WATCH_SH)), "distssh-go-slot-watch", string(getpid())]);
+                Cmd(["/bin/sh", "-c", $(repr(_GO_SLOT_WATCH_SH)), "distssh-go-slot-watch", string(getpid())]);
                 stdin = stdin, stdout = devnull, stderr = devnull,
             );
             wait = false,
