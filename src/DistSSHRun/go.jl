@@ -547,6 +547,7 @@ function _go_run_local_slot!(
         script::AbstractString,
         script_args::AbstractVector{<:AbstractString},
         slot_dir::AbstractString;
+        rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
     )::DriveResult
@@ -569,7 +570,7 @@ function _go_run_local_slot!(
     env_pairs = worker_env_pairs(
         project;
         extra = ["DISTSSH_OUTPUT_DIR" => String(slot_dir)],
-        rank = take_worker_rank(),
+        rank = rank,
     )
     notice = launch_override_notice(PARENT_HOST_NAME, launch_override_names(ENV))
     (quiet || isempty(notice)) || writeln_both(notice)
@@ -621,7 +622,8 @@ function _go_remote_slot_shell_inner(
         slot_rel::AbstractString,
         script_rel::AbstractString,
         script_args::AbstractVector{<:AbstractString},
-        julia_bin::AbstractString;
+        julia_bin::AbstractString,
+        rank::Integer;
         exit_nonce::AbstractString = go_handshake_nonce(),
     )::String
     rr = _remote_shell_path_word(remote_root)
@@ -633,8 +635,6 @@ function _go_remote_slot_shell_inner(
             print(io, ' ', _remote_shell_path_word(a))
         end
     end
-    isempty(_PLANNED_RANK_QUEUE) && reset_launch_rank_plan!([1])
-    rank = take_worker_rank()
     seed = job_seed()
     wseed = worker_seed(seed, rank)
     seed_export = "export DISTSSH_JOB_SEED=$(seed) DISTSSH_WORKER_RANK=$(rank) DISTSSH_WORKER_SEED=$(wseed) && "
@@ -691,6 +691,7 @@ function _go_run_remote_slot!(
         script_args::AbstractVector{<:AbstractString},
         slot_rel::AbstractString,
         slot_dir::AbstractString;
+        rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
     )::DriveResult
@@ -699,7 +700,7 @@ function _go_run_remote_slot!(
     julia_bin = something(pin_remote_julia(String(host), julia), _go_resolve_julia(julia; host = String(host)))
     exit_nonce = go_handshake_nonce()
     inner = _go_remote_slot_shell_inner(
-        remote_root, slot_rel, rel, script_args, julia_bin; exit_nonce = exit_nonce,
+        remote_root, slot_rel, rel, script_args, julia_bin, rank; exit_nonce = exit_nonce,
     )
     cmd = ignorestatus(_host_sync_remote_shell_cmd(String(host), inner; forward_stdin = true))
     site = "GoRemoteSlot host=$(String(host)) slot=$(basename(slot_dir))"
@@ -818,7 +819,10 @@ function _go_fetch_slot_provenance!(
     return nothing
 end
 
-"""Run one slot (local process or remote SSH). Isolated env per slot. Pull is `_go_collect_slot!`."""
+"""Run one slot (local process or remote SSH). Isolated env per slot. Pull is `_go_collect_slot!`.
+
+`rank` is fixed by the caller before any slot starts, so start order cannot change it.
+"""
 function _go_exec_slot!(
         slot::GoSlot,
         proj::AbstractString,
@@ -826,6 +830,7 @@ function _go_exec_slot!(
         args::AbstractVector{<:AbstractString},
         batch_dir::AbstractString,
         remote_root::AbstractString;
+        rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
     )
@@ -835,7 +840,7 @@ function _go_exec_slot!(
     _kit_progress_span!(run_lab, :running)
     if slot.kind === :parent
         run_res = _go_run_local_slot!(
-            proj, script_path, args, slot_dir; quiet = quiet, julia = julia,
+            proj, script_path, args, slot_dir; rank = rank, quiet = quiet, julia = julia,
         )
     else
         host = slot.host::String
@@ -848,6 +853,7 @@ function _go_exec_slot!(
             args,
             slot_rel,
             slot_dir;
+            rank = rank,
             quiet = quiet,
             julia = julia,
         )
@@ -1292,6 +1298,9 @@ function _go_run!(
 
             n_slots > 0 && _kit_progress_mark!("run")
             slot_run_ok = fill(false, n_slots)
+            # Take every rank here, in slot order. A slot task that takes its own
+            # gets a rank that depends on which slot starts first.
+            slot_ranks = Int[take_worker_rank() for _ in 1:n_slots]
             # `DISTSSH_JOBS` caps child SSH only. Parent slots stay concurrent.
             ssh_jobs = kit_host_jobs()
             ssh_permits = Channel{Nothing}(ssh_jobs)
@@ -1315,6 +1324,7 @@ function _go_run!(
                                         args,
                                         batch_dir,
                                         run_rr;
+                                        rank = slot_ranks[i],
                                         quiet = quiet,
                                         julia = julia,
                                     ),
