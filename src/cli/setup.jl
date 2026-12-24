@@ -5,11 +5,8 @@
 #   1. ship-tree → 2. instantiate → 3. check → 4. runtest (optional) → `go` / `drive`
 #   instantiate/check/go use --ship-id ID, else last-ship.toml, else a git
 #   checkout with Project.toml at the deploy root. Lexical latest is not used.
-#   Optional git: git-clone → instantiate → check → git-sync / git-pull
-#   Replace a clone dest: delete, then git-clone
 #
 #   julia --project=. -m DistSSHKit setup ship-tree host1 host2
-#   julia --project=. -m DistSSHKit setup git-sync host1 host2   # git updates
 #
 # See `--help`.
 
@@ -166,17 +163,14 @@ if !isdefined(@__MODULE__, :setup_main)
             end
             if mode in (
                     :instantiate, :runtest, :ship_tree, :remote_root,
-                    :cleanup, :git_pull, :git_sync, :git_clone,
+                    :cleanup,
                 )
                 return DistSSHRun.setup_cli_via_bang!(
                     opts, project, deploy_path, remote_path, path_anchor, mode,
                 )
             end
             mode_name = Dict(
-                :git_clone => "git-clone",
                 :delete => "Delete",
-                :git_pull => "git-pull",
-                :git_sync => "git-sync",
                 :ship_tree => "ship-tree",
                 :remote_root => "remote-root",
                 :instantiate => "Instantiate",
@@ -188,11 +182,6 @@ if !isdefined(@__MODULE__, :setup_main)
             op_path = try
                 if mode === :delete
                     DistSSHRun.remote_delete_root(
-                        project;
-                        cli_override = opts.deploy_root,
-                    )
-                elseif mode === :git_clone
-                    DistSSHRun.remote_git_clone_dest(
                         project;
                         cli_override = opts.deploy_root,
                     )
@@ -246,7 +235,7 @@ if !isdefined(@__MODULE__, :setup_main)
 
             # Mutating / multi-host SSH ops: fail fast before confirmations.
             # `--delete` and `--prune` stay off SSH before `--confirm-path` matches.
-            if mode === :git_clone || mode === :ship_tree || mode === :remote_root ||
+            if mode === :ship_tree || mode === :remote_root ||
                     mode === :instantiate || mode === :runtest
                 if !preflight_setup_ssh(opts.hosts)
                     print_err("SSH preflight failed. Fix connectivity, then retry.\n")
@@ -274,37 +263,6 @@ if !isdefined(@__MODULE__, :setup_main)
                     DistSSHRun._apply_confirmed_delete(opts.hosts, plan, deploy_path)
                 ok = finish_host_op!("Delete", result)
                 ok && DistSSHRun.forget_last_ship_after_host_op!(project, deploy_path, result)
-                return Cint(ok ? 0 : 1)
-            end
-
-            if mode === :git_clone
-                DistSSHRun.ensure_manifest_in_git_worktree!(project)
-                clone_url = resolve_clone_url(opts.repo_url, project)
-                clone_dest = op_path
-                result = clone_to_remotes(opts.hosts, clone_dest, clone_url)
-                ok = finish_host_op!("Clone", result)
-                if ok
-                    DistSSHRun.forget_last_ship_after_host_op!(project, deploy_path, result)
-                    if result.failed == 0
-                        ok_hosts = String[
-                            hr.host for hr in result.hosts if hr.ok
-                        ]
-                        DistSSHRun.commit_deploy_record_after_git!(
-                            ok_hosts, deploy_path, project, :git_clone,
-                        )
-                    end
-                    if !result.cancelled && result.failed == 0 &&
-                            (
-                            opts.deploy_root !== nothing ||
-                                !isempty(strip(get(ENV, "DISTSSH_REMOTE_PROJECT_ROOT", "")))
-                        )
-                        cli_println(
-                            "  Tip: export DISTSSH_REMOTE_PROJECT_ROOT=$(DistSSHRun.posix_quote(deploy_path))",
-                        )
-                        cli_println("       so drive.jl uses the same remote root for workers / collect.")
-                        cli_println()
-                    end
-                end
                 return Cint(ok ? 0 : 1)
             end
 
@@ -427,58 +385,7 @@ if !isdefined(@__MODULE__, :setup_main)
                 return Cint(finish_host_op!("Prune", result) ? 0 : 1)
             end
 
-            # --git-pull/--git-sync: a commit mismatch is fixed by checkout --detach.
-            # Both git modes refuse a dirty local tree (a patch is not shipped).
-            require_clean = mode === :git_pull ||
-                (mode === :git_sync && !opts.skip_git_guard)
-            result = check_prerequisites(
-                opts.hosts, opts.julia_path, op_path, project;
-                path_anchor = path_anchor,
-                require_clean_git = require_clean,
-                check_code_sync = false,
-                ignore_julia_version = opts.ignore_julia_version,
-            )
-
-            if !result.ok
-                println_err_after_progress("Prerequisites not met. Fix issues above and retry.")
-                return Cint(1)
-            end
-
-            # Hashes already matching still run: the remote must be detached at
-            # that commit, and a dirty remote tree is refused.
-            print_ok("Ready to proceed.")
-            cli_println()
-            cli_println()
-
-            # --git-sync also pushes the local branch to origin.
-            # --git-pull does not. Neither mode runs git pull.
-            do_push = (mode === :git_sync)
-            raw = git_sync_project_to_hosts!(
-                opts.hosts,
-                project,
-                remote_path;
-                do_push = do_push,
-                do_pull = true,
-                allow_dirty = opts.skip_git_guard,
-            )
-            raw.cancelled && return Cint(0)
-            if !raw.ok
-                print_err("$mode_name failed.")
-                cli_println()
-                return Cint(1)
-            end
-
-            DistSSHRun.forget_last_ship_default!(project, deploy_path)
-            DistSSHRun.commit_deploy_record_after_git!(
-                opts.hosts,
-                deploy_path,
-                project,
-                mode === :git_sync ? :git_sync : :git_pull;
-                dirty = mode === :git_sync && opts.skip_git_guard,
-            )
-            print_ok("$mode_name complete.")
-            cli_println()
-            return Cint(0)
+            error("setup: no handler for $(repr(mode))")
         end
 
         log_dir = DistSSHRun.setup_log_dir(project)

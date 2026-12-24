@@ -1687,9 +1687,10 @@ end
             @test occursin("inter-ok", out)
         end
 
-        # Git path (separate remote root): bare on child-1 → clone → check hash → sync → --require-git.
-        @testset "git clone + sync + require-git" begin
-            _e2e_announce("git clone + sync + require-git")
+        # A checkout the user keeps on the hosts (separate remote root): bare on
+        # child-1 → clone and checkout over ssh → doctor hash → --require-git.
+        @testset "user git checkout + require-git" begin
+            _e2e_announce("user git checkout + require-git")
             git_root = _ssh_e2e_git_remote_root()
             git_env = _ssh_e2e_env(; remote_project = git_root)
             seed = withenv(git_env...) do
@@ -1707,17 +1708,10 @@ end
             )
             _assert_ssh_e2e_ok(suite, "git_delete", proc, out; project = proj, kit = :setup)
 
-            proc, out = _run_kit_setup(;
-                setup_args = [
-                    "git-clone",
-                    "--repo", seed.origin_workers,
-                    "--deploy-root", git_root,
-                    setup_hosts...,
-                ],
-                project_root = proj,
-                extra_env = git_env
-            )
-            _assert_ssh_e2e_ok(suite, "git_clone", proc, out; project = proj, kit = :setup)
+            for host in hosts
+                p, body = _ssh_e2e_ssh(host, "git clone -q $(seed.origin_workers) $(git_root)")
+                _assert_proc_ok(p, body; label = "user git clone $(host)")
+            end
 
             for host in setup_hosts
                 probe, _ = _ssh_e2e_ssh(host, "test -f $(git_root)/Project.toml")
@@ -1741,12 +1735,10 @@ end
             _assert_ssh_e2e_ok(suite, "git_instantiate", proc, out; project = proj, kit = :setup)
 
             # Long ship-path setup may advance the controller commit after the bare push.
-            proc, out = _run_kit_setup(;
-                setup_args = ["git-sync", "--deploy-root", git_root, setup_hosts...],
-                project_root = proj,
-                extra_env = merge(git_env, Dict("DISTSSH_QUIET" => "0"))
-            )
-            _assert_ssh_e2e_ok(suite, "git_sync_before_check", proc, out; project = proj, kit = :setup)
+            withenv(git_env...) do
+                _ssh_e2e_git_push!(proj)
+                _ssh_e2e_git_checkout_head!(hosts, git_root, proj)
+            end
 
             proc, out = _run_kit_setup(;
                 command = "doctor",
@@ -1781,12 +1773,10 @@ end
             @test proc.exitcode != 0
             @test occursin("mismatch", lowercase(out)) || occursin("could not be verified", lowercase(out))
 
-            proc, out = _run_kit_setup(;
-                setup_args = ["git-sync", "--deploy-root", git_root, setup_hosts...],
-                project_root = proj,
-                extra_env = merge(git_env, Dict("DISTSSH_QUIET" => "0"))
-            )
-            _assert_ssh_e2e_ok(suite, "git_sync", proc, out; project = proj, kit = :setup)
+            withenv(git_env...) do
+                _ssh_e2e_git_push!(proj)
+                _ssh_e2e_git_checkout_head!(hosts, git_root, proj)
+            end
 
             proc, out = _run_kit_setup(;
                 command = "doctor",
@@ -1794,7 +1784,7 @@ end
                 project_root = proj,
                 extra_env = merge(git_env, Dict("DISTSSH_QUIET" => "0"))
             )
-            _assert_ssh_e2e_ok(suite, "git_check_after_sync", proc, out; project = proj, kit = :setup)
+            _assert_ssh_e2e_ok(suite, "git_check_after_checkout", proc, out; project = proj, kit = :setup)
             bumped isa String || error("expected bumped git hash")
             @test occursin(bumped, out)
 
@@ -1809,81 +1799,6 @@ end
             )
             _assert_ssh_e2e_ok(suite, "git_drive_require_git", proc, out)
             @test occursin("DISTSSH_RUNNER_SMOKE_OK", out)
-
-            pulled = withenv(git_env...) do
-                p = _ssh_e2e_git_bump_commit!(proj; message = "e2e-pull")
-                _ssh_e2e_git_push!(proj)
-                p
-            end
-            @test pulled isa String
-            marker = read(joinpath(proj, "e2e_sync_marker.txt"), String)
-
-            proc, out = _run_kit_setup(;
-                setup_args = ["git-pull", "--deploy-root", git_root, setup_hosts...],
-                project_root = proj,
-                extra_env = merge(git_env, Dict("DISTSSH_QUIET" => "0"))
-            )
-            _assert_ssh_e2e_ok(suite, "git_pull", proc, out; project = proj, kit = :setup)
-            for host in hosts
-                p, body = withenv(git_env...) do
-                    _e2e_run_on_host(
-                        host,
-                        ["-e", "print(read($(repr(joinpath(git_root, "e2e_sync_marker.txt"))), String))"]
-                    )
-                end
-                _assert_proc_ok(p, body; label = "pull marker $(host)")
-                @test body == marker
-            end
-
-            prev = strip(read(`git -C $proj rev-parse --abbrev-ref HEAD`, String))
-            try
-                run(pipeline(`git -C $proj checkout -q -b distsshkit-e2e-feature`; stdout = devnull, stderr = devnull))
-                write(joinpath(proj, "e2e_feature.txt"), "feature\n")
-                run(pipeline(`git -C $proj add e2e_feature.txt`; stdout = devnull, stderr = devnull))
-                run(pipeline(`git -C $proj -c commit.gpgsign=false commit -q -m feature`; stdout = devnull, stderr = devnull))
-                withenv(git_env...) do
-                    gssh = _docker_ssh_generated()
-                    push_cmd = setenv(
-                        `git -C $proj push -u origin HEAD:distsshkit-e2e-feature`,
-                        Dict("GIT_SSH_COMMAND" => "ssh -F $(gssh.ssh_config) -o RequestTTY=no")
-                    )
-                    proc_push, out_push = _run_subprocess(push_cmd)
-                    _assert_proc_ok(proc_push, out_push; label = "push feature branch")
-                end
-                feature_sha = strip(read(`git -C $proj rev-parse HEAD`, String))
-                proc, out = _run_kit_setup(;
-                    setup_args = ["git-sync", "--deploy-root", git_root, setup_hosts...],
-                    project_root = proj,
-                    extra_env = merge(git_env, Dict("DISTSSH_QUIET" => "0"))
-                )
-                _ssh_e2e_record!(suite, "git_sync_feature_detach", proc, out; expect_ok = true, project = proj, kit = :setup)
-                @test proc.exitcode == 0
-                @test occursin("Detached HEAD", out)
-                @test !occursin("HEAD mismatch", out)
-                @test !occursin("will be an error", out)
-                for host in hosts
-                    p, body = withenv(git_env...) do
-                        _ssh_e2e_ssh(host, "git -C $(git_root) rev-parse HEAD")
-                    end
-                    _assert_proc_ok(p, body; label = "feature HEAD $(host)")
-                    @test strip(body) == feature_sha
-                    p, _ = withenv(git_env...) do
-                        _ssh_e2e_ssh(host, "git -C $(git_root) symbolic-ref -q HEAD")
-                    end
-                    @test p.exitcode != 0
-                    p, body = withenv(git_env...) do
-                        _ssh_e2e_ssh(host, "cat $(git_root)/e2e_feature.txt")
-                    end
-                    _assert_proc_ok(p, body; label = "feature file $(host)")
-                    @test strip(body) == "feature"
-                end
-            finally
-                run(pipeline(`git -C $proj checkout -q $prev`; stdout = devnull, stderr = devnull))
-                try
-                    run(pipeline(`git -C $proj branch -D distsshkit-e2e-feature`; stdout = devnull, stderr = devnull))
-                catch
-                end
-            end
         end
 
         @testset "setup ship-tree sends a gitignore negation" begin

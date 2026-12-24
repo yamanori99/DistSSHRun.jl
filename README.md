@@ -34,8 +34,8 @@ Julia **1.13+**.
 - Collect, pull-back, and `push_cache!` need a remote Julia
   executable (`--julia`, or auto-detect). `push_cache!` also needs
   that Julia to load stdlib `Tar` and `SHA`.
-- **`git`** is required on the controller for `setup ship-tree`, and for
-  `setup git-clone`, `setup git-sync`, and `setup git-pull`.
+- **`git`** is required on the controller for `setup ship-tree`. With it,
+  run records and `doctor` name the commit.
 
 ### Copied files
 

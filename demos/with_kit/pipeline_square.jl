@@ -43,7 +43,6 @@ result = pipeline!(driver; head_workers = 2, args = ARGS, collect = false, enabl
 #       yes=true,
 #   )
 #   setup!(session, :ship_tree); setup!(session, :instantiate)
-#   # or: setup!(session, :git_clone; repo="https://…"); setup!(session, :instantiate)
 #   result = pipeline!(
 #       driver,
 #       "1*user@host1",

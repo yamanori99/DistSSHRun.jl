@@ -47,12 +47,6 @@ end
 
 function _deploy_mode_string(mode::Symbol)::String
     mode == :ship_tree && return "ship-tree"
-    mode == :git_clone && return "git-clone"
-    mode == :git_sync && return "git-sync"
-    mode == :git_pull && return "git-pull"
-    mode == :clone && return "git-clone"
-    mode == :sync && return "git-sync"
-    mode == :pull && return "git-pull"
     throw(ArgumentError("unknown deploy mode $(repr(mode))"))
 end
 
@@ -519,6 +513,7 @@ function _selection_from_deploy_record(
             host_list,
         )
     end
+    # Written by a release that still delivered code with git.
     if mode_s in ("git-clone", "git-sync", "git-pull")
         _validate_git_on_hosts!(host_list, deploy)
         return SourceSelection(:git, nothing, deploy, deploy, nothing, host_list)
@@ -637,26 +632,6 @@ function record_deploy_status_for_run!(
     _warn_deploy_staleness!(project, rec; warn_unknown = warn_unknown)
     _log_deploy_record_fields!(rec)
     return rec
-end
-
-function commit_deploy_record_after_git!(
-        hosts::AbstractVector{<:AbstractString},
-        deploy_root::AbstractString,
-        project::AbstractString,
-        mode::Symbol;
-        dirty::Bool = false,
-    )
-    sha = get_local_git_hash(project)
-    sha isa String || return nothing
-    return write_deploy_record_to_hosts!(
-        hosts,
-        deploy_root,
-        project,
-        mode;
-        deploy_id = sha,
-        commit_sha = sha,
-        dirty = dirty,
-    )
 end
 
 function commit_deploy_record_after_ship!(

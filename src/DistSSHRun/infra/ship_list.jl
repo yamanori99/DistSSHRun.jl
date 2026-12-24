@@ -22,8 +22,7 @@ pattern puts it back. Declared inputs and fifos and other unshippable
 nodes are omitted. Ancestor directories of a kept path are included.
 
 This does not print the gitignored-project warning. That warning stays on
-ship. `git_send_list` is the git list for `setup git-clone`, `setup git-sync`, and
-`setup git-pull`.
+ship. `git_send_list` is the list that git gives for a work tree.
 
 This does not write the project or `run.toml`.
 """

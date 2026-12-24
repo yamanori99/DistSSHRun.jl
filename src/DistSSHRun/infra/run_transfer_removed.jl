@@ -4,20 +4,12 @@ function _run_transfer_m()::String
     return _kit_user_cli_m()
 end
 
-function _hint_setup_git_sync()::String
-    return "Run `$(_run_transfer_m()) setup git-sync HOST` first, then run without transfer flags."
-end
-
 function _hint_setup_ship_tree(command::AbstractString)::String
     m = _run_transfer_m()
     return string(
         "Run `$m setup ship-tree HOST`, then `$m setup instantiate HOST`, ",
         "then `$m $command --ship-id ID`.",
     )
-end
-
-function _hint_setup_skip_git_guard()::String
-    return "Use `$(_run_transfer_m()) setup git-sync --skip-git-guard HOST` when the worktree may be dirty."
 end
 
 """Reject a removed transfer flag on `go` / `drive` CLI."""
@@ -28,7 +20,7 @@ function _reject_run_transfer_cli!(command::AbstractString, flag::AbstractString
             ArgumentError(
                 join_explained_message(
                     "$(command): $(flag) was removed; $m no longer transfers code on run.",
-                    _hint_setup_git_sync(),
+                    _hint_setup_ship_tree(command),
                 ),
             ),
         )
@@ -55,7 +47,7 @@ function _reject_run_transfer_cli!(command::AbstractString, flag::AbstractString
             ArgumentError(
                 join_explained_message(
                     "$(command): --skip-git-guard was removed from run.",
-                    _hint_setup_skip_git_guard(),
+                    "`setup ship-tree` sends the working tree as it is.",
                 ),
             ),
         )
@@ -99,7 +91,7 @@ function _reject_run_transfer_kw!(
             ArgumentError(
                 join_explained_message(
                     "$api: sync=:sync was removed; $m no longer transfers on run.",
-                    "Use `setup!(session, :git_sync)` or CLI `setup git-sync`.",
+                    "Use `setup!(session, :ship_tree)` or CLI `setup ship-tree`.",
                 ),
             ),
         )
@@ -108,7 +100,7 @@ function _reject_run_transfer_kw!(
             ArgumentError(
                 join_explained_message(
                     "$api: sync=:git_sync was removed; $m no longer transfers on run.",
-                    _hint_setup_git_sync(),
+                    _hint_setup_ship_tree(startswith(api, "drive") ? "drive" : "go"),
                 ),
             ),
         )

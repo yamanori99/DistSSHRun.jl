@@ -74,8 +74,7 @@ using Test
         shown = out * err
         @test code == 2
         @test occursin("setup sync was removed", shown)
-        @test occursin("setup git-sync", shown)
-        @test occursin("help setup", shown)
+        @test occursin("setup ship-tree HOST", shown)
         @test !occursin("--help", shown)
     end
     let (code, out, err) = _setup_capture(String[])

@@ -36,7 +36,7 @@ if !isdefined(@__MODULE__, :_ssh_e2e_enabled)
             "DISTSSH_QUIET" => get(ENV, "DISTSSH_QUIET", "1"),
             "DISTSSH_SSH_OPTS" => "-F $(g.ssh_config) -o RequestTTY=no",
             "DISTSSH_REMOTE_PROJECT_ROOT" => String(remote_project),
-            # setup git-sync / git push use this; DistSSHRun's git_push_project! has no -F flag.
+            # The suite's own `git push` to the bare repository uses this.
             "GIT_SSH_COMMAND" => "ssh -F $(g.ssh_config) -o RequestTTY=no"
         )
         return merge(base, extra)
@@ -406,7 +406,7 @@ if !isdefined(@__MODULE__, :_ssh_e2e_enabled)
         return nothing
     end
 
-    # Commit job runtests edits so ship-tree and git-sync see a clean, shippable tree.
+    # Commit job runtests edits so ship-tree sees a clean, shippable tree.
     function _ssh_e2e_commit_job_runtests!(proj::AbstractString; fail::Bool = false, message::AbstractString)
         _ssh_e2e_write_job_runtests!(proj; fail = fail)
         run(pipeline(`git -C $proj add test/runtests.jl`; stdout = devnull, stderr = devnull))
@@ -495,7 +495,7 @@ if !isdefined(@__MODULE__, :_ssh_e2e_enabled)
         cp(_fixture("drive_sleep.jl"), joinpath(proj, "drive_sleep.jl"); force = true)
         cp(_fixture("drive_bind_workers.jl"), joinpath(proj, "drive_bind_workers.jl"); force = true)
 
-        # Kit logs / demo outputs must not dirty the tree: setup git-sync requires clean git.
+        # Kit logs / demo outputs must not dirty the tree: `--require-git` compares a clean checkout.
         write(
             joinpath(proj, ".gitignore"),
             """
@@ -617,7 +617,7 @@ if !isdefined(@__MODULE__, :_ssh_e2e_enabled)
         return (; origin_controller = origin, origin_workers = _ssh_e2e_bare_ssh_from_workers(), branch)
     end
 
-    # `git push` HEAD to `origin` using docker-ssh `-F` (for setup --pull after a local bump).
+    # `git push` HEAD to `origin` using docker-ssh `-F` (so the hosts can fetch a local bump).
     function _ssh_e2e_git_push!(proj::AbstractString)
         g = _docker_ssh_generated()
         proj = abspath(proj)
@@ -627,6 +627,19 @@ if !isdefined(@__MODULE__, :_ssh_e2e_enabled)
         )
         proc, out = _run_subprocess(push_cmd)
         _assert_proc_ok(proc, out; label = "ssh-e2e git push")
+        return nothing
+    end
+
+    # Move the user-managed checkout on every host to the controller's commit.
+    function _ssh_e2e_git_checkout_head!(hosts, git_root::AbstractString, proj::AbstractString)
+        sha = strip(read(`git -C $proj rev-parse HEAD`, String))
+        for host in hosts
+            proc, out = _ssh_e2e_ssh(
+                host,
+                "git -C $(git_root) fetch -q origin && git -C $(git_root) checkout -q --detach $(sha)",
+            )
+            _assert_proc_ok(proc, out; label = "ssh-e2e git checkout $(host)")
+        end
         return nothing
     end
 

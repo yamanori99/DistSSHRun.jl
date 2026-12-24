@@ -4,11 +4,6 @@ using Test
     @test DistSSHBase.ssh_addprocs_machine("dev@host1") == "dev@host1"
     @test DistSSHBase.ssh_addprocs_machine("  alice@h  ") == "alice@h"
 
-    @test DistSSHBase.normalize_git_clone_url("https://github.com/org/App.jl.git") ==
-        "git@github.com:org/App.jl.git"
-    @test DistSSHBase.normalize_git_clone_url("git@github.com:org/App.jl.git") ==
-        "git@github.com:org/App.jl.git"
-
     @test DistSSHBase.default_remote_project_path("/Users/z/GitHub/MyApp.jl") ==
         joinpath("~", "GitHub", "MyApp.jl")
 
@@ -268,74 +263,6 @@ using Test
             _with_tempdir() do tmp
                 run(Cmd(["git", "-C", tmp, "init", "-q"]))
                 @test DistSSHBase.git_work_tree(tmp) isa String
-            end
-        end
-    end
-
-    @testset "clone_url_from_local_origin" begin
-        _with_tempdir() do tmp
-            @test DistSSHBase.clone_url_from_local_origin(tmp) === nothing
-        end
-        if Sys.which("git") === nothing
-            @test_skip "git not in PATH"
-        else
-            _with_tempdir() do tmp
-                run(Cmd(["git", "-C", tmp, "init", "-q"]))
-                @test DistSSHBase.clone_url_from_local_origin(tmp) === nothing
-            end
-            _with_tempdir() do tmp
-                run(Cmd(["git", "-C", tmp, "init", "-q"]))
-                run(Cmd(["git", "-C", tmp, "config", "user.email", "test@example.com"]))
-                run(Cmd(["git", "-C", tmp, "config", "user.name", "Test"]))
-                write(joinpath(tmp, "f.txt"), "x")
-                run(Cmd(["git", "-C", tmp, "add", "f.txt"]))
-                run(Cmd(["git", "-C", tmp, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"]))
-                objects = joinpath(tmp, ".git", "objects")
-                chmod(objects, 0o000)
-                try
-                    err = try
-                        DistSSHBase.clone_url_from_local_origin(tmp)
-                        ""
-                    catch e
-                        e isa ArgumentError ? e.msg : sprint(showerror, e)
-                    end
-                    @test occursin("git failed in", err)
-                finally
-                    chmod(objects, 0o755)
-                end
-            end
-        end
-    end
-
-    _with_tempdir() do tmp
-        if Sys.which("git") === nothing
-            @test_skip "git not in PATH"
-        else
-            # Isolate this fixture from the runner's global `url.*.insteadOf`
-            # (Cloud/CI often rewrites `https://github.com/` to a token URL).
-            # Do not rewrite the workspace origin or credentials.
-            empty_cfg = joinpath(tmp, "empty.gitconfig")
-            write(empty_cfg, "")
-            withenv(
-                "GIT_CONFIG_GLOBAL" => empty_cfg,
-                "GIT_CONFIG_SYSTEM" => empty_cfg,
-                "GIT_CONFIG_NOSYSTEM" => "1",
-            ) do
-                run(Cmd(["git", "-C", tmp, "init", "-q"]))
-                run(
-                    Cmd(
-                        [
-                            "git", "-C", tmp, "remote", "add", "origin",
-                            "https://github.com/org/App.jl.git",
-                        ],
-                    ),
-                )
-                stored = strip(
-                    read(Cmd(["git", "-C", tmp, "remote", "get-url", "origin"]), String),
-                )
-                @test stored == "https://github.com/org/App.jl.git"
-                @test DistSSHBase.clone_url_from_local_origin(tmp) ==
-                    "git@github.com:org/App.jl.git"
             end
         end
     end

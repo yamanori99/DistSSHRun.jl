@@ -735,10 +735,7 @@ function _run_drive_parsed_locked!(
                     if !isempty(mismatches)
                         println_fatal("Git hash mismatch on $(join(mismatches, ", "))")
                         println_fatal()
-                        println_fatal("To re-deploy with git:")
-                        println_fatal("  julia --project=. -m DistSSHKit setup git-sync $(join(setup_cli_host_token.(mismatches), " "))")
-                        println_fatal()
-                        println_fatal("Or re-deploy with ship-tree:")
+                        println_fatal("Update the checkout on those hosts, or send the project and omit --require-git:")
                         println_fatal("  julia --project=. -m DistSSHKit setup ship-tree $(join(setup_cli_host_token.(mismatches), " "))")
                         println_fatal()
                     end
@@ -747,10 +744,6 @@ function _run_drive_parsed_locked!(
                         println_fatal("(remote tree may lack .git/ — e.g. after `setup ship-tree`)")
                         println_fatal()
                         println_fatal("For ship-tree remotes, omit --require-git (the default).")
-                        println_fatal()
-                        println_fatal("Or use git-managed remotes:")
-                        println_fatal("  julia --project=. -m DistSSHKit setup git-clone HOST ...")
-                        println_fatal("  julia --project=. -m DistSSHKit setup git-sync HOST ...")
                         println_fatal()
                     end
                     println_fatal("Or omit --require-git and run without git parity.")

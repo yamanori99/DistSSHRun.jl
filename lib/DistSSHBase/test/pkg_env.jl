@@ -37,7 +37,6 @@ using Test
             ) == joinpath("/srv/lab", "experiments", "run1")
             if Sys.which("git") !== nothing
                 run(pipeline(`git -C $lab init -q`; stdout = devnull, stderr = devnull))
-                @test DistSSHBase.remote_git_clone_dest(member) == deploy
                 @test DistSSHBase.remote_delete_root(member) == deploy
             end
         end
@@ -125,12 +124,8 @@ using Test
             run(pipeline(`git -C $nest init -q`; stdout = devnull, stderr = devnull))
             withenv("DISTSSH_REMOTE_PROJECT_ROOT" => nothing) do
                 nest_deploy = DistSSHBase.remote_deploy_root(nest_member)
-                @test DistSSHBase.remote_git_clone_dest(nest_member) == dirname(nest_deploy)
                 @test DistSSHBase.remote_delete_root(nest_member) == dirname(nest_deploy)
                 @test DistSSHBase.remote_delete_root(nest_member; cli_override = "/srv/job") == "/srv/job"
-                @test_throws ArgumentError DistSSHBase.remote_git_clone_dest(
-                    nest_member; cli_override = "/srv/job",
-                )
             end
         end
     end

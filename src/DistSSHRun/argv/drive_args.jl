@@ -429,7 +429,7 @@ function show_drive_usage(; io::IO = stdout)
     print_help_lines(
         io,
         "Driver + Distributed workers (pmap), then collect new files.",
-        "Remotes: setup ship-tree or setup git-clone, then setup instantiate.",
+        "Remotes: setup ship-tree, then setup instantiate.",
         "Then drive --ship-id ID (or last-ship.toml / git checkout).",
     )
     print_help_blank(io)

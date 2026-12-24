@@ -193,7 +193,7 @@ using Test
         if _test_skip_unless_ssh()
             withenv("DISTSSH_TEST_SSH" => nothing) do
                 cmd = DistSSHRun._host_sync_remote_shell_cmd("host.test", "true")
-                @test cmd.exec[1] == DistSSHRun._ssh_exe()
+                @test cmd.exec[1] == DistSSHRun.DistSSHBase._ssh_exe()
                 @test "-n" in cmd.exec
                 fed = DistSSHRun._host_sync_remote_shell_cmd(
                     "host.test", "true"; forward_stdin = true
@@ -206,7 +206,7 @@ using Test
                 "DISTSSH_TEST_LOCAL_JULIAUP" => "/tmp/distsshkit-not-a-juliaup"
             ) do
                 cmd = DistSSHRun._host_sync_remote_shell_cmd("host.test", "true")
-                @test cmd.exec[1] == DistSSHRun._ssh_exe()
+                @test cmd.exec[1] == DistSSHRun.DistSSHBase._ssh_exe()
                 @test !in("/tmp/distsshkit-not-a-juliaup", DistSSHRun.DistSSHBase.local_juliaup_candidates())
             end
             withenv(
@@ -344,45 +344,26 @@ end
         session = DistSSHRun.DistSSHSession(
             project = pwd(), workers = ["h"], quiet = true
         )
-        @test_throws MethodError DistSSHRun.sync!(session; mode = :git_sync, gitignore = false)
+        for mode in (:git_sync, :git_pull, :sync, :pull)
+            err = try
+                DistSSHRun.sync!(session; mode = mode)
+                nothing
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            @test occursin("sync! $(repr(mode)) was removed", err.msg)
+            @test occursin(":ship_tree", err.msg)
+        end
         @test_throws ArgumentError DistSSHRun.setup!(session, :check)
 
     end # _test_skip_unless_git()
 end
 
-@testset "setup git-clone dest safety" begin
-    remote_path = "~/App.jl"
-
-    _with_tempdir() do state_dir
-        withenv(_fake_setup_remote_env(state_dir)...) do
-            DistSSHRun.apply_shared_cli_flags!(DistSSHRun.CliSharedFlags(quiet = false))
-            host = "host1"
-            slot = replace(host, r"[@:/]" => "_")
-            tree = joinpath(state_dir, slot, "tree")
-            mkpath(tree)
-            touch(joinpath(tree, "keepme.txt"))
-            _apply_quiet_setup_session!()
-            out, result = _capture_stdio() do _, _
-                DistSSHRun.clone_to_remotes(
-                    [host], remote_path, "git@example.com:org/App.jl.git";
-                    confirm = false,
-                )
-            end
-            @test !result.cancelled && result.succeeded == 0 && result.failed == 1
-            @test length(result.hosts) == 1 && !result.hosts[1].ok
-            @test occursin("refusing to overwrite", out)
-            @test isfile(joinpath(tree, "keepme.txt"))
-        end
-    end
-
-    @testset "forbidden remote dest and clone parent" begin
-        @test_throws ArgumentError DistSSHRun.prune_kit_leaves(
-            ["host1"], "/", pwd(); confirm = false
-        )
-        @test occursin("pwd -P", DistSSHRun._prune_remote_shell("~/App.jl"))
-        @test occursin("refusing to prune", DistSSHRun._prune_remote_shell("~/App.jl"))
-        @test DistSSHRun._remote_clone_parent("~/jobs/App") == "~/jobs"
-        @test DistSSHRun._remote_clone_parent("~/App") === nothing
-        @test DistSSHRun._remote_clone_parent("/tmp/jobs/App") == "/tmp/jobs"
-    end
+@testset "forbidden remote dest and parent" begin
+    @test_throws ArgumentError DistSSHRun.prune_kit_leaves(
+        ["host1"], "/", pwd(); confirm = false
+    )
+    @test occursin("pwd -P", DistSSHRun._prune_remote_shell("~/App.jl"))
+    @test occursin("refusing to prune", DistSSHRun._prune_remote_shell("~/App.jl"))
 end

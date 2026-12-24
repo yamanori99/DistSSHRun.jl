@@ -3,9 +3,6 @@
 const _SETUP_BANG_MODES = (
     :delete,
     :ship_tree,
-    :git_clone,
-    :git_sync,
-    :git_pull,
     :instantiate,
     :juliaup,
     :juliaup_update,
@@ -29,10 +26,6 @@ function check_setup_options!(
         extra_files::Vector{String} = String[],
         ship_id::Union{Nothing, AbstractString} = nothing,
         job_id::Union{Nothing, AbstractString} = nothing,
-        allow_dirty::Bool = false,
-    )
-    allow_dirty && mode !== :git_sync && throw(
-        ArgumentError("allow_dirty only applies to :git_sync"),
     )
     if !isempty(extra_files) && mode !== :ship_tree
         throw(ArgumentError("setup! extra_files only applies to :ship_tree"))
@@ -64,9 +57,6 @@ Prepare SSH hosts — same jobs as `julia -m DistSSHKit setup …`.
 | --- | --- | --- |
 | `:delete` | `delete` | Destructive. Requires `confirm_path`. `session.cli_session.yes` does not delete. Refuses a present unowned Ship `run.toml` |
 | `:ship_tree` | `ship-tree` | Walk the project and each directory's `.gitignore` (case-sensitive). Needs `git` on this machine, not a git repository. Relative path dependencies outside the project ship under a common ancestor. A gitignored project or Manifest file is omitted with one warning. `!LocalPreferences.toml` ships that file. Declared inputs do not. `extra_files` is one external file at `_distsshrun_external/<basename>` (a second file errors). Creates a missing remote root when safe (`~/…` under home, or absolute with an existing parent). Tar into `ships/<ship_id>/src/`, empty `out/`, DistSSHRun stamp. Does not instantiate |
-| `:git_clone` | `git-clone` | Requires `repo=`; clone runs **on the remote** |
-| `:git_sync` | `git-sync` | Requires a clone at `session.remote` (`:git_clone` first on a new target). Push the local branch to origin, then detach each remote at that commit. A dirty tree is refused unless `allow_dirty=true` (CLI `--skip-git-guard`; deploy record `dirty=true`) |
-| `:git_pull` | `git-pull` | Detach each remote at the local commit. Does not push to origin and does not run `git pull`. A dirty tree is refused |
 | `:instantiate` | `instantiate` | `julia=` (default `"auto"`) |
 | `:juliaup` | `up` | Align Julia via juliaup on `NAME` and/or `parent` (`\$HOME/.juliaup` or Homebrew). Tip if kit parent patch lags channel latest |
 | `:juliaup_update` | `up update` | `juliaup update` on those hosts (no `default`) |
@@ -95,7 +85,6 @@ deploy steps. Prefer `setup!` when you want the full CLI vocabulary in one place
 function setup!(
         session::DistSSHSession,
         mode::Symbol;
-        repo::Union{Nothing, AbstractString} = nothing,
         julia::AbstractString = "auto",
         older_days::Union{Nothing, Integer} = nothing,
         id::Union{Nothing, AbstractString} = nothing,
@@ -104,17 +93,15 @@ function setup!(
         confirm_path = nothing,
         allow_external_symlinks::Bool = false,
         extra_files::Vector{String} = String[],
-        allow_dirty::Bool = false,
     )::SyncResult
     check_setup_options!(
         mode;
         extra_files = extra_files,
         ship_id = ship_id,
         job_id = job_id,
-        allow_dirty = allow_dirty,
     )
     snap = ship_id === nothing ? nothing : validate_ship_id(ship_id)
-    _setup_bang_preflight!(session, mode; repo = repo)
+    _setup_bang_preflight!(mode)
     hosts = _setup_bang_host_list(session)
     if isempty(hosts)
         if setup_mode_allows_parent(mode)
@@ -138,7 +125,6 @@ function setup!(
                     _setup_one!(
                         session,
                         mode;
-                        repo = repo,
                         julia = julia,
                         older_days = older_days,
                         id = id,
@@ -147,7 +133,6 @@ function setup!(
                         bound_plan = bound_plan,
                         allow_external_symlinks = allow_external_symlinks,
                         extra_files = extra_files,
-                        allow_dirty = allow_dirty,
                     )
                 end
             end
@@ -182,36 +167,14 @@ function _setup_bang_run_modes!(session::DistSSHSession, modes; kwargs...)
     return result
 end
 
-"""Non-empty clone URL, or throw."""
-function _setup_clone_url(
-        repo::Union{Nothing, AbstractString};
-        surface::Symbol = :api,
-    )::String
-    repo === nothing && throw(
-        ArgumentError(
-            explain_clone_repo_required(; surface = surface),
-        )
-    )
-    url = strip(String(repo))
-    isempty(url) && throw(ArgumentError("setup! :git_clone repo= must be a non-empty git URL"))
-    return url
-end
-
-function _setup_bang_preflight!(
-        session::DistSSHSession,
-        mode::Symbol;
-        repo::Union{Nothing, AbstractString} = nothing,
-    )
-    _reject_removed_git_setup_mode!(mode)
+function _setup_bang_preflight!(mode::Symbol)
+    _reject_removed_git_setup_mode!("setup!", mode)
     mode === :rsync && _throw_rsync_removed()
     mode in _SETUP_BANG_MODES || throw(
         ArgumentError(
             "setup! mode must be one of $(_SETUP_BANG_MODES), got $(repr(mode))",
         )
     )
-    if mode === :git_clone
-        _setup_clone_url(repo; surface = hint_surface(session))
-    end
     return nothing
 end
 
@@ -662,7 +625,6 @@ end
 function _setup_one!(
         session::DistSSHSession,
         mode::Symbol;
-        repo::Union{Nothing, AbstractString} = nothing,
         julia::AbstractString = "auto",
         older_days::Union{Nothing, Integer} = nothing,
         id::Union{Nothing, AbstractString} = nothing,
@@ -671,11 +633,9 @@ function _setup_one!(
         bound_plan::Union{Nothing, Dict{String, String}} = nothing,
         allow_external_symlinks::Bool = false,
         extra_files::Vector{String} = String[],
-        allow_dirty::Bool = false,
     )::SyncResult
-    _setup_bang_preflight!(session, mode; repo = repo)
+    _setup_bang_preflight!(mode)
     hosts = _setup_bang_hosts!(session; allow_parent = setup_mode_allows_parent(mode))
-    remote_path = session_remote_root(session)
     julia_path = isempty(strip(String(julia))) ? "auto" : String(julia)
 
     if mode === :delete
@@ -696,47 +656,6 @@ function _setup_one!(
             allow_external_symlinks = allow_external_symlinks,
             extra_files = extra_files,
         )
-    elseif mode === :git_clone
-        ensure_manifest_in_git_worktree!(session.project)
-        url = normalize_git_clone_url(_setup_clone_url(repo; surface = hint_surface(session)))
-        preflight_setup_ssh(hosts) || return SyncResult(false, HostResult[]; ok = false)
-        clone_dest = remote_git_clone_dest(session.project; cli_override = session.remote)
-        deploy = remote_deploy_root(session.project; cli_override = session.remote)
-        raw = clone_to_remotes(hosts, clone_dest, url; confirm = session_confirms(session))
-        result = _sync_result_from_host_op(raw)
-        if result.ok
-            forget_last_ship_default!(session.project, deploy)
-            ok_hosts = String[String(hr.host) for hr in result.hosts if hr.ok]
-            commit_deploy_record_after_git!(
-                ok_hosts, deploy, session.project, :git_clone,
-            )
-        end
-        return result
-    elseif mode === :git_sync
-        return sync!(session; mode = :git_sync, allow_dirty = allow_dirty)
-    elseif mode === :git_pull
-        apply_session_env!(session)
-        deploy = remote_deploy_root(session.project; cli_override = session.remote)
-        raw = git_sync_project_to_hosts!(
-            hosts,
-            session.project,
-            remote_path;
-            do_push = false,
-            do_pull = true,
-            confirm = session_confirms(session),
-        )
-        if raw.cancelled
-            return SyncResult(true, HostResult[]; ok = false)
-        end
-        result = SyncResult(false, raw.host_results; ok = raw.ok)
-        if result.ok
-            forget_last_ship_default!(session.project, deploy)
-            ok_hosts = String[String(hr.host) for hr in result.hosts if hr.ok]
-            commit_deploy_record_after_git!(
-                ok_hosts, deploy, session.project, :git_pull,
-            )
-        end
-        return result
     elseif mode === :instantiate
         return instantiate!(session; julia = julia_path, ship_id = ship_id)
     elseif mode === :juliaup || mode === :juliaup_update

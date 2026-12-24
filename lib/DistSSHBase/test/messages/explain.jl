@@ -42,11 +42,7 @@ using Test
         )
     end
 
-    @testset "clone / probe / driver" begin
-        @test occursin("repo=", DistSSHBase.explain_clone_repo_required(; surface = :api))
-        @test occursin("--repo", DistSSHBase.explain_clone_repo_required(; surface = :cli))
-        @test occursin("--repo", DistSSHBase.explain_clone_origin_missing(; surface = :cli))
-        @test occursin("repo=", DistSSHBase.explain_clone_origin_missing(; surface = :api))
+    @testset "placement / driver" begin
         @test occursin("head_slots=", DistSSHBase.explain_bare_placement_tokens(["parent"]; surface = :api))
         @test occursin("driver=", DistSSHBase.explain_pipeline_driver_missing(; surface = :api))
     end
@@ -68,7 +64,7 @@ using Test
         @test occursin("scp not found", DistSSHBase.explain_host_tool_missing("scp"))
         @test occursin("OpenSSH", DistSSHBase.explain_host_tool_missing("scp"))
         @test_throws ArgumentError DistSSHBase.explain_host_tool_missing("rsync")
-        @test occursin("clone", DistSSHBase.explain_host_tool_missing("git"))
+        @test occursin("ship-tree", DistSSHBase.explain_host_tool_missing("git"))
     end
 
     @testset "hosts file throws" begin

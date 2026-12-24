@@ -319,16 +319,6 @@ function main()
         exit(0)
     end
 
-    # Quoted argv is `'git' … 'pull'`, which does not contain the substring `git pull`.
-    if occursin("git pull", script) ||
-            (occursin("'pull'", script) && occursin("hooksPath=/dev/null", script))
-        if get(ENV, "DISTSSH_TEST_GIT_PULL_FAIL", "") == "1"
-            println("fatal: not a git repository")
-            exit(1)
-        end
-        exit(0)
-    end
-
     if occursin("rev-parse", script)
         if get(ENV, "DISTSSH_TEST_GIT_REV_PARSE_FAIL", "") == "1"
             println(stderr, "fatal: not a git repository")
@@ -408,24 +398,6 @@ function main()
         mkpath(tree)
         chmod(tree, 0o700)
         println(existed ? "EXISTED" : "CREATED")
-        exit(0)
-    end
-
-    # Quoted argv is `'git' … 'clone'`, which does not contain the substring `git clone`.
-    if occursin("git clone", script) ||
-            (occursin("'clone'", script) && occursin("hooksPath=/dev/null", script))
-        if get(ENV, "DISTSSH_TEST_GIT_CLONE_FAIL", "") == "1"
-            println("fatal: repository not found")
-            exit(1)
-        end
-        st = _dest_status(tree)
-        if st == "NONEMPTY"
-            println("fatal: destination path already exists and is not an empty directory.")
-            exit(1)
-        end
-        mkpath(tree)
-        mkpath(joinpath(tree, ".git"))
-        println("Cloning into 'tree'...")
         exit(0)
     end
 

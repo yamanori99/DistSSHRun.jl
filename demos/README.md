@@ -74,6 +74,6 @@ file (`setup!` first).
 Remote: set `DISTSSH_REMOTE_PROJECT_ROOT` when needed. Optional:
 `DISTSSH_HOSTS` (comma-separated `N*host` machine tokens for
 `go` / `drive` / `pipeline!`; `go --repeat` may omit `:N`). Deploy with
-`setup git-sync` / `setup ship-tree` (and `setup instantiate` when needed)
+`setup ship-tree` (and `setup instantiate` when needed)
 before `go` / `drive` / `pipeline!`. Do not set legacy `SYNC_MODE` on
 `pipeline!`.

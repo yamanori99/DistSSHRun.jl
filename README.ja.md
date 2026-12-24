@@ -36,9 +36,8 @@ Julia **1.13+**。
   実行ファイルが要る（`--julia`、または自動検出）。
   `push_cache!` はその Julia が stdlib の `Tar` と `SHA` を
   読めることも要る。
-- **`git`** が手元のマシンに要るのは `setup ship-tree` と
-  `setup git-clone` / `setup git-sync` / `setup git-pull` のとき
-  である。
+- **`git`** が手元のマシンに要るのは `setup ship-tree` のときである。
+  あれば、実行の記録と `doctor` がコミットを示す。
 
 ### コピーしたファイル
 

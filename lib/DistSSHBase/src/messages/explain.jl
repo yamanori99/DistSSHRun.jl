@@ -152,7 +152,7 @@ function explain_host_tool_hint(tool::AbstractString; surface::Symbol = :api)::S
     pkg = cli_entry()
     t == "ssh" && return "Hint: $pkg does not install OpenSSH; see Requirements"
     t == "scp" && return "Hint: $pkg does not install OpenSSH (scp); see Requirements"
-    return "Hint: $pkg does not install git; needed for ship-tree and clone / sync / pull (see Requirements)"
+    return "Hint: $pkg does not install git; needed for setup ship-tree (see Requirements)"
 end
 
 """Full message when a required host tool is not on `PATH`."""
@@ -185,24 +185,4 @@ function explain_git_work_tree_failed(
         "Fix the git error above and retry."
     end
     return join_explained_message(head, fix)
-end
-
-# --- setup / clone -----------------------------------------------------------
-
-function explain_clone_repo_required(; surface::Symbol = :api)::String
-    surface = _normalize_hint_surface(surface)
-    if surface === :api
-        return "setup!(session, :git_clone) requires repo=\"git-url\" " *
-            "(no silent origin lookup; clone runs on the remote)"
-    end
-    return "setup git-clone requires --repo URL " *
-        "(no silent origin lookup; clone runs on the remote)"
-end
-
-function explain_clone_origin_missing(; surface::Symbol = :cli)::String
-    surface = _normalize_hint_surface(surface)
-    if surface === :api
-        return "Could not read git remote `origin`; pass repo=\"git-url\" to setup!(…, :git_clone)"
-    end
-    return "Could not read git remote `origin`; pass --repo URL"
 end

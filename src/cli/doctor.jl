@@ -59,7 +59,7 @@ if !isdefined(@__MODULE__, :doctor_main)
         end
 
         # Same root as setup / drive. `pwd()` ignored DISTSSH_PROJECT_ROOT,
-        # so doctor checked the kit checkout while git-sync checked the app.
+        # so doctor checked the kit checkout while setup checked the app.
         project = String(DistSSHRun.cli_project_root(@__DIR__))
         path_anchor = DistSSHRun.canonical_local_path(project)
         remote_path = DistSSHRun.resolve_remote_project_root(
@@ -123,7 +123,6 @@ if !isdefined(@__MODULE__, :doctor_main)
                 DistSSHRun.cli_println()
                 return Cint(1)
             end
-            DistSSHRun._warn_git_worktree_ship!(project)
             print_ok("All prerequisites met.")
             cli_println()
             return Cint(0)

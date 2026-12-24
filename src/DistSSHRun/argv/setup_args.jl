@@ -13,13 +13,11 @@
 #   check         removed in 0.2.0 (exit 2; use doctor --deploy)
 #   runtest       Pkg.test of the job project
 #   cleanup       stale workers
-#   git-clone     git clone onto an empty dest
 #   delete        remove the computed remote tree (--confirm-path)
 #   prune         kit leaves (--confirm-path; --older-than / --id)
 #   remote-root   BOOLEAN mkdir of an absolute --deploy-root PATH (not a
 #                 path-valued option; parent must exist; not mkdir -p)
-#   git-sync      git push + detach
-#   git-pull      git detach (no push)
+#   git-clone / git-sync / git-pull   removed in 0.2.0 (use ship-tree)
 #   requirements  print the setup help page (`setup requirements`)
 #
 # Location:
@@ -46,8 +44,9 @@ function show_requirements(; io::IO = stdout)
         "Recommended: ship-tree, instantiate, doctor --deploy, then optional runtest.",
         "  After ship-tree, instantiate/doctor/go use that ship id (local",
         "  last-ship.toml, or pass --ship-id ID). Lexical latest is not used.",
-        "  A git checkout at the deploy root remains usable without --ship-id;",
-        "  delete/git-clone/git-sync/git-pull clear the matching local last-ship record.",
+        "  A project you placed at the deploy root yourself (for example a git",
+        "  checkout) remains usable without --ship-id; delete clears the matching",
+        "  local last-ship record.",
         "Hosts: NAME[:N] (same as go / drive; :N ignored).",
         "       parent is up, not setup.",
         "Remote path: omit --deploy-root to use DISTSSH_REMOTE_PROJECT_ROOT,",
@@ -113,12 +112,8 @@ function show_requirements(; io::IO = stdout)
     print_help_lines(
         io,
         "  remote-root        create that absolute --deploy-root PATH only",
-        "  ship-tree / git-clone  ship-tree writes ships/<ship_id>/src/, out/,",
-        "                         and a DistSSHRun run.toml stamp; does not instantiate",
-        "                         git-clone needs an empty remote path",
-        "                         delete first to replace a clone dest",
-        "  git-sync / git-pull git update (confirm unless -y)",
-        "  git-sync --skip-git-guard  allow dirty local tree; deploy record marks dirty",
+        "  ship-tree          send the project: ships/<ship_id>/src/, out/, and a",
+        "                     DistSSHRun run.toml stamp; does not instantiate",
         "  instantiate        Pkg.instantiate on remotes",
         "  runtest            Pkg.test of the job project on remotes",
         "  cleanup            job-scoped workers (--job-id required)",
@@ -131,7 +126,6 @@ function show_requirements(; io::IO = stdout)
     print_help_section("Options"; io = io)
     print_help_lines(
         io,
-        "  --repo URL           clone URL (default: origin)",
         "  --deploy-root PATH   remote deployment root (location, not snapshot id).",
         "                       Omit for DISTSSH_REMOTE_PROJECT_ROOT, else the",
         "                       ~/Parent/RepoName layout from the local env_dir.",
@@ -190,12 +184,9 @@ end
 
 const _SETUP_SUBCOMMANDS = (
     "check" => :check,
-    "git-pull" => :git_pull,
-    "git-sync" => :git_sync,
     "instantiate" => :instantiate,
     "runtest" => :runtest,
     "cleanup" => :cleanup,
-    "git-clone" => :git_clone,
     "delete" => :delete,
     "prune" => :prune,
     "ship-tree" => :ship_tree,
@@ -207,13 +198,6 @@ function _setup_subcommand(arg::AbstractString)::Union{Nothing, Symbol}
     for (name, mode) in _SETUP_SUBCOMMANDS
         arg == name && return mode
     end
-    return nothing
-end
-
-function _setup_legacy_git_subcommand(flag::AbstractString)::Union{Nothing, String}
-    flag == "--pull" && return "git-pull"
-    flag == "--sync" && return "git-sync"
-    flag == "--clone" && return "git-clone"
     return nothing
 end
 
@@ -231,17 +215,6 @@ function _setup_legacy_mode_name(flag::AbstractString)::Union{Nothing, String}
 end
 
 function _throw_setup_legacy_mode(flag::AbstractString)
-    git = _setup_legacy_git_subcommand(flag)
-    if git !== nothing
-        throw(
-            ArgumentError(
-                join_explained_message(
-                    "setup $(flag) was removed; use `$(cli_m()) setup $(git)`.",
-                    "Run `$(cli_m()) help setup` for flags.",
-                ),
-            ),
-        )
-    end
     name = _setup_legacy_mode_name(flag)
     name === nothing && return nothing
     throw(
@@ -274,12 +247,14 @@ end
 
 # jetls: expect-next=binding/unused/global -- src/cli uses it
 function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_process_env())
+    # Before the option check, so `setup git-clone --repo URL` names the removal.
+    isempty(args) || _throw_setup_removed_git_subcommand!(first(args))
     # Unknown options fail before `--help` and before any other flag is applied.
     _reject_unknown_cli_options(
         args,
         "setup";
         valued = (
-            "--confirm-path", "--older-than", "--id", "--julia", "--repo",
+            "--confirm-path", "--older-than", "--id", "--julia",
             "--remote-path", DEPLOY_ROOT_FLAG, "--ship-id", "--job-id", "--extra-file",
         ),
         prefixes = ("--remote-path=",),
@@ -289,7 +264,7 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
             "--delete", "--prune", "--rsync", "--ship-tree", "--remote-root",
             "--remote-dir",
             "--allow-external-symlinks", "--requirements", "--run-id",
-            "--ignore-julia-version", "--skip-git-guard",
+            "--ignore-julia-version",
             "-h", "--help", "--",
         ),
         bare_dash = true,
@@ -298,7 +273,6 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     mode = nothing
     mode_flag::Union{Nothing, String} = nothing
     julia_path = get(env, "JULIA_DISTRIBUTED_EXE", "auto")  # default to env or auto-detect
-    repo_url = nothing
     deploy_root = nothing
     ship_id = nothing
     job_id = nothing
@@ -310,7 +284,6 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     confirm_paths = String[]
     allow_external_symlinks = false
     extra_files = String[]
-    skip_git_guard = false
     options_done = false
 
     c = CliCursor(args)
@@ -366,8 +339,6 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
             _parse_kit_job_id(prune_id)
         elseif arg == "--julia"
             julia_path = cli_take_value!(c, arg)
-        elseif arg == "--repo"
-            repo_url = String(strip(cli_take_value!(c, arg)))
         elseif arg == "--remote-dir"
             _throw_setup_remote_dir_removed()
         elseif _legacy_remote_path_arg(arg)
@@ -396,9 +367,6 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
         elseif arg == "--ignore-julia-version"
             ignore_julia_version = true
             cli_consume!(c)
-        elseif arg == "--skip-git-guard"
-            skip_git_guard = true
-            cli_consume!(c)
         elseif cli_match(c, ["-h", "--help"])
             show_help = true
             cli_consume!(c)
@@ -419,16 +387,12 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     if !isempty(confirm_paths) && mode !== :delete && mode !== :prune
         throw(ArgumentError("--confirm-path only applies to setup delete or setup prune"))
     end
-    skip_git_guard && mode !== :git_sync && throw(
-        ArgumentError("setup: --skip-git-guard only applies to setup git-sync"),
-    )
     job_id !== nothing && mode !== :cleanup && throw(
         ArgumentError("setup: --job-id only applies to setup cleanup"),
     )
     return (
         mode = mode,
         julia_path = julia_path,
-        repo_url = repo_url,
         deploy_root = deploy_root,
         ship_id = ship_id,
         job_id = job_id,
@@ -440,7 +404,6 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
         confirm_paths = confirm_paths,
         allow_external_symlinks = allow_external_symlinks,
         extra_files = extra_files,
-        skip_git_guard = skip_git_guard,
         show_version = cli_session.show_version,
         cli_session = cli_session,
     )

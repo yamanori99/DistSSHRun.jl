@@ -993,7 +993,7 @@ means "skip collect" and is orthogonal to `output_dir`.
 
 Default `sync` is `false` (no pre-run sync; remotes are checked first — setup
 is assumed done). The `go` CLI does not take `--ship-tree` or `--git-sync`;
-prepare with `setup ship-tree` or `setup git-sync`, then `setup instantiate`
+prepare with `setup ship-tree`, then `setup instantiate`
 when needed, then `go --ship-id ID`. Passing `sync=:git_sync` or
 `sync=:ship_tree` on [`go!`](@ref) is an `ArgumentError`. `ship_id`
 (CLI `--ship-id`) selects `ships/<ID>/src` when `sync` is omitted or `false`.

@@ -394,7 +394,6 @@ function check_prerequisites(
         remote_path::String,
         project::AbstractString;
         path_anchor::AbstractString = project,
-        require_clean_git::Bool = false,
         check_code_sync::Bool = true,
         ignore_julia_version::Bool = false,
     )
@@ -402,7 +401,6 @@ function check_prerequisites(
     cli_println()
 
     all_ok = true
-    needs_sync = false
     warnings = SetupWarning[]
     project_path = remote_path
     proj = canonical_local_path(project)
@@ -424,10 +422,6 @@ function check_prerequisites(
     if local_tools.git
         if check_git_clean(proj)
             ok("Git working tree clean")
-        elseif require_clean_git
-            fail("Git has uncommitted changes")
-            cli_println("    Fix: git add -A && git commit -m 'your message'")
-            all_ok = false
         else
             msg = "Git has uncommitted changes"
             warn(msg)
@@ -448,7 +442,7 @@ function check_prerequisites(
     cli_println()
 
     # Remote checks
-    local_tools.ssh || return (ok = false, needs_sync = needs_sync, warnings = warnings)
+    local_tools.ssh || return (ok = false, warnings = warnings)
     for host in hosts
         host_ok = Ref(true)
         _setup_host_span!(host, :running)
@@ -497,7 +491,7 @@ function check_prerequisites(
         else
             _fail_host(host, "Project not found at $project_path")
             _host_check_detail(
-                "Fix: setup git-clone $(setup_cli_host_token(host))  (or setup ship-tree $(setup_cli_host_token(host)))",
+                "Fix: $(cli_m()) setup ship-tree $(setup_cli_host_token(host))",
             )
             all_ok = false
             host_ok[] = false
@@ -537,29 +531,26 @@ function check_prerequisites(
                 msg = "Could not get remote git commit"
                 _warn_host(host, msg)
                 push!(warnings, SetupWarning(String(host), :git_commit_unknown, msg))
-                needs_sync = true
             elseif local_hash === nothing
                 msg = "Git commit not comparable (no local commit)"
                 _warn_host(host, msg)
                 push!(warnings, SetupWarning(String(host), :git_commit_unknown, msg))
-                needs_sync = true
             elseif remote_hash == local_hash
                 ok("Git commit matches ($remote_hash)")
             else
-                needs_sync = true
                 if check_code_sync
                     _fail_host(
                         host,
                         "Git commit differs (local: $local_hash, remote: $remote_hash)",
                     )
-                    _host_check_detail("Fix: $(cli_m()) setup git-pull or setup git-sync HOST")
+                    _host_check_detail("Fix: update the checkout on the host, or $(cli_m()) setup ship-tree HOST")
                     all_ok = false
                     host_ok[] = false
                 else
                     msg = "Git commit differs (local: $local_hash, remote: $remote_hash)"
                     _warn_host(host, msg)
                     push!(warnings, SetupWarning(String(host), :git_commit_differs, msg))
-                    _host_check_detail("Will be synced by this operation")
+                    _host_check_detail("Update the checkout on the host, or run $(cli_m()) setup ship-tree HOST")
                 end
             end
         end
@@ -568,5 +559,5 @@ function check_prerequisites(
         _setup_host_span!(host, host_ok[] ? :ok : :fail)
     end
 
-    return (ok = all_ok, needs_sync = needs_sync, warnings = warnings)
+    return (ok = all_ok, warnings = warnings)
 end
