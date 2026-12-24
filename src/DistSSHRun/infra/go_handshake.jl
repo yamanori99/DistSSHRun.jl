@@ -164,6 +164,7 @@ function _go_handshake_frame_line(payload::AbstractString, nonce::AbstractString
     return string(_GO_HANDSHAKE_FRAME_PREFIX, ' ', nonce, ' ', plen, ' ', digest, ' ', hexpay)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Controller-expected `DISTSSH-REPORT/major.minor` line (test doubles and remote sh helpers)."""
 function go_handshake_report_frame(nonce::AbstractString)::String
     slots = _controller_loaded_slots(loaded_launch_mode())
@@ -282,8 +283,6 @@ end
 const _GO_SLOT_REAP_WAIT_S = 5.0
 const _GO_SLOT_REAP_POLL_S = 0.05
 const _GO_SLOT_REAP_KILL_WAIT_S = 1.0
-const _WNOHANG = 1
-
 function _pgrep_pattern_pids(pattern::AbstractString)::Vector{Int}
     Sys.isunix() || return Int[]
     pgrep = Sys.which("pgrep")

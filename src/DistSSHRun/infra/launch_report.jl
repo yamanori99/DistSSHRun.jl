@@ -53,10 +53,6 @@ launch_report_joined(r::LaunchReport)::Int = r.joined_workers
 """Per-host rows where joined count fell short or load failed (defensive copy)."""
 launch_report_failures(r::LaunchReport)::Vector{HostLaunchFailure} = copy(r.failures)
 
-function _host_launch_failure(f::HostLaunchFailure)
-    return (f.host, f.requested, f.joined, f.outcome, f.reason)
-end
-
 """
 `true` when every planned worker joined and no host failure rows were recorded.
 
@@ -83,33 +79,6 @@ function Base.showerror(io::IO, e::LaunchIncompleteError)
     end
     print(io, "\nPass best_effort=true or CLI --best-effort to continue with partial workers.")
     return
-end
-
-function _merge_launch_report!(
-        acc::LaunchReport,
-        host::AbstractString,
-        requested::Integer,
-        joined::Integer,
-        outcome::WorkerLaunchOutcome,
-        reason::AbstractString,
-    )::LaunchReport
-    req = Int(requested)
-    got = Int(joined)
-    planned = acc.planned_workers
-    joined_total = acc.joined_workers + got
-    failures = HostLaunchFailure[]
-    if outcome !== Joined || got < req
-        oc = outcome === Joined ? FailedToConnect : outcome
-        push!(
-            failures,
-            HostLaunchFailure(String(host), req, got, oc, String(strip(String(reason)))),
-        )
-    end
-    return LaunchReport(planned, joined_total, vcat(acc.failures, failures))
-end
-
-function _empty_launch_report(planned::Integer)::LaunchReport
-    return LaunchReport(Int(planned), 0, HostLaunchFailure[])
 end
 
 function enforce_launch_contract!(report::LaunchReport; best_effort::Bool)::LaunchReport

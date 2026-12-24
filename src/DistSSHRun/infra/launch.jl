@@ -247,6 +247,7 @@ function _requested_worker_blas_count()::Union{Nothing, Int}
     return n
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """`addprocs` keyword args for BLAS threading on workers."""
 function worker_addprocs_blas_kwargs()::NamedTuple
     _requested_worker_blas_count() === nothing && return NamedTuple()
@@ -359,10 +360,6 @@ function worker_exeflag_strings(
     return flags
 end
 
-function _drive_worker_exeflags(project::AbstractString)
-    return Cmd(worker_exeflag_strings(project; local_cpu = false, job_id = resolved_kit_job_id()))
-end
-
 """Env pairs for workers. `JULIA_PROJECT` matches `--project=` so LocalManager does not copy the parent."""
 function worker_env_pairs(
         project::AbstractString;
@@ -394,10 +391,6 @@ function worker_env_pairs(
         push!(pairs, String(first(p)) => String(last(p)))
     end
     return pairs
-end
-
-function _drive_worker_env(project::AbstractString)
-    return worker_env_pairs(project)
 end
 
 function launch_override_names(ambient)::Vector{String}
@@ -469,6 +462,7 @@ function ssh_addprocs_machine_bind(host::AbstractString, bind::AbstractString)::
     return string(ssh_addprocs_machine(host), " ", String(strip(bind)))
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function ssh_addprocs_bind_localhost(host::AbstractString)::String
     return ssh_addprocs_machine_bind(host, "127.0.0.1")
 end
@@ -520,6 +514,7 @@ function _distributed_multi_initialized()::Bool
     return _distributed_inited_value()
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Loud check that the Distributed `inited` probe still matches stdlib layout.
 Called from cluster-cookie tests so CI fails if the internal layout changes.

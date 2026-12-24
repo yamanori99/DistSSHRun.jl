@@ -1,11 +1,14 @@
 # Clone / delete / instantiate / cleanup / ship CLI ops (shared display + counts).
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 remote_dir_exists(host::String, remote_path::String)::Bool =
     _remote_dir_exists(host, remote_path)
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 ensure_remote_dir(host::String, remote_path::String)::Bool =
     _ensure_remote_dir(host, remote_path)
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
     ship_to_remotes(hosts, remote_path, project; path_anchor=project)
 
@@ -522,6 +525,7 @@ function _remove_empty_remote_dir(host::AbstractString, remote_path::AbstractStr
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Parent of a remote clone destination, or `nothing` when it is already `/` or `~`."""
 function _remote_clone_parent(remote_path::AbstractString)::Union{Nothing, String}
     path = rstrip(strip(String(remote_path)), '/')
@@ -812,6 +816,7 @@ function runtest_remotes(
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """Resolve clone URL: `--repo` / `repo=` wins, else local `origin` (HTTPS GitHub → SSH)."""
 function resolve_clone_url(
         repo_override::Union{Nothing, String},

@@ -89,8 +89,6 @@ function _hostinfo_parse_text(s::AbstractString)::Union{Nothing, String}
     return isempty(t) ? nothing : t
 end
 
-const _hostinfo_parse_os = _hostinfo_parse_text
-
 function _hostinfo_labeled_value(
         lines::AbstractVector{<:AbstractString},
         key::AbstractString,

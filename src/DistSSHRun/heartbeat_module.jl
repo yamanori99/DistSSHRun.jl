@@ -10,6 +10,7 @@ using ..DistSSHBase
 using Distributed
 
 const HEARTBEAT_CODE_VERSION = v"0.1.0"
+# jetls: expect-next=binding/unused/global -- same constant as lib/DistSSHHeartbeat, read by its tests
 const HEARTBEAT_EXIT_CODE = 75
 
 let _hb_entry = joinpath(@__DIR__, "..", "..", "lib", "DistSSHHeartbeat", "src", "DistSSHHeartbeat.jl")
