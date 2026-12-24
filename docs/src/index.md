@@ -46,9 +46,9 @@ time so that stall is not treated as a dead controller. The monitor stays
 on the default thread.
 
 If the controller dies while self-exit is off, workers may keep running
-until Distributed tears down the session or you stop them. With
-`DISTSSH_JOB_ID` set, `cancel!` can reap tagged
-workers on the hosts listed in `kit.hosts`. A machine-wide sweep remains
+until Distributed tears down the session or you stop them. `cancel!`
+reaps the workers tagged with the run's own job id, here and on the hosts
+listed in `kit.hosts`. A machine-wide sweep remains
 `setup cleanup` (kills every `julia.*--worker` on listed hosts; not
 run-scoped).
 
