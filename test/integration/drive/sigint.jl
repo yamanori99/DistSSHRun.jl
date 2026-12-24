@@ -16,7 +16,13 @@ function _sigint_restore_lines(path)::Dict{String, String}
     return lines
 end
 
-function _sigint_child(proj::AbstractString; marker::AbstractString, restore::AbstractString, items_per_worker::Int = 1)
+function _sigint_child(
+        proj::AbstractString;
+        marker::AbstractString,
+        restore::AbstractString,
+        items_per_worker::Int = 1,
+        item_seconds::Real = 120,
+    )
     script = joinpath(proj, "job.jl")
     cp(_fixture("drive_sigint.jl"), script; force = true)
     return _kit_drive_cmd(;
@@ -26,7 +32,8 @@ function _sigint_child(proj::AbstractString; marker::AbstractString, restore::Ab
             "DISTSSH_TEST_RESTORE_FILE" => restore,
             "DISTSSH_OUTPUT_DIR" => joinpath(proj, "keep-output"),
             "DISTSSH_REMOTE_PROJECT_ROOT" => "keep-remote",
-            "DISTSSH_TEST_ITEMS_PER_WORKER" => string(items_per_worker)
+            "DISTSSH_TEST_ITEMS_PER_WORKER" => string(items_per_worker),
+            "DISTSSH_TEST_ITEM_SECONDS" => string(item_seconds)
         )
     )
 end
@@ -69,14 +76,17 @@ end
 end
 
 # `pmap` is still handing out items here. Base then waits for the running items
-# (120 s each) before `main` sees the interrupt.
-@testset "one SIGINT stops pmap with more items than workers" begin
+# before `main` sees the interrupt. Items of 120 s have to be interrupted. Items of
+# 0.5 s end normally, and Base then waits for a next item that never comes.
+@testset "one SIGINT stops pmap with more items than workers ($(item_seconds) s each)" for (
+        items_per_worker, item_seconds,
+    ) in ((10, 120), (1000, 0.5))
     _mktemp_host() do proj
         _write_host_project!(proj, "DriveSigintMany")
         marker = joinpath(proj, "main_started")
         in_pmap = joinpath(proj, "pmap_entered")
         restore = joinpath(proj, "restored.txt")
-        cmd = _sigint_child(proj; marker = marker, restore = restore, items_per_worker = 10)
+        cmd = _sigint_child(proj; marker = marker, restore = restore, items_per_worker, item_seconds)
         proc, reader = _start_subprocess(cmd)
         entered = timedwait(() -> isfile(in_pmap) || !process_running(proc), 300.0; pollint = 0.25)
         @test entered === :ok && isfile(in_pmap)

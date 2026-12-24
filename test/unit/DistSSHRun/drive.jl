@@ -926,6 +926,31 @@ end
         end
     end
 
+    @testset "an interrupted asyncmap ends once its channel is closed" begin
+        close_channel = DistSSHRun._close_interrupted_asyncmap!
+        ended = Ref{Any}(nothing)
+        running = Ref(0)
+        main = @async try
+            asyncmap(1:1000; ntasks = 2) do i
+                running[] += 1
+                sleep(0.2)
+            end
+        catch e
+            ended[] = e
+        end
+        @test timedwait(() -> running[] >= 2, 10.0; pollint = 0.01) === :ok
+        # Nothing to close while it runs, or for a task in another wait.
+        @test !close_channel(main)
+        other = @async wait(main)
+        yield()
+        @test !close_channel(other)
+        schedule(main, InterruptException(); error = true)
+        @test timedwait(() -> close_channel(main), 10.0; pollint = 0.05) === :ok
+        @test timedwait(() -> istaskdone(main), 10.0; pollint = 0.05) === :ok
+        @test ended[] isa InterruptException
+        @test !close_channel(main)
+    end
+
     @testset "init delay" begin
         @test DistSSHRun._drive_init_delay_sec(; ssh = false) == 0.0
         withenv("DISTSSH_INIT_DELAY_SEC" => nothing) do
