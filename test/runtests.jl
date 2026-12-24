@@ -173,6 +173,7 @@ end
             end
             _runtest_include("integration/go/cli.jl", joinpath(@__DIR__, "integration", "go", "cli.jl"))
             _runtest_include("integration/go/overlap.jl", joinpath(@__DIR__, "integration", "go", "overlap.jl"))
+            _runtest_include("integration/go/sigint.jl", joinpath(@__DIR__, "integration", "go", "sigint.jl"))
             _runtest_include("integration/drive/local.jl", joinpath(@__DIR__, "integration", "drive", "local.jl"))
             _runtest_include("integration/drive/api.jl", joinpath(@__DIR__, "integration", "drive", "api.jl"))
             if !_distsshrun_short_skip("integration/drive/reuse_main_isolated.jl")

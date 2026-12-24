@@ -291,11 +291,13 @@ using Dates
                 repo = abspath(joinpath(@__DIR__, "..", "..", ".."))
                 ctl_lp = join(string.(LOAD_PATH), ':')
                 path = string(bindir, ":", get(ENV, "PATH", ""))
+                ssh_log = joinpath(dir, "ssh.log")
                 result = try
                     withenv(
                         "PATH" => path,
                         "DISTSSH_TEST" => "1",
                         "DISTSSH_TEST_SSH" => fake_ssh,
+                        "DISTSSH_TEST_SSH_LOG" => ssh_log,
                         "GO_SLOT_SSH_READY" => ready,
                         "DISTSSH_JOB_ID" => nothing,
                         "DISTSSH_TEST_SSH_LOGICAL_ROOT" => "/remote/proj",
@@ -338,6 +340,14 @@ using Dates
                 @test !result.ok
                 @test result.exit_code == 143
                 @test isfile(joinpath(slot, "go.exitcode")) == (stale !== nothing)
+                # Without a job id, the host is still told to kill this slot, and
+                # no other.
+                commands = split(read(ssh_log, String), "\n---\n")
+                launch = only(filter(c -> occursin("go.exitcode", c), commands))
+                tag = match(r"distsshkit-job:(go-[A-Za-z0-9]+)", launch).captures[1]
+                kills = filter(c -> occursin("pkill", c), commands)
+                @test length(kills) == 1
+                @test occursin(DistSSHRun._remote_tagged_pkill_sh(tag), only(kills))
             end
         end
     end
@@ -425,6 +435,8 @@ using Dates
             1
         )
         @test startswith(inner, "_distssh_start_hex()")
+        @test occursin(r" -L \S*distsshkit-job:go-[A-Za-z0-9]{16}\b", inner)
+        @test !occursin("DISTSSH_JOB_ID", inner)
         @test occursin("cd ", inner)
         slot = "demos/output/go_sim/root@192.0.2.10-1"
         slot_q = DistSSHRun._remote_shell_path_word(slot)
@@ -487,6 +499,32 @@ using Dates
             @test occursin("printf '%s\\n' '#distsshkit-job:repro-1'", tagged)
             @test !occursin("--eval=", tagged)
             @test !occursin("include(popfirst!(ARGS))", tagged)
+        end
+    end
+
+    # The other end of the slot's stdin closes when the controller or its ssh is
+    # gone. A script that never yields has to end too.
+    @testset "slot ends when its stdin closes" begin
+        spin = "function f(x)\n    while true\n        x = x * 1.0000001\n        x > 1e300 && (x = 1.0)\n    end\nend\nf(1.0)\n"
+        for body in ("sleep(600)\n", spin)
+            _with_tempdir() do d
+                loader = DistSSHRun.write_go_handshake_loader(d)
+                script = joinpath(d, "job.jl")
+                started = joinpath(d, "started")
+                write(script, "write($(repr(started)), \"\")\n" * body)
+                cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no -L $loader $script`
+                proc = open(pipeline(ignorestatus(cmd); stderr = devnull); write = true, read = true)
+                try
+                    DistSSHRun.go_slot_controller_handshake!(proc, "stdin test")
+                    @test timedwait(() -> isfile(started), 60.0) === :ok
+                    sleep(1)
+                    @test process_running(proc)
+                    close(proc.in)
+                    @test timedwait(() -> !process_running(proc), 20.0) === :ok
+                finally
+                    process_running(proc) && kill(proc, Base.SIGKILL)
+                end
+            end
         end
     end
 
