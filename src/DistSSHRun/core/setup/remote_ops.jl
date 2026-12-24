@@ -254,7 +254,10 @@ function _remote_run_toml_owned_check_sh()::String
     """
 end
 
-"""Remote `sh` that removes `remote_path` unless it is that host's home, `/`, or depot.
+"""Remote `sh` that removes `remote_path` unless it is `/`, or is or holds that host's home or a depot.
+
+The depots are `~/.julia` and each existing directory in `JULIA_DEPOT_PATH` as
+the remote shell sees it. A directory that cannot be resolved stops the script.
 
 The final path component must not be a symlink. Intermediate symlinks stay,
 so `cd -P` / `pwd -P` can resolve them. The `test -L` check and `rm` are one
@@ -270,24 +273,40 @@ function _remote_delete_shell(
     # text and run `$(...)` in the path.
     return """
     $(_remote_run_toml_owned_check_sh())
+    _distssh_refuse_target_holding() {
+      _distssh_kept=\$(cd -P "\$1" && pwd -P) || exit 1
+      if [ "\$_distssh_target" = "\$_distssh_kept" ] ||
+          [ "\$_distssh_kept" != "\${_distssh_kept#"\$_distssh_target"/}" ]; then
+        printf 'refusing to delete %s: it is or holds %s\\n' "\$_distssh_target" "\$_distssh_kept" >&2
+        exit 1
+      fi
+    }
     if test -L $pq; then
       printf 'refusing to delete symlink %s\\n' $pq >&2
       exit 1
     fi
     if test -e $pq; then
       _distssh_target=\$(cd -P $pq && pwd -P) || exit 1
-      _distssh_home=\$(cd -P ~ && pwd -P) || exit 1
-      if [ "\$_distssh_target" = "\$_distssh_home" ] || [ "\$_distssh_target" = / ]; then
+      if [ "\$_distssh_target" = / ]; then
         printf 'refusing to delete %s\\n' "\$_distssh_target" >&2
         exit 1
       fi
-      if test -d "\$_distssh_home/.julia"; then
-        _distssh_depot=\$(cd -P "\$_distssh_home/.julia" && pwd -P) || exit 1
-        if [ "\$_distssh_target" = "\$_distssh_depot" ]; then
-          printf 'refusing to delete %s\\n' "\$_distssh_depot" >&2
-          exit 1
-        fi
+      _distssh_refuse_target_holding ~
+      if test -d ~/.julia; then
+        _distssh_refuse_target_holding ~/.julia
       fi
+      _distssh_depots="\${JULIA_DEPOT_PATH:-}:"
+      while [ -n "\$_distssh_depots" ]; do
+        _distssh_entry=\${_distssh_depots%%:*}
+        _distssh_depots=\${_distssh_depots#*:}
+        case "\$_distssh_entry" in
+          '~') _distssh_entry=~ ;;
+          '~'/*) _distssh_entry=~/"\${_distssh_entry#??}" ;;
+        esac
+        if test -d "\$_distssh_entry"; then
+          _distssh_refuse_target_holding "\$_distssh_entry"
+        fi
+      done
       if test -e $dq; then
         _distssh_deploy=\$(cd -P $dq && pwd -P) || exit 1
         # Ship stamps live under the deploy root. Scan only when that path is
