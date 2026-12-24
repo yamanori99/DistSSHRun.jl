@@ -1752,6 +1752,71 @@ end
     end
 end
 
+@testset "shipped-tree verify with a path dependency outside the project" begin
+    parent = mktempdir()
+    pack = nothing
+    wids = Int[]
+    try
+        app = joinpath(parent, "nested", "app")
+        dep = joinpath(parent, "Dep")
+        mkpath(app)
+        mkpath(joinpath(dep, "src"))
+        dep_uuid = "22222222-2222-4222-8222-222222222222"
+        write(
+            joinpath(dep, "Project.toml"),
+            "name = \"Dep\"\nuuid = \"$(dep_uuid)\"\nversion = \"0.1.0\"\n",
+        )
+        write(joinpath(dep, "src", "Dep.jl"), "module Dep\nend\n")
+        write(
+            joinpath(app, "Project.toml"),
+            """
+            [deps]
+            Dep = "$(dep_uuid)"
+
+            [sources]
+            Dep = {path = "../../Dep"}
+            """,
+        )
+        write(joinpath(app, "a.jl"), "1\n")
+        _sync_test_project_manifest!(app)
+        pack = DistSSHRun._pack_project_tree(app)
+        @test pack.project_rel == "nested/app"
+        rec = Dict{String, Any}(
+            "mode" => "ship-tree",
+            "project_rel" => pack.project_rel,
+            "content_tree_hash" => pack.content_tree_hash,
+            "content_file_digests" => Any[
+                Dict{String, Any}("path" => p, "blob" => h) for (p, h) in pack.content_file_digests
+            ],
+            "executable_ship_rels" => pack.executable_ship_rels,
+        )
+        DistSSHRun._set_active_deploy_record!(rec)
+        @test DistSSHRun.assert_controller_shipped_tree_current!(app) === nothing
+
+        stage = joinpath(pack.directory, "stage")
+        stage_app = joinpath(stage, "nested", "app")
+        expr = DistSSHRun._worker_shipped_tree_verify_expr(rec)
+        wids = Distributed.addprocs(1; exeflags = `--project=$(stage_app) --startup-file=no`)
+        @test Distributed.remotecall_fetch(Core.eval, wids[1], Main, expr) === nothing
+
+        # A change in the dependency is still an error on both sides.
+        shipped = joinpath(stage, "Dep", "src", "Dep.jl")
+        chmod(shipped, 0o644)
+        write(shipped, "module Dep\nx = 1\nend\n")
+        chmod(shipped, 0o444)
+        @test_throws "mismatch on worker" Distributed.remotecall_fetch(
+            Core.eval, wids[1], Main, expr,
+        )
+        write(joinpath(dep, "src", "Dep.jl"), "module Dep\nx = 1\nend\n")
+        @test_throws "mismatch on controller" DistSSHRun.assert_controller_shipped_tree_current!(app)
+    finally
+        DistSSHRun._clear_active_deploy_record!()
+        isempty(wids) || Distributed.rmprocs(wids)
+        pack === nothing || rm(pack.directory; recursive = true, force = true)
+        rm(parent; recursive = true, force = true)
+    end
+end
+
 @testset "worker shipped-tree mode tamper names path" begin
     proj = mktempdir()
     pack = nothing

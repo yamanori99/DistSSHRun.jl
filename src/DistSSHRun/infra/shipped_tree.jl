@@ -70,8 +70,29 @@ function _payload_tree_hash(root::AbstractString, rels)::String
     return String(Tar.tree_hash(buf; algorithm = "git-sha1", skip_empty = true))
 end
 
+"""Directory levels from the ship root down to the project, from `project_rel` in `rec`.
+
+`0` when the project is the ship root. A path dependency outside the project moves
+the ship root to a parent, and the recorded paths start there.
+"""
+function _project_depth_in_ship(rec::AbstractDict)::Int
+    rel = _ship_project_rel(String(get(rec, "project_rel", ".")))
+    return rel == "." ? 0 : length(split(rel, '/'))
+end
+
+function _ship_root_of_project(project::AbstractString, rec::AbstractDict)::String
+    root = String(project)
+    for _ in 1:_project_depth_in_ship(rec)
+        root = dirname(root)
+    end
+    return root
+end
+
 """
 Fail when the on-disk tree at `root` does not match the ship record in `rec`.
+
+`root` is the project directory for `site = "controller"`, and the extracted
+ship root for a worker tree.
 """
 function assert_shipped_tree_matches_record!(
         root::AbstractString,
@@ -106,7 +127,8 @@ function assert_shipped_tree_matches_record!(
             ErrorException(DistSSHShip.shipped_tree_verify_error(site, "read-only violation", mode_hits)),
         )
     end
-    digest_hits = DistSSHShip.shipped_file_digest_mismatches(root, digests)
+    tree_root = site == "controller" ? _ship_root_of_project(root, rec) : root
+    digest_hits = DistSSHShip.shipped_file_digest_mismatches(tree_root, digests)
     isempty(digest_hits) || throw(
         ErrorException(DistSSHShip.shipped_tree_verify_error(site, "content digest mismatch", digest_hits)),
     )
@@ -152,8 +174,9 @@ function _worker_shipped_tree_verify_expr(rec::AbstractDict)
     rows = _deploy_content_file_digests(rec)
     exec = _deploy_executable_ship_rels(rec)
     exec_payload = exec === nothing ? nothing : String[string(r) for r in exec]
+    depth = _project_depth_in_ship(rec)
     return quote
-        let want = $(want), rows = $(rows), exec_rels = $(exec_payload)
+        let want = $(want), rows = $(rows), exec_rels = $(exec_payload), depth = $(depth)
             SHA = Base.require(Base.PkgId($(_WORKER_SHIP_SHA_UUID), "SHA"))
             Tar = Base.require(Base.PkgId($(_WORKER_SHIP_TAR_UUID), "Tar"))
             function blob_hex(data::AbstractVector{UInt8})
@@ -189,6 +212,9 @@ function _worker_shipped_tree_verify_expr(rec::AbstractDict)
             proj = Base.active_project()
             proj === nothing && error("worker has no active project for shipped-tree verify")
             root = isfile(proj) ? dirname(String(proj)) : String(proj)
+            for _ in 1:depth
+                root = dirname(root)
+            end
             if !isempty(want)
                 allowed = Set{String}(String[first(p) for p in rows])
                 buf = IOBuffer()
