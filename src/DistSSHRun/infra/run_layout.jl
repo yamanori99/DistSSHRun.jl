@@ -42,6 +42,7 @@ function remote_ship_leaf(remote_root::AbstractString, ship_id::AbstractString):
     return joinpath(remote_ships_dir(remote_root), validate_ship_id(ship_id))
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function remote_ship_src(remote_root::AbstractString, ship_id::AbstractString)::String
     return joinpath(remote_ship_leaf(remote_root, ship_id), "src")
 end

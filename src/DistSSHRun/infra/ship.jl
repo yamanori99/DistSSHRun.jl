@@ -1,11 +1,6 @@
 # Tar ship of a project tree into `<remote_root>/ships/<ship_id>/src/`.
 
 const SHIP_MAX_BYTES_DEFAULT = 256 * 1024 * 1024
-const SHIP_FILE_WARN_BYTES = 50 * 1024 * 1024
-const SHIP_WARN_TOTAL_BYTES_DEFAULT = 100 * 1024 * 1024
-const _SHIP_WARN_FILE_ENV = "DISTSSH_SHIP_WARN_FILE_BYTES"
-const _SHIP_WARN_TOTAL_ENV = "DISTSSH_SHIP_WARN_TOTAL_BYTES"
-
 const _SSHFLAGS_WARNED = Ref(false)
 
 """
@@ -31,11 +26,13 @@ public ShipTreeResult
 # `source_selection.jl` registers a hook so ship clear also drops active selection.
 const _CLEAR_SELECTION_HOOK = Ref{Any}(() -> nothing)
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _clear_last_ship!()
     _CLEAR_SELECTION_HOOK[]()
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Removed with run-time transfer (#386); always `nothing`."""
 function last_ship_result()::Union{Nothing, Dict{String, Any}}
     return nothing
@@ -53,120 +50,10 @@ function _throw_rsync_removed()
     throw(ArgumentError(RSYNC_REMOVED_MSG))
 end
 
-function _ship_unshippable(path::AbstractString)::Bool
-    islink(path) && return false
-    isdir(path) && return false
-    isfile(path) && return false
-    return true
-end
-
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Directory `setup ship-tree` walks. The project directory, not the Manifest directory."""
 function _ship_tree_root(local_root::AbstractString)::String
     return resolve_pkg_env(canonical_local_path(local_root)).project_dir
-end
-
-function _path_outside_ship_root(path::AbstractString, root::AbstractString)::Bool
-    rel = replace(relpath(canonical_local_path(path), canonical_local_path(root)), '\\' => '/')
-    return rel == ".." || startswith(rel, "../")
-end
-
-function _collect_ship_manifest_paths!(found::Vector{Tuple{String, String}}, deps)
-    deps isa AbstractDict || return found
-    for (name, entry) in deps
-        tables = if entry isa AbstractDict
-            Any[entry]
-        elseif entry isa AbstractVector
-            Any[t for t in entry if t isa AbstractDict]
-        else
-            continue
-        end
-        for tab in tables
-            raw = get(tab, "path", nothing)
-            raw isa AbstractString || continue
-            s = strip(String(raw))
-            isempty(s) && continue
-            push!(found, (String(name), s))
-        end
-    end
-    return found
-end
-
-"""`(name, path)` for Manifest deps that name a `path` (format 1 or 2)."""
-function _ship_manifest_path_deps(manifest_file::AbstractString)::Vector{Tuple{String, String}}
-    data = TOML.parsefile(String(manifest_file))
-    found = Tuple{String, String}[]
-    if haskey(data, "manifest_format")
-        _collect_ship_manifest_paths!(found, get(data, "deps", nothing))
-    else
-        _collect_ship_manifest_paths!(found, data)
-    end
-    unique!(found)
-    return found
-end
-
-function _warn_ship_manifest_paths!(manifest::AbstractString, root::AbstractString)
-    for (name, raw) in _ship_manifest_path_deps(manifest)
-        if isabspath(expanduser(raw))
-            print_warn(
-                "Warning: Manifest path $raw for $name is absolute and is not part of the ship.\n",
-            )
-            continue
-        end
-        location = _resolved_source_path(manifest, raw)
-        _path_outside_ship_root(location, root) || continue
-        print_warn(
-            "Warning: Manifest path $location for $name is outside the ship root and will not be shipped.\n",
-        )
-    end
-    return nothing
-end
-
-"""
-Warn when the Manifest or a relative path dependency sits outside `root`.
-
-An absolute `[sources]` path still throws. Those workers resolve on their
-own filesystem. `go` and `git_send_list` are unchanged.
-"""
-function _warn_ship_outside!(user_path::AbstractString, root::AbstractString)
-    given = canonical_local_path(user_path)
-    env = resolve_pkg_env(given)
-    _require_manifest!(given)
-    root_c = canonical_local_path(root)
-    root_real = ispath(root_c) ? canonical_local_path(realpath(root_c)) : root_c
-    manifest = env.manifest
-    if manifest isa String
-        if _path_outside_ship_root(manifest, root_c)
-            print_warn("Warning: Manifest $manifest is outside the ship root and will not be shipped.\n")
-        else
-            target = manifest_link_target(manifest)
-            if !_path_is_under(target, root_real)
-                print_warn(
-                    "Warning: Manifest $manifest points at $target, outside the ship root, and will not be shipped.\n",
-                )
-            end
-            _warn_ship_manifest_paths!(String(manifest), root_c)
-        end
-    end
-    project_file = _located_project_file(root_c)
-    project_file isa String || return nothing
-    for (name, raw) in _project_path_sources(project_file)
-        if isabspath(expanduser(raw))
-            throw(
-                ArgumentError(
-                    "Source path $raw for $name is absolute. Workers resolve it on their own filesystem, so it would not be the staged tree.",
-                ),
-            )
-        end
-        location = _resolved_source_path(project_file, raw)
-        if _path_outside_ship_root(location, root_c)
-            print_warn(
-                "Warning: Source path $location for $name is outside the ship root and will not be shipped.\n",
-            )
-            continue
-        end
-        _ensure_one_path_dep!(name, raw, project_file, root_c, root_real; git = false)
-    end
-    return nothing
 end
 
 struct ShipInput
@@ -175,6 +62,7 @@ struct ShipInput
     hash::Bool
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _ship_input_covers(rel::AbstractString, inputs::Vector{ShipInput})::Bool
     for input in inputs
         rel == input.path && return true
@@ -853,109 +741,6 @@ function await_declared_input_hashes!()
     return nothing
 end
 
-function _lexical_join(base::AbstractString, target::AbstractString)::Vector{String}
-    parts = String[]
-    if startswith(target, '/')
-        return String[p for p in split(target, '/'; keepempty = false)]
-    end
-    append!(parts, split(replace(String(base), '\\' => '/'), '/'; keepempty = false))
-    for p in split(replace(String(target), '\\' => '/'), '/'; keepempty = false)
-        p == "." && continue
-        if p == ".."
-            isempty(parts) || pop!(parts)
-            continue
-        end
-        push!(parts, p)
-    end
-    return parts
-end
-
-function _symlink_escapes_root(
-        root::AbstractString,
-        rel::AbstractString,
-        target::AbstractString,
-    )::Bool
-    startswith(target, '/') && return true
-    root_parts = split(replace(canonical_local_path(root), '\\' => '/'), '/'; keepempty = false)
-    from = joinpath(root, dirname(rel))
-    joined = _lexical_join(from, target)
-    length(joined) < length(root_parts) && return true
-    for (a, b) in zip(root_parts, joined)
-        a == b || return true
-    end
-    return false
-end
-
-"""Non-negative byte limit from `name`, or `default` when unset. Read at pack time."""
-function _ship_warn_limit(name::AbstractString, default::Integer)::Int
-    raw = get(ENV, name, nothing)
-    raw === nothing && return Int(default)
-    n = tryparse(Int, strip(raw))
-    if n === nothing || n < 0
-        throw(ArgumentError("$name must be a non-negative integer, got $(repr(raw))"))
-    end
-    return n
-end
-
-function _ship_dir_bytes(sizes::Vector{Tuple{Int, String}})::Vector{Pair{String, Int}}
-    acc = Dict{String, Int}()
-    for (sz, rel) in sizes
-        parts = split(rel, '/')
-        length(parts) < 2 && continue
-        prefix = ""
-        for part in parts[1:(end - 1)]
-            prefix = isempty(prefix) ? String(part) : string(prefix, "/", part)
-            acc[prefix] = get(acc, prefix, 0) + sz
-        end
-    end
-    listed = collect(acc)
-    sort!(listed; by = last, rev = true)
-    return listed
-end
-
-function _warn_ship_list_size!(total::Integer, sizes::Vector{Tuple{Int, String}}, limit::Integer)
-    total > limit || return nothing
-    sort!(sizes; by = first, rev = true)
-    n = min(10, length(sizes))
-    files = join((string(rel, " (", sz, ")") for (sz, rel) in sizes[1:n]), "\n  ")
-    dirs = _ship_dir_bytes(sizes)
-    nd = min(10, length(dirs))
-    dir_lines = nd == 0 ? "" : join((string(rel, " (", sz, ")") for (rel, sz) in dirs[1:nd]), "\n  ")
-    msg = "Warning: ship-tree send list is $total bytes (> $limit). Largest files:\n  $files\n"
-    if !isempty(dir_lines)
-        msg *= "Largest directories:\n  $dir_lines\n"
-    end
-    print_warn(msg)
-    return nothing
-end
-
-function _ship_bytes_and_files(root::AbstractString, rels::Vector{String})
-    file_limit = _ship_warn_limit(_SHIP_WARN_FILE_ENV, SHIP_FILE_WARN_BYTES)
-    total_limit = _ship_warn_limit(_SHIP_WARN_TOTAL_ENV, SHIP_WARN_TOTAL_BYTES_DEFAULT)
-    total = 0
-    nfiles = 0
-    sizes = Tuple{Int, String}[]
-    for rel in rels
-        p = joinpath(root, rel)
-        isfile(p) && !islink(p) || continue
-        sz = Int(filesize(p))
-        total += sz
-        nfiles += 1
-        push!(sizes, (sz, rel))
-        sz > file_limit && @warn "ship-tree: $rel is $(sz) bytes (> $file_limit bytes)"
-    end
-    _warn_ship_list_size!(total, sizes, total_limit)
-    return total, nfiles, sizes
-end
-
-function _ship_keep(want::Set{String}, root::AbstractString, path::AbstractString)::Bool
-    r = replace(relpath(String(path), root), '\\' => '/')
-    (isempty(r) || r == ".") && return true
-    r in want && return true
-    any(startswith(w, r * "/") for w in want) && return true
-    return false
-end
-
 function _pack_project_tree(
         local_root::AbstractString;
         allow_external_symlinks::Bool = false,
@@ -1110,35 +895,6 @@ function _probe_expanded_remote_root(host::AbstractString, remote_root::Abstract
     abs_root = _expand_remote_root_abs(host, remote_root)
     home = _remote_home(host; physical = true)
     return validate_expanded_remote_root(String(abs_root), String(home))
-end
-
-"""Deprecated probe kept for fixtures that still emit `__DSR_SHIP_SRC__`.
-
-Selection no longer uses lexical latest `runs/*/src`. Prefer
-[`resolve_source_selection`](@ref).
-"""
-function _remote_project_work_root(host::AbstractString, remote_root::AbstractString)::String
-    given = strip(String(remote_root))
-    isempty(given) && return given
-    abs_root = try
-        _probe_expanded_remote_root(host, given)
-    catch
-        given
-    end
-    rq = _remote_shell_path_word(abs_root)
-    script = """
-    # __DSR_SHIP_SRC__
-    if test -f $rq/Project.toml || test -f $rq/JuliaProject.toml; then
-      printf '%s\\n' $rq
-      exit 0
-    fi
-    printf '%s\\n' $rq
-    exit 0
-    """
-    code, out = _remote_shell_status(String(host), script)
-    code == 0 || return given
-    s = strip(out)
-    return isempty(s) ? given : s
 end
 
 """Resolve the remote work root via explicit ship id, local last-ship record, or git."""

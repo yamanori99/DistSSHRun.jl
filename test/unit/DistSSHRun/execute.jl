@@ -1326,6 +1326,66 @@ end
         end
     end
 
+    @testset "detached job id without job_id" begin
+        child_id(parent, extra) = DistSSHRun._detached_child_env(
+            parent, extra;
+            threads = 1, env_allow = nothing, env = nothing, launch_dir = pwd(), source = nothing,
+        ).env["DISTSSH_JOB_ID"]
+        run_a = Dict("DISTSSH_RUN_DIR" => "/tmp/run_a")
+        run_b = Dict("DISTSSH_RUN_DIR" => "/tmp/run_b")
+        id_a = child_id(Dict{String, String}(), run_a)
+        @test DistSSHRun._parse_kit_job_id(id_a) == id_a
+        @test id_a == DistSSHRun._auto_job_id("/tmp/run_a")
+        @test id_a != child_id(Dict{String, String}(), run_b)
+        # A run started inside another one gets its own id, not the outer one.
+        inside_a = Dict("DISTSSH_JOB_ID" => id_a, "DISTSSH_RUN_DIR" => "/tmp/run_a")
+        @test child_id(inside_a, run_b) == DistSSHRun._auto_job_id("/tmp/run_b")
+        @test child_id(Dict("DISTSSH_JOB_ID" => "q-1"), run_b) == "q-1"
+        @test child_id(inside_a, merge(run_b, Dict("DISTSSH_JOB_ID" => "q-2"))) == "q-2"
+    end
+
+    @testset "cancel! stops a worker that outlives a killed driver" begin
+        # SIGKILL leaves the driver no time to remove its worker, and the worker
+        # ignores the closed connection for as long as the item does not yield.
+        _with_tempdir() do proj
+            _write_job_with_distsshrun!(proj)
+            script = joinpath(proj, "job.jl")
+            worker_pid = joinpath(proj, "worker_pid")
+            write(
+                script, """
+                using Distributed
+                function main()
+                    pmap(1:1) do _
+                        write($(repr(worker_pid * ".tmp")), string(getpid()))
+                        mv($(repr(worker_pid * ".tmp")), $(repr(worker_pid)))
+                        t0 = time()
+                        while time() - t0 < 120
+                            GC.safepoint()
+                        end
+                    end
+                    return nothing
+                end
+                """
+            )
+            _, detached = _capture_detached_env_log() do
+                DistSSHRun.execute!(
+                    :drive,
+                    script, String[]; head_workers = 1,
+                    detached = true,
+                    project = proj,
+                    quiet = true
+                )
+            end
+            @test timedwait(() -> isfile(worker_pid), 120; pollint = 0.1) === :ok
+            pid = parse(Int, read(worker_pid, String))
+            kill(detached.process, Base.SIGKILL)
+            wait(detached.process)
+            @test DistSSHRun.kit_pid_alive(pid)
+            DistSSHRun.cancel!(detached; interrupt_grace = 0, grace = 1)
+            @test timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 10; pollint = 0.1) === :ok
+        end
+    end
+
     @testset ":go detached default stdio files" begin
         _with_tempdir() do proj
             _write_job_with_distsshrun!(proj)

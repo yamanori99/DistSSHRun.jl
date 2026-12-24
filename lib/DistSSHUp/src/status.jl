@@ -1,3 +1,4 @@
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Default juliaup channel from `juliaup status` (`*` row), or `nothing`."""
 function _juliaup_default_channel_from_status(status_out::AbstractString)::Union{Nothing, String}
     for line in split(status_out, '\n'; keepempty = false)

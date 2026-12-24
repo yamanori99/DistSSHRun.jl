@@ -599,6 +599,7 @@ function report_run_errors(result::DriveResult; io::IO = stderr)::Bool
     return report_run_errors(kit_run_result(result); io = io)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Build `drive` host specs from a [`WorkerPlan`](@ref)."""
 function drive_host_specs(plan::WorkerPlan)::Vector{String}
     return resolved_placement_tokens(plan)

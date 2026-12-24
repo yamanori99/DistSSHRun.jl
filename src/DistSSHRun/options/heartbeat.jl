@@ -7,8 +7,6 @@ const UNSAFE_MASTER_SILENCE_EXIT_ENV = "DISTSSH_UNSAFE_MASTER_SILENCE_EXIT"
 const UNSAFE_MASTER_SILENCE_EXIT_FLAG = "--unsafe-master-silence-exit"
 
 const _HEARTBEAT_DEADLINE_ENV = "DISTSSH_HEARTBEAT_DEADLINE_SEC"
-const _HEARTBEAT_INTERVAL_ENV = "DISTSSH_HEARTBEAT_INTERVAL_SEC"
-
 """Plain summary line when self-exit is off (also written to the kit log)."""
 const HEARTBEAT_SELF_EXIT_OFF_LINE =
     "Workers will not self-exit when the controller (master) is unresponsive."

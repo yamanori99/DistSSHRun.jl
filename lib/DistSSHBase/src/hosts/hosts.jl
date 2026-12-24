@@ -57,20 +57,6 @@ function throw_removed_local_flag(arg::AbstractString)
     )
 end
 
-function _placement_count_suffix(spec::AbstractString)::Tuple{String, Union{Nothing, Int}}
-    s = strip(String(spec))
-    if contains(s, ':')
-        parts = split(s, ':'; limit = 2)
-        n = try
-            parse(Int, parts[2])
-        catch
-            throw(ArgumentError("invalid count in $(repr(spec)); use NAME:N with integer N"))
-        end
-        return String(parts[1]), n
-    end
-    return s, nothing
-end
-
 """Format a machine placement token (`N*host` or bare host)."""
 function format_placement_token(
         role::Symbol,
@@ -126,24 +112,6 @@ function _ssh_hostpart_for_ipv6_check(dest::AbstractString)::String
         end
     end
     return rest
-end
-
-"""Host part of a placement endpoint (`user@host` or `host`, without `:port`)."""
-function _ssh_hostpart_for_placement(dest::AbstractString)::String
-    d = String(strip(dest))
-    at = findlast('@', d)
-    hostpart = at === nothing ? d : d[(at + 1):end]
-    hostpart = _ssh_hostpart_strip_remote_path(hostpart)
-    startswith(hostpart, "[") && return hostpart
-    _hostpart_looks_like_ipv6_literal(hostpart) && return hostpart
-    colon = findlast(':', hostpart)
-    colon === nothing && return hostpart
-    findnext(':', hostpart, colon + 1) !== nothing && return hostpart
-    port_str = hostpart[(colon + 1):end]
-    if tryparse(Int, port_str) === nothing
-        return hostpart
-    end
-    return hostpart[1:(colon - 1)]
 end
 
 function _hostpart_looks_like_ipv6_literal(hostpart::AbstractString)::Bool

@@ -1,25 +1,5 @@
 # Stale Distributed.jl worker cleanup (local + SSH)
 
-"""Regex patterns for Julia `Distributed.addprocs` worker command lines."""
-const JULIA_WORKER_PKILL_PATTERNS = ("julia.*--worker", "julia.*--bind-to")
-
-"""
-Kill local Julia worker processes matching [`JULIA_WORKER_PKILL_PATTERNS`](@ref).
-
-Used only by legacy paths. `setup cleanup` is job-scoped (`--job-id`). `drive` does not call
-this: local workers are torn down with `rmprocs`. `pkill -f` may match its own
-argv (patterns contain `--worker` / `--bind-to`); exit status is ignored.
-"""
-function _pkill_local_julia_workers!()
-    for pattern in JULIA_WORKER_PKILL_PATTERNS
-        try
-            run(pipeline(Cmd(["pkill", "-9", "-f", pattern]); stdout = devnull, stderr = devnull))
-        catch
-        end
-    end
-    return nothing
-end
-
 """Return whether a trivial `ssh YourHost true` succeeds."""
 function _remote_ssh_ok(host::String)::Bool
     try
@@ -36,35 +16,6 @@ function _remote_ssh_ok(host::String)::Bool
         _rethrow_missing_host_tool(e)
         return false
     end
-end
-
-"""
-Kill stale Julia workers on `host` via SSH.
-
-Runs one `pkill` per pattern in separate SSH sessions. A single remote shell line
-`pkill -f 'julia.*--worker'; pkill …; true` is unsafe: `pkill -f` regex matches its
-own argv and SIGKILLs the session before `true` (ssh exit 255, drive shows
-`(unavailable)` even though the host is reachable).
-
-Returns `false` only when SSH itself fails; `true` when the host was reached and
-cleanup was attempted (including no matching processes).
-"""
-function _pkill_remote_julia_workers!(host::String)::Bool
-    if !_remote_ssh_ok(host)
-        return false
-    end
-    for pattern in JULIA_WORKER_PKILL_PATTERNS
-        inner = "pkill -9 -f $(posix_quote(pattern))"
-        try
-            run_ssh(
-                pipeline(_host_sync_remote_shell_cmd(host, inner); stdout = devnull, stderr = devnull);
-                wait = true,
-            )
-        catch e
-            _rethrow_missing_host_tool(e)
-        end
-    end
-    return true
 end
 
 # Visible on worker / go-slot argv so `pkill -f` can be run-scoped (see `cancel!`).
@@ -499,6 +450,7 @@ function _toml_parse_failed(e)::Bool
     return e isa Base.TOML.ParserError || e isa TOML.ParserError
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Warn about a lock or path source that git sync would not ship.
 

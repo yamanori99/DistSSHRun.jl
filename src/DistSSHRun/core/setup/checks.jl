@@ -1,5 +1,3 @@
-check_ssh(host::String)::Bool = probe_setup_ssh(host) === nothing
-
 """Per-host `setup check` failure. `:progress` prefixes the host; `:verbose` keeps the host heading."""
 function _fail_host(host::AbstractString, msg)
     return fail(kit_output_detail() ? string(msg) : "$(String(host)): $msg")
@@ -308,6 +306,7 @@ function _project_deps_probe_expr(path_specs::Vector{_PathProbeSpec})::String
     """
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Return `nothing` when project deps resolve, else a short error string.
 Runs `julia --project=… -e …` (local).

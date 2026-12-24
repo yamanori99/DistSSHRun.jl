@@ -1,20 +1,5 @@
 # Argument parsing for `hostinfo` (facts; no worker-count estimate).
 
-function _absorb_parent_hosts!(hosts::Vector{String}, include_parent::Bool)::Bool
-    kept = String[]
-    inc = include_parent
-    for h in hosts
-        if is_parent_host_name(h)
-            inc = true
-        else
-            push!(kept, h)
-        end
-    end
-    empty!(hosts)
-    append!(hosts, kept)
-    return inc
-end
-
 function _hostinfo_parsed(;
         show_help::Bool,
         show_version::Bool,
@@ -33,6 +18,7 @@ function _hostinfo_parsed(;
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function show_hostinfo_usage(; io::IO = stdout)
     print_help_chrome(cli_heading("hostinfo"); io = io)
     print_help_lines(
@@ -73,6 +59,7 @@ function show_hostinfo_usage(; io::IO = stdout)
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function parse_hostinfo_args(args::Vector{String}; env::ProcessEnv = snapshot_process_env())
     _reject_unknown_cli_options(
         args,

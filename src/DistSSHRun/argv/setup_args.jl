@@ -272,6 +272,7 @@ function _setup_set_mode!(
     return next, String(shown)
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_process_env())
     # Unknown options fail before `--help` and before any other flag is applied.
     _reject_unknown_cli_options(
@@ -445,5 +446,7 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 show_usage(; io::IO = stdout) = show_requirements(; io)
+# jetls: expect-next=binding/unused/global -- only tests use it
 setup_help_text()::String = sprint(io -> show_requirements(; io))
