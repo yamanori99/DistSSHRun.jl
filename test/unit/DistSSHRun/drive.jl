@@ -909,6 +909,23 @@ end
         end
     end
 
+    @testset "a worker exit counts as Ctrl-C only after one" begin
+        gone = DistSSHRun.Distributed.ProcessExitedException(2)
+        remote = DistSSHRun.Distributed.RemoteException(2, CapturedException(gone, []))
+        delivered = DistSSHRun._MAIN_SIGINT_DELIVERED
+        before = delivered[]
+        try
+            delivered[] = false
+            @test !DistSSHRun._interruptish(gone)
+            delivered[] = true
+            @test DistSSHRun._interruptish(gone)
+            @test DistSSHRun._interruptish(CompositeException([ErrorException("x"), remote]))
+            @test !DistSSHRun._interruptish(ErrorException("x"))
+        finally
+            delivered[] = before
+        end
+    end
+
     @testset "init delay" begin
         @test DistSSHRun._drive_init_delay_sec(; ssh = false) == 0.0
         withenv("DISTSSH_INIT_DELAY_SEC" => nothing) do

@@ -33,6 +33,10 @@ const _MAIN_SIGINT_INSTALLED = Ref(false)
 const _MAIN_SIGINT_TASK = Ref{Any}(nothing)
 const _MAIN_SIGINT_ASYNC = Ref{Any}(nothing)
 const _MAIN_HANDLE = Ref{Ptr{Cvoid}}(C_NULL)
+const _MAIN_SIGINT_DELIVERED = Ref(false)
+# The worker interrupt sent when `main` did not end soon after the first Ctrl-C.
+const _WORKER_INTERRUPT_TASK = Ref{Union{Nothing, Task}}(nothing)
+const _WORKER_INTERRUPT_SENT = Ref(false)
 const _POOL_SIGINT_BLOCKED = Ref(false)
 const _SECOND_WATCH_STARTED = Ref(false)
 const _SAVED_SIGINT_EPISODE = Ref{Any}(nothing)
@@ -165,12 +169,25 @@ function _caller_token_cancelled()::Bool
     end
 end
 
+"""True when `e` says that a worker process ended, wrappers opened."""
+function _is_worker_exit(e)::Bool
+    e isa Distributed.ProcessExitedException && return true
+    e isa LoadError && return _is_worker_exit(e.error)
+    e isa TaskFailedException && return _is_worker_exit(e.task.exception)
+    e isa CompositeException && return any(_is_worker_exit, e.exceptions)
+    e isa CapturedException && return _is_worker_exit(e.ex)
+    e isa RemoteException && return _is_worker_exit(e.captured)
+    return false
+end
+
 """
 Ctrl-C, including a worker `RemoteException` raised while this task's
 token is already cancelled (the worker observed the press first).
+Also a worker that ended after `main` got Ctrl-C: SIGINT stops an idle worker.
 """
 function _interruptish(e)::Bool
     is_sigint(e) && return true
+    _MAIN_SIGINT_DELIVERED[] && _is_worker_exit(e) && return true
     _caller_token_cancelled() || return false
     return isstructtype(typeof(e)) && hasfield(typeof(e), :captured)
 end
@@ -204,6 +221,8 @@ end
 
 # Installed only after the first interrupt. `kill` + `write` + `_exit` (no alloc).
 function _second_sigint_handler(_signum::Cint)::Cvoid
+    # Not armed: the call from `_second_sigint_cfun` that compiles this.
+    _SECOND_SIGINT_ARMED[] || return
     _kill_second_sigint_local_workers_signal_safe!()
     bytes = _SECOND_SIGINT_BYTES
     if !isempty(bytes)
@@ -223,6 +242,9 @@ function _second_sigint_cfun()::Ptr{Cvoid}
     ptr = _SECOND_SIGINT_CFUN[]
     ptr == C_NULL || return ptr
     ptr = @cfunction(_second_sigint_handler, Cvoid, (Cint,))
+    # Julia compiles a `@cfunction` on its first call. Inside a signal that
+    # deadlocks when the interrupted thread is compiling, so call it here.
+    _SECOND_SIGINT_ARMED[] || ccall(ptr, Cvoid, (Cint,), Cint(2))
     _SECOND_SIGINT_CFUN[] = ptr
     return ptr
 end
@@ -302,6 +324,7 @@ end
 
 function _arm_second_sigint!()
     _SECOND_SIGINT_ARMED[] && return nothing
+    isdefined(Base, :CANCEL_TOKEN) || _second_sigint_cfun()
     _fill_second_sigint_local_kill_list!()
     empty!(_SECOND_SIGINT_BYTES)
     append!(_SECOND_SIGINT_BYTES, codeunits(_second_sigint_message()))
@@ -365,10 +388,55 @@ function _block_helper_sigint!()
     return nothing
 end
 
-function _deliver_main_sigint(_cond)
+# How long `main` may take to end after the first Ctrl-C before the workers get
+# it too. The exception takes about 1 s to reach the `catch` of the frame when
+# that path is compiled for the first time (Julia 1.14.0-rc1). An earlier SIGINT
+# reached workers that were not in the item yet, and its `catch` did not run.
+# Not a public setting.
+const _MAIN_SIGINT_ACCEPT_S = 2.0
+
+"""
+Interrupt the workers when `main` has not ended [`_MAIN_SIGINT_ACCEPT_S`](@ref)
+after the first Ctrl-C.
+
+`pmap` hands items out with `put!`. When that `put!` is interrupted, `asyncmap`
+in Base fetches every running item before it rethrows, so `main` sees Ctrl-C
+only once those items end. Interrupting the workers ends them. A worker can
+lose that SIGINT to a task of Distributed instead of the item. When `main`
+still waits after the workers had their time to save state, they are removed,
+which ends its wait. `main` itself is not interrupted again: it may be saving.
+"""
+function _interrupt_workers_if_main_waits!(cond)
+    _WORKER_INTERRUPT_TASK[] === nothing || return nothing
+    _WORKER_INTERRUPT_TASK[] = @async begin
+        sleep(_MAIN_SIGINT_ACCEPT_S)
+        if _MAIN_SIGINT_ASYNC[] === cond && !_SECOND_SIGINT_ARMED[]
+            _WORKER_INTERRUPT_SENT[] = true
+            _interrupt_drive_workers!()
+            if _MAIN_SIGINT_ASYNC[] === cond && !_SECOND_SIGINT_ARMED[]
+                _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+Wait for the interrupt that [`_interrupt_workers_if_main_waits!`](@ref) sent.
+`false` at once when it has sent none, so the caller has to.
+"""
+function _wait_sent_worker_interrupt!()::Bool
+    _WORKER_INTERRUPT_SENT[] || return false
+    task = _WORKER_INTERRUPT_TASK[]
+    task === nothing || wait(task)
+    return true
+end
+
+function _deliver_main_sigint(cond)
     task = _MAIN_SIGINT_TASK[]
     task isa Task || return nothing
     istaskdone(task) && return nothing
+    _MAIN_SIGINT_DELIVERED[] = true
     try
         schedule(task, InterruptException(); error = true)
     catch
@@ -377,6 +445,7 @@ function _deliver_main_sigint(_cond)
         catch
         end
     end
+    _interrupt_workers_if_main_waits!(cond)
     return nothing
 end
 
@@ -418,6 +487,12 @@ function _main_sigint_cfun()::Ptr{Cvoid}
     ptr = _MAIN_SIGINT_CFUN[]
     ptr == C_NULL || return ptr
     ptr = @cfunction(_main_sigint_handler, Cvoid, (Cint,))
+    # Compiled here and not inside the signal, as in `_second_sigint_cfun`.
+    probe = Base.AsyncCondition()
+    _MAIN_HANDLE[] = probe.handle
+    ccall(ptr, Cvoid, (Cint,), Cint(2))
+    _MAIN_HANDLE[] = C_NULL
+    close(probe)
     _MAIN_SIGINT_CFUN[] = ptr
     return ptr
 end
@@ -429,11 +504,16 @@ function _install_main_task_sigint!()
     _MAIN_SIGINT_INSTALLED[] && return nothing
     _block_helper_sigint!()
     _unblock_this_thread_sigint!()
+    handler = _main_sigint_cfun()
+    _second_sigint_cfun()
+    _WORKER_INTERRUPT_TASK[] = nothing
+    _WORKER_INTERRUPT_SENT[] = false
+    _MAIN_SIGINT_DELIVERED[] = false
     _MAIN_SIGINT_TASK[] = current_task()
     cond = Base.AsyncCondition(_deliver_main_sigint)
     _MAIN_SIGINT_ASYNC[] = cond
     _MAIN_HANDLE[] = cond.handle
-    old = ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _main_sigint_cfun())
+    old = ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), handler)
     if old == _SIG_ERR
         _MAIN_HANDLE[] = C_NULL
         _MAIN_SIGINT_TASK[] = nothing

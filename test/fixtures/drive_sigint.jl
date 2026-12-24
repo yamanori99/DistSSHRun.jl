@@ -33,7 +33,7 @@ function main()
             touch(pmap_marker)
             sleep(120)
             1
-        end, 1:nworkers()
+        end, 1:(parse(Int, get(ENV, "DISTSSH_TEST_ITEMS_PER_WORKER", "1")) * nworkers())
     )
     return nothing
 end

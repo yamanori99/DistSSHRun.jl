@@ -646,7 +646,8 @@ function _teardown_drive_workers_after_run!(drive_atexit_cleanup)
     if _drive_was_interrupted()
         writeln_both("\nInterrupted. Cleaning up workers...")
         flush(stdout)
-        _interrupt_drive_workers!()
+        # A second SIGINT would hit a worker that is still saving its state.
+        _wait_sent_worker_interrupt!() || _interrupt_drive_workers!()
     end
     drive_atexit_cleanup !== nothing && drive_atexit_cleanup()
     _drive_was_interrupted() && _retire_distributed_gc_task!()
