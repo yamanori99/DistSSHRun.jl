@@ -28,6 +28,7 @@ function _git_run_detail(args::Vector{String})
     end
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function git_push_project!(project::AbstractString)::Bool
     return _git_run_detail(["-C", String(project), "push"]).ok
 end

@@ -75,10 +75,12 @@ function user_env_table()::Vector{EnvRow}
     return rows
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function user_env_names()::Set{String}
     return Set{String}(row.name for row in user_env_table())
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 function generated_env_options_markdown()::String
     io = IOBuffer()
     println(io, "# [Run options (generated from the option table)](@id Options)")

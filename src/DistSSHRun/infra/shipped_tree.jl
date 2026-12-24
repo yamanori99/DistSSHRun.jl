@@ -28,12 +28,6 @@ function _deploy_content_file_digests(rec::Union{Nothing, AbstractDict})::Vector
     return rows
 end
 
-function _digest_rows_from_pack(pack::DistSSHShip.Shipment)::Vector{Any}
-    return Any[
-        Dict{String, Any}("path" => p, "blob" => h) for (p, h) in pack.content_file_digests
-    ]
-end
-
 """Ship-equivalent `content_tree_hash` for verify on `root` (controller send list vs worker tree)."""
 function _verify_content_tree_hash(root::AbstractString, site::AbstractString)::String
     if site == "controller"
@@ -269,14 +263,6 @@ function verify_workers_shipped_trees!()
     return nothing
 end
 public verify_workers_shipped_trees!
-
-function _verify_worker_shipped_tree!(rec)
-    proj = Base.active_project()
-    proj === nothing && error("worker has no active project for shipped-tree verify")
-    root = isfile(proj) ? dirname(String(proj)) : String(proj)
-    assert_shipped_tree_matches_record!(root, rec; site = "worker")
-    return nothing
-end
 
 """At job end, warn once when the controller project tree drifted from the deploy record."""
 function note_controller_shipped_tree_drift!(project::AbstractString)

@@ -283,6 +283,7 @@ function _read_ssh(argv::AbstractVector{<:AbstractString})::String
     return String(take!(out_buf))
 end
 
+# jetls: expect-next=binding/unused/global -- DistSSHQueue uses it
 """`--` then `host`, then `args`. A name that starts with `-` is rejected."""
 function _ssh_host_args(host::AbstractString, args::AbstractString...)::Vector{String}
     dest = validate_ssh_host(host)
@@ -759,6 +760,7 @@ function posix_quote(word::AbstractString)::String
     end
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """[`posix_quote`](@ref). Callers use `posix_quote`."""
 function _remote_sh_quote(word::AbstractString)::String
     return posix_quote(word)
@@ -1080,6 +1082,7 @@ function resolve_host_path_abs(
     return resolve_remote_abs_path_on_host(h, mapped)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Absolute project root for `addprocs` on `host`.
 
@@ -1151,6 +1154,7 @@ end
 
 # Remote resource detection (same probe as collect_host_facts; missing is nothing).
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Get total memory (GB) for a remote host via SSH."""
 function get_remote_total_gb(host::String)
     facts = collect_host_facts(host)
@@ -1159,6 +1163,7 @@ function get_remote_total_gb(host::String)
     return Float64(facts.total_memory_bytes) / 1024^3
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Get CPU core count for a remote host via SSH."""
 function get_remote_nproc(host::String)
     facts = collect_host_facts(host)
@@ -1187,6 +1192,7 @@ function ensure_remote_abs_path(
     return resolve_remote_abs_path_on_host(String(host), path)
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """
 Map remote absolute path under `remote_repo` to the same repo-relative path under `local_repo`.
 
@@ -1531,12 +1537,14 @@ function remote_layout_path(
     return ld
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Julia argv for a test SSH `.jl` double (`--compile=min`)."""
 function _test_double_julia_argv(script::AbstractString)::Vector{String}
     julia = joinpath(Sys.BINDIR, Base.julia_exename())
     return [julia, "--startup-file=no", "--compile=min", abspath(script)]
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """ENV for an injected test SSH Julia child (see `test/support/subprocess.jl`)."""
 function _fake_double_child_julia_env()::Dict{String, String}
     skip = Set(("JULIA_PROJECT", "JULIA_LOAD_PATH"))
@@ -1580,6 +1588,7 @@ function _posix_shell_cache_key(host::AbstractString)::String
     return string(strip(String(host)), '\0', join(ssh_opts(), '\0'))
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Drop cached POSIX login-shell passes (`host=nothing` → all hosts)."""
 function _clear_remote_posix_shell_cache!(host::Union{Nothing, AbstractString} = nothing)
     lock(_REMOTE_POSIX_SHELL_LOCK) do

@@ -121,6 +121,7 @@ const _SNAP_KEYS = (
 
 # `install` is optional. A Julia that is not under a `julia-*` directory omits it.
 # The other keys stay required so a partial snapshot is still an error.
+# jetls: expect-next=binding/unused/global -- only tests use it
 function _julia_install_name(bindir::AbstractString)::Union{Nothing, String}
     path = String(bindir)
     (isempty(path) || !isabspath(path)) && return nothing

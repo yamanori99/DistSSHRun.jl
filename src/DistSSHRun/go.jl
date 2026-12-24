@@ -90,24 +90,10 @@ end
 
 const _GO_IO_LOCK = ReentrantLock()
 
-_go_is_parent_host(host_name::AbstractString)::Bool = is_parent_host_name(host_name)
-
 """Sanitize a host name for use as a directory component."""
 function _go_sanitize_label(raw::AbstractString)::String
     s = replace(String(raw), r"[^A-Za-z0-9._@+-]+" => "_")
     return isempty(s) ? "host" : s
-end
-
-"""True when a go token looks like a misspelling of `parent`."""
-function _go_local_host_typo_hint(host_name::AbstractString)::Union{Nothing, String}
-    h = lowercase(String(host_name))
-    h in (
-        "lacal", "loacl", "locahost", "locl",
-        "parenthos", "parnthost", "parent",
-        "masterhost", "masterhos", "materhost",
-    ) &&
-        return "did you mean parent?"
-    return nothing
 end
 
 """
@@ -1485,7 +1471,7 @@ function _go_run!(
             )
         finally
             # A throw after ship-tree registered hash tasks (for example
-            # `instantiate_after_ship!`) never reaches the awaits above.
+            # the remote instantiate) never reaches the awaits above.
             try
                 await_declared_input_hashes!()
             finally

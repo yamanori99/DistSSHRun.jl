@@ -18,13 +18,6 @@ function _posix(path::AbstractString)::String
     return replace(String(path), '\\' => '/')
 end
 
-function _under_home(dir::AbstractString, home::AbstractString)::Bool
-    d = _posix(abspath(dir))
-    h = _posix(abspath(home))
-    d == h && return true
-    return startswith(d, h * "/")
-end
-
 """`Base.current_project(dir)`, including the stop at `homedir()`."""
 function _current_project_file(dir::AbstractString)::Union{Nothing, String}
     return DistSSHBase.current_project_file(dir)
