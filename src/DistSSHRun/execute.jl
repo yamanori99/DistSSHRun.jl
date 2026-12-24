@@ -2468,8 +2468,11 @@ bounded by the SSH connect timeout and uses `ServerAliveInterval=5` and
 and should be small. Checkpoint large state during the run, to a temporary
 file, then rename it. A 1 GiB write in 0.4–0.7 seconds on one Mac mini is
 a lower bound. On Julia 1.13 a second Ctrl-C forces the driver out of that
-cleanup. On Julia 1.13, a driver waiting in `pmap` ignores SIGINT, so this
-wait runs out and SIGTERM stops it. With the defaults that is 30 seconds
+cleanup. On builds without `Base.CANCEL_TOKEN`, `pmap` holds SIGINT back
+until its running items end. When `main` has not ended after 2 seconds, the
+driver sends the workers SIGINT, and after the 3 second settle it removes
+them, which ends that wait. When the driver outlives `interrupt_grace`,
+SIGTERM stops it. With the defaults the longest wait is 30 seconds
 plus `grace` (10) plus one second after SIGKILL, about 41 seconds, and
 then the tagged worker reap below. A
 process-group SIGINT, as from a terminal Ctrl-C, also misses that path on
