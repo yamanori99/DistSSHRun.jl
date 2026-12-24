@@ -47,6 +47,14 @@ using Test
             @test occursin("Usage", err)
             @test occursin("julia -m DistSSHRun <command>", err)
         end
+        # A missing script is a runtime failure for both commands (docs/src/cli.md).
+        let missing = joinpath(tempdir(), "distssh_no_such_script.jl")
+            for args in (["go", "--head-slots", "1", missing], ["drive", "--head-workers", "1", missing])
+                code, _, err = _main_capture(args)
+                @test code == 1
+                @test occursin("cript not found: $missing", err)
+            end
+        end
         # Unknown first token must fail, not exit 0.
         let (code, _, err) = _main_capture(["bogus"])
             @test code == 2

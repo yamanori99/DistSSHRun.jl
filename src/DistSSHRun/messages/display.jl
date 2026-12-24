@@ -337,6 +337,19 @@ function _report_manifest_refusal(e; io::IO = stderr)::Bool
     return true
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
+"""
+Print a missing `go` script on stderr and return true.
+
+Other errors return false so the caller can rethrow them.
+"""
+function _report_go_script_missing(e; io::IO = stderr)::Bool
+    e isa ArgumentError || return false
+    startswith(e.msg, "script not found: ") || return false
+    print_cli_error(e.msg; io = io)
+    return true
+end
+
 """Whether `msg` is an output-directory refusal from `_prepare_output_dir!`."""
 function _cli_output_dir_refusal_message(msg::AbstractString)::Bool
     body = String(msg)
