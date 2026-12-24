@@ -87,6 +87,10 @@ function go_main()::Cint
                 if DistSSHRun._report_manifest_refusal(e)
                     return Cint(1)
                 end
+                # A missing file is a runtime failure, as in `drive` (docs/src/cli.md).
+                if DistSSHRun._report_go_script_missing(e)
+                    return Cint(1)
+                end
                 if DistSSHRun._report_output_dir_refusal(e)
                     return Cint(1)
                 end
