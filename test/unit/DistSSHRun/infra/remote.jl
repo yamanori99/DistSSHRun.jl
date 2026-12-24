@@ -317,8 +317,9 @@ end
 
     @testset "tagged pkill pattern does not match its own command" begin
         raw = DistSSHRun.kit_job_pkill_pattern("job.1")
-        safe = DistSSHRun._pkill_regex_no_self(raw)
-        @test safe == "[d]istsshkit-job:job.1"
+        safe = DistSSHRun._kit_job_pkill_regex("job.1")
+        id_chars = "A-Za-z0-9._:@+-"
+        @test safe == "(^|[^$(id_chars)])[d]istsshkit-job:job\\.1([^$(id_chars)]|\$)"
         cmd = DistSSHRun._remote_tagged_pkill_sh("job.1")
         @test occursin(safe, cmd)
         @test !occursin(Regex(safe), cmd)
@@ -335,6 +336,78 @@ end
                 )
             )
             @test Int(proc.exitcode) == 1
+        end
+    end
+
+    @testset "tagged pkill matches one job id" begin
+        drive(id) = "julia --worker --eval=#distsshkit-job:$(id)"
+        drive_mid(id) = "$(drive(id)) --bind-to 127.0.0.1"
+        go(id) = "julia -L /p/slot/distsshkit-job:$(id) -L /p/slot/x.jl job.jl"
+        go_shell(id) = "sh -c printf '%s\\n' '#distsshkit-job:$(id)' > '/p/slot/distsshkit-job:$(id)' && julia"
+        shapes = (drive, drive_mid, go, go_shell)
+        cases = (
+            ("exp1", ("exp10", "exp1-b", "exp1:x", "exp1.b", "exp1+", "aexp1", "x-exp1")),
+            ("exp.b", ("expAb",)),
+            ("a+b", ("aab", "ab")),
+            ("b", ("distsshkit-job:b", "a:distsshkit-job:b")),
+        )
+        for (id, others) in cases
+            # The pattern `pkill` gets, after the remote shell removes the quotes.
+            re = Regex(last(Base.shell_split(DistSSHRun._remote_tagged_pkill_sh(id))))
+            for shape in shapes
+                @test occursin(re, shape(id))
+                for other in others
+                    @test !occursin(re, shape(other))
+                end
+            end
+        end
+        # The delimiter and the id check agree on every ASCII character.
+        accepts(c) =
+        try
+            DistSSHRun._parse_kit_job_id("a$(c)a") == "a$(c)a"
+        catch e
+            e isa ArgumentError || rethrow()
+            false
+        end
+        ends_id = Regex("^[^$(DistSSHRun._KIT_JOB_ID_CHARS)]\$")
+        for c in Char(0x01):Char(0x7f)
+            @test accepts(c) != occursin(ends_id, string(c))
+        end
+        for bad in ("", "a b", "a'b", "a|b", "a*")
+            @test_throws ArgumentError DistSSHRun._kit_job_pkill_regex(bad)
+            @test_throws ArgumentError DistSSHRun._remote_tagged_pkill_sh(bad)
+        end
+    end
+
+    # Real processes and the platform's own `pgrep`, because `pkill` reads a
+    # POSIX ERE and the cases above use PCRE.
+    @testset "tagged pgrep finds only its own job" begin
+        if Sys.which("pgrep") !== nothing
+            tag = string("t", getpid(), "x")
+            procs = Dict{String, Base.Process}()
+            try
+                for id in ("$(tag)1", "$(tag)10", "$(tag)1-b", "$(tag).b", "$(tag)Ab", "$(tag)a+b")
+                    for (shape, arg) in (
+                            ("drive", "--eval=#distsshkit-job:$(id)"),
+                            ("go", "/p/slot/distsshkit-job:$(id)"),
+                        )
+                        cmd = Cmd(["sh", "-c", "read -r _", "sh", arg, "tail"])
+                        procs["$(id) $(shape)"] = open(cmd, "w", devnull)
+                    end
+                end
+                for id in ("$(tag)1", "$(tag).b", "$(tag)a+b")
+                    want = sort!([Int(getpid(procs["$(id) $(s)"])) for s in ("drive", "go")])
+                    pattern = last(Base.shell_split(DistSSHRun._remote_tagged_pkill_sh(id)))
+                    found() = sort!(DistSSHRun._pgrep_pattern_pids(pattern))
+                    timedwait(() -> found() == want, 10.0; pollint = 0.05)
+                    @test found() == want
+                end
+            finally
+                for proc in values(procs)
+                    close(proc.in)
+                    wait(proc)
+                end
+            end
         end
     end
 
