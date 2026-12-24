@@ -92,6 +92,7 @@ function read_toml_host_entries(path::AbstractString; surface::Symbol = :cli)::V
     return out
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Per-host Distributed bind overrides from a TOML hosts file (`dest` => `bind`)."""
 function read_toml_host_bind_overrides(
         path::AbstractString;

@@ -326,6 +326,7 @@ function juliaup_status_lines(
     return DistSSHUp.juliaup_status_lines(host; channel = channel, strict = strict)
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 """
 Run one juliaup verb on each target.
 

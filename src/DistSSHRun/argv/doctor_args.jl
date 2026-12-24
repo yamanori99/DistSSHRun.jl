@@ -123,5 +123,7 @@ function parse_doctor_args(args::Vector{String}; env::ProcessEnv = snapshot_proc
     )
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 show_doctor_usage(; io::IO = stdout) = show_doctor_requirements(; io)
+# jetls: expect-next=binding/unused/global -- only tests use it
 doctor_help_text()::String = sprint(io -> show_doctor_requirements(; io))

@@ -94,6 +94,7 @@ function _up_absorb_host!(hosts::Vector{String}, arg::AbstractString)
     return nothing
 end
 
+# jetls: expect-next=binding/unused/global -- src/cli uses it
 function parse_up_args(args::Vector{String}; env::ProcessEnv = snapshot_process_env())
     cli_session, args = peel_shared_cli_flags(args; env = env)
     verb = ""
@@ -149,4 +150,5 @@ function parse_up_args(args::Vector{String}; env::ProcessEnv = snapshot_process_
     )
 end
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 up_help_text()::String = sprint(io -> show_up_usage(; io))

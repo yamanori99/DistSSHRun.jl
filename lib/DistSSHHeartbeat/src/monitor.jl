@@ -2,6 +2,7 @@
 
 _master_alive(last_pong::Real, deadline::Real, now::Real = time()) = (now - last_pong) <= deadline
 
+# jetls: expect-next=binding/unused/global -- only tests use it
 """Prober + watchdog. `ping` / `clock` / `on_dead` are injectable.
 
 Stay on the default thread (`@async`). Do not move this to `:interactive`:
