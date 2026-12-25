@@ -28,10 +28,11 @@ function main()
     # Captured here so a local worker can touch it. `main_started` is written
     # before `pmap` schedules anything.
     pmap_marker = joinpath(@__DIR__, "pmap_entered")
+    item_s = parse(Float64, get(ENV, "DISTSSH_TEST_ITEM_SECONDS", "120"))
     pmap(
         _ -> begin
             touch(pmap_marker)
-            sleep(120)
+            sleep(item_s)
             1
         end, 1:(parse(Int, get(ENV, "DISTSSH_TEST_ITEMS_PER_WORKER", "1")) * nworkers())
     )

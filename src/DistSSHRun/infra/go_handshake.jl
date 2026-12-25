@@ -204,11 +204,19 @@ function go_handshake_report_frame(nonce::AbstractString)::String
     return _go_handshake_frame_line(encode_loaded_wire_report(slots), nonce)
 end
 
+"""
+Read `io` up to the slot's report frame and return its payload.
+
+Other lines go to `log_io`. The frame does not: it is not output of the script.
+The loader prints a newline before the frame, so an empty line right before it
+is left out too.
+"""
 function _go_handshake_read_frame(
         io::IO,
         nonce::AbstractString,
         log_io::Union{Nothing, IO} = nothing,
     )::String
+    held_empty = false
     while !eof(io)
         line = try
             readline(io)
@@ -217,11 +225,19 @@ function _go_handshake_read_frame(
             rethrow()
         end
         line === nothing && break
-        _go_handshake_log_line!(log_io, line)
-        wire = _parse_go_handshake_frame(line, nonce)
-        wire === nothing && continue
-        return wire
+        wire = try
+            _parse_go_handshake_frame(line, nonce)
+        catch
+            # A bad frame stays in the log: it is the evidence.
+            _go_handshake_log_line!(log_io, line)
+            rethrow()
+        end
+        wire === nothing || return wire
+        held_empty && _go_handshake_log_line!(log_io, "")
+        held_empty = isempty(line)
+        held_empty || _go_handshake_log_line!(log_io, line)
     end
+    held_empty && _go_handshake_log_line!(log_io, "")
     throw(LoadedCodeMismatchError(LoadedMismatchKind.probe_failed, "", "go handshake: no report frame before EOF"))
 end
 

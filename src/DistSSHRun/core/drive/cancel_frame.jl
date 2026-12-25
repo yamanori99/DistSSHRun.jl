@@ -396,24 +396,61 @@ end
 const _MAIN_SIGINT_ACCEPT_S = 2.0
 
 """
+End the wait for items that never come, after `pmap` or `asyncmap` in `main`
+got Ctrl-C.
+
+The interrupted `put!` in `iterate(::Base.AsyncCollector)` fetches its item tasks
+without closing their channel. An item that ends normally leaves its task waiting
+for the next one, so that `fetch` never returns, with or without workers. Closing
+the channel ends the tasks, and Base rethrows the interrupt. Base has no public way
+to reach the channel, so this reads the task that `main` waits for. Only that
+`fetch` waits for an item task while the channel is open: a normal end closes it first.
+"""
+function _close_interrupted_asyncmap!(main::Task)::Bool
+    waiting_in = main.queue
+    waiting_in === nothing && return false
+    for t in ccall(:jl_live_tasks, Any, ())::Vector{Any}
+        t isa Task && !istaskdone(t) || continue
+        done = t.donenotify
+        done isa Base.ThreadSynchronizer && done.waitq === waiting_in || continue
+        body = t.code
+        parentmodule(typeof(body)) === Base && hasfield(typeof(body), :chnl) || return false
+        chnl = getfield(body, :chnl)
+        chnl isa Channel && isopen(chnl) || return false
+        close(chnl)
+        return true
+    end
+    return false
+end
+
+"""
 Interrupt the workers when `main` has not ended [`_MAIN_SIGINT_ACCEPT_S`](@ref)
 after the first Ctrl-C.
 
 `pmap` hands items out with `put!`. When that `put!` is interrupted, `asyncmap`
 in Base fetches every running item before it rethrows, so `main` sees Ctrl-C
-only once those items end. Interrupting the workers ends them. A worker can
+only once those items end, and only if [`_close_interrupted_asyncmap!`](@ref)
+closed their channel. Interrupting the workers ends long items. A worker can
 lose that SIGINT to a task of Distributed instead of the item. When `main`
 still waits after the workers had their time to save state, they are removed,
 which ends its wait. `main` itself is not interrupted again: it may be saving.
 """
 function _interrupt_workers_if_main_waits!(cond)
     _WORKER_INTERRUPT_TASK[] === nothing || return nothing
+    main = _MAIN_SIGINT_TASK[]
+    main isa Task || return nothing
+    waits() = _MAIN_SIGINT_ASYNC[] === cond && !_SECOND_SIGINT_ARMED[]
     _WORKER_INTERRUPT_TASK[] = @async begin
-        sleep(_MAIN_SIGINT_ACCEPT_S)
-        if _MAIN_SIGINT_ASYNC[] === cond && !_SECOND_SIGINT_ARMED[]
+        # `main` reaches the wait only after it has run again.
+        timedwait(_MAIN_SIGINT_ACCEPT_S; pollint = 0.1) do
+            waits() || return true
+            _close_interrupted_asyncmap!(main)
+            return false
+        end
+        if waits()
             _WORKER_INTERRUPT_SENT[] = true
             _interrupt_drive_workers!()
-            if _MAIN_SIGINT_ASYNC[] === cond && !_SECOND_SIGINT_ARMED[]
+            if waits()
                 _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
             end
         end

@@ -553,6 +553,29 @@ using Dates
         end
     end
 
+    @testset "the handshake frame stays out of the slot log" begin
+        nonce = "n1"
+        frame = DistSSHRun._go_handshake_frame_line("payload", nonce)
+        function read_frame(text)
+            log = IOBuffer()
+            wire = DistSSHRun._go_handshake_read_frame(IOBuffer(text), nonce, log)
+            return wire, String(take!(log))
+        end
+        # The loader prints a newline before the frame.
+        @test read_frame("\n$frame\n") == ("payload", "")
+        @test read_frame("warn\n$frame\n") == ("payload", "warn\n")
+        # Only that one empty line goes. The others are output.
+        @test read_frame("\na\n\n\n$frame\n") == ("payload", "\na\n\n")
+        # Without a usable frame, the log keeps every line.
+        for text in ("a\n\n", "a\n$(DistSSHRun._go_handshake_frame_line("payload", "other"))\n")
+            log = IOBuffer()
+            @test_throws DistSSHRun.LoadedCodeMismatchError DistSSHRun._go_handshake_read_frame(
+                IOBuffer(text), nonce, log,
+            )
+            @test String(take!(log)) == text
+        end
+    end
+
     @testset "remote slot shell POSIX exit status" begin
         _with_tempdir() do d
             exitf = joinpath(d, "go.exitcode")
@@ -1111,10 +1134,10 @@ using Dates
                     )
                 end
                 @test result.ok
-                @test occursin(
-                    "SNAPSHOT_SIBLING_OK",
-                    read(joinpath(result.output_dir, _go_local_slot_label(), "julia.stdout.log"), String)
-                )
+                # The script's output and nothing else, so no handshake frame.
+                @test read(
+                    joinpath(result.output_dir, _go_local_slot_label(), "julia.stdout.log"), String
+                ) == "SNAPSHOT_SIBLING_OK\n"
             finally
                 DistSSHRun._set_active_deploy_record!(prev_rec)
             end

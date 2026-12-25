@@ -832,7 +832,12 @@ function _go_slot_exitcode(
     return ssh_code == 0 ? 1 : ssh_code
 end
 
-"""Tar one remote slot directory into the local slot directory (slot-overwrite collect)."""
+"""
+Tar one remote slot directory into the local slot directory (slot-overwrite collect).
+
+`julia.stdout.log` is not taken: the controller already wrote the same output
+there during the run, without the handshake frame that the remote file holds.
+"""
 function _go_pull_slot!(
         host::AbstractString,
         remote_root::AbstractString,
@@ -846,7 +851,7 @@ function _go_pull_slot!(
         _pull_tar_tree!(
             host, remote_slot, slot_dir;
             julia_bin = _pull_remote_julia(host, julia),
-            drop_rels = String[".distssh.lock"],
+            drop_rels = String[".distssh.lock", "julia.stdout.log"],
         )
         return true
     catch e
