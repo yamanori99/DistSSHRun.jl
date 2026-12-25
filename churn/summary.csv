@@ -1,19 +1,20 @@
 package,area,files,loc,added_7,deleted_7,net_7,added_30,deleted_30,net_30,stale_pct,last_touch_jst
-DistSSHBase,(root files),7,453,0,0,0,77,0,77,100.0,2026-11-24
-DistSSHBase,procs/,3,275,0,0,0,49,5,44,100.0,2026-11-24
-DistSSHBase,hosts/,6,1097,0,0,0,11,5,6,100.0,2026-11-24
-DistSSHBase,DistSSHBase.jl,1,91,0,0,0,4,0,4,100.0,2026-11-24
-DistSSHBase,messages/,4,403,1,1,0,1,1,0,99.78,2026-12-23
-DistSSHBase,ssh/,9,2269,0,0,0,1,1,0,100.0,2026-11-24
-DistSSHHeartbeat,(root files),5,204,0,0,0,1,1,0,100.0,2026-11-24
-DistSSHRun,messages/,3,2632,0,0,0,62,158,-96,100.0,2026-11-24
-DistSSHRun,core/setup/,10,4358,1,1,0,58,58,0,99.98,2026-12-23
-DistSSHRun,infra/,26,10482,3,3,0,66,36,30,99.97,2026-12-23
-DistSSHRun,(root files),11,5572,30,11,19,46,20,26,99.5,2026-12-24
-DistSSHRun,cli/,15,1157,0,0,0,28,28,0,100.0,2026-11-24
-DistSSHRun,core/drive/,12,3455,5,0,5,18,20,-2,99.86,2026-12-23
-DistSSHRun,DistSSHRun.jl,1,560,0,0,0,17,0,17,100.0,2026-11-24
-DistSSHRun,argv/,8,2526,2,1,1,6,5,1,99.92,2026-12-23
-DistSSHRun,drive/,7,2160,1,1,0,1,1,0,99.96,2026-12-23
-DistSSHShip,(root files),8,2141,117,46,71,121,62,59,95.45,2026-12-23
-DistSSHShip,DistSSHShip.jl,1,55,0,1,-1,1,1,0,100.0,2026-11-18
+DistSSHBase,ssh/,9,2220,73,126,-53,73,126,-53,97.24,2026-12-24
+DistSSHBase,hosts/,6,1067,1,34,-33,1,34,-33,99.91,2026-12-24
+DistSSHBase,messages/,4,387,3,22,-19,3,22,-19,99.55,2026-12-24
+DistSSHBase,(root files),7,454,1,0,1,1,0,1,99.8,2026-12-24
+DistSSHHeartbeat,(root files),5,206,2,0,2,2,0,2,99.11,2026-12-24
+DistSSHRun,infra/,26,9997,67,591,-524,67,591,-524,99.39,2026-12-24
+DistSSHRun,core/setup/,9,3400,63,373,-310,63,373,-310,98.36,2026-12-24
+DistSSHRun,messages/,3,2418,41,268,-227,41,268,-227,98.64,2026-12-24
+DistSSHRun,core/drive/,12,3465,118,100,18,118,100,18,97.2,2026-12-24
+DistSSHRun,argv/,8,2397,28,166,-138,28,166,-138,98.89,2026-12-24
+DistSSHRun,(root files),11,5599,92,44,48,92,44,48,98.5,2026-12-24
+DistSSHRun,cli/,15,1069,8,101,-93,8,101,-93,99.31,2026-12-24
+DistSSHRun,drive/,7,2081,12,92,-80,12,92,-80,99.46,2026-12-24
+DistSSHRun,DistSSHRun.jl,1,560,7,7,0,7,7,0,98.87,2026-12-24
+DistSSHRun,core/,1,168,2,6,-4,2,6,-4,98.9,2026-12-24
+DistSSHRun,options/,9,1207,2,2,0,2,2,0,99.85,2026-12-24
+DistSSHShip,(root files),8,2097,117,94,23,117,94,23,95.4,2026-12-23
+DistSSHShip,DistSSHShip.jl,1,55,0,1,-1,0,1,-1,100.0,2026-11-18
+DistSSHUp,(root files),6,603,1,0,1,1,0,1,99.84,2026-12-24
