@@ -225,6 +225,23 @@ function git_diff(root::AbstractString)
     return read(`git -C $root diff -U0 --no-color $range`, String)
 end
 
+# Reader for the side of `git_diff` that its new line numbers belong to. For
+# `base...head` that is `head`, not the checkout: CI checks out the merge of a
+# pull request, where the same line can be older code. Any other range is a diff
+# against the work tree. A path that is not in that tree reads as "".
+function diff_source(root::AbstractString)
+    range = resolve_git_diff_range(root, strip(get(ENV, "GATE_DIFF_RANGE", "")))
+    if !occursin("...", range)
+        return path -> isfile(joinpath(root, path)) ? read(joinpath(root, path), String) : ""
+    end
+    head = strip(split(range, "..."; limit = 2)[2])
+    return path -> begin
+        listed = read(`git -C $root ls-tree --full-tree --name-only $head -- $path`, String)
+        isempty(listed) && return ""
+        return read(`git -C $root show $(head):$path`, String)
+    end
+end
+
 function skipped_path(path::AbstractString)
     return startswith(path, "scripts/lint/")
 end
@@ -415,15 +432,13 @@ function aqua_run_hit(title, line::AbstractString)
     return "Aqua job run is not aqua-check.sh"
 end
 
-function lint_aqua_run(root, files)
+function lint_aqua_run(files, src_for_path)
     n = 0
     for (path, hunks) in files
         startswith(path, ".github/workflows/") && endswith(path, ".yml") || continue
         added = added_lines(hunks)
         isempty(added) && continue
-        full = joinpath(root, path)
-        isfile(full) || continue
-        lines = split(read(full, String), '\n'; keepempty = true)
+        lines = split(src_for_path(path), '\n'; keepempty = true)
         for i in sort!(collect(added))
             1 <= i <= length(lines) || continue
             title = workflow_job_title(lines, i)
@@ -1052,6 +1067,46 @@ function self_test_body_main()
             die("self-test: origin/main tip unexpectedly hit doc")
         doc_touch(tmp) || die("self-test: doc_touch merge-base")
     end
+    # CI checks out the merge of a pull request, but the range ends at its head.
+    mktempdir() do tmp
+        git(args...) = run(
+            pipeline(
+                `git -C $tmp -c user.name=t -c user.email=t@e -c commit.gpgsign=false $args`;
+                stdout = devnull,
+                stderr = devnull,
+            ),
+        )
+        file = joinpath(tmp, "src", "x.jl")
+        mkpath(dirname(file))
+        old = "f() = 1\ntry\n    g()\ncatch\nend\nh() = 1\n"
+        git("init", "-b", "main")
+        write(file, old)
+        git("add", ".")
+        git("commit", "-m", "base")
+        git("branch", "bad")
+        git("checkout", "-b", "good")
+        write(file, old * "k() = 1\n")
+        git("commit", "-am", "add a line at 7")
+        git("checkout", "bad")
+        write(file, old * "try\n    k()\ncatch\nend\n")
+        git("commit", "-am", "add a swallowed catch at 9")
+        git("checkout", "main")
+        write(file, "a = 1\nb = 2\nc = 3\n" * old)
+        git("commit", "-am", "move the old catch to 7")
+        swallowed(branch, src_for) = withenv("GATE_DIFF_RANGE" => "main...$(branch)") do
+            files = parse_diff(git_diff(tmp))
+            return collect_swallowed_catch(tmp, files, src_for === nothing ? diff_source(tmp) : src_for; whole = false)
+        end
+        git("checkout", "--detach", "main")
+        git("merge", "--no-edit", "good")
+        length(swallowed("good", _ -> read(file, String))) == 1 ||
+            die("self-test: merge checkout does not put an old catch on an added line")
+        isempty(swallowed("good", nothing)) || die("self-test: old catch in a merge checkout reported")
+        git("checkout", "--detach", "main")
+        git("merge", "--no-edit", "bad")
+        swallowed("bad", nothing) == [("src/x.jl", 9, "swallowed-catch")] ||
+            die("self-test: new catch in a merge checkout missed")
+    end
     bogus_range =
         "d56a722ee521eda73e7df5c7bc0b186e9407ab1a...3963089a57e73146e0411104b4be53f4e8847dd8"
     withenv("GATE_DIFF_RANGE" => bogus_range) do
@@ -1323,7 +1378,7 @@ function doc_touch(root::AbstractString)
     base = merge_base_ref(root)
     return doc_touch_files(
         parse_diff(git_diff(root)),
-        path -> isfile(joinpath(root, path)) ? read(joinpath(root, path), String) : "",
+        diff_source(root),
         path -> show_file(root, path; ref = base),
     )
 end
@@ -1820,7 +1875,7 @@ function collect_src_walk(
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -1913,7 +1968,7 @@ function collect_ban_global(root, files, src_for_path; whole::Bool)
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2224,7 +2279,7 @@ function collect_dead_version(root, files, src_for_path; whole::Bool)
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2289,7 +2344,7 @@ function collect_addprocs_bad_kw(root, files, src_for_path; whole::Bool)
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2361,7 +2416,7 @@ function collect_weak_assertion(root, files, src_for_path; whole::Bool)
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         isempty(added_lines(get(files, path, Hunk[]))) && continue
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = added_lines(get(files, path, Hunk[]))
         walk_weak_assertion!(parse_tree(src), src, path, added, hits)
@@ -2459,11 +2514,9 @@ function walk_id_match!(node, src, path, added, hits)
     return
 end
 
-function lint_file_src(root, path, src_for_path)
-    if !isempty(root) && !isfile(joinpath(root, path))
-        return nothing
-    end
-    return src_for_path(path)
+function lint_file_src(path, src_for_path)
+    src = src_for_path(path)
+    return isempty(src) ? nothing : src
 end
 
 function collect_id_match(root, files, src_for_path; whole::Bool)
@@ -2472,7 +2525,7 @@ function collect_id_match(root, files, src_for_path; whole::Bool)
     for path in paths
         id_match_path(path) || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2534,7 +2587,7 @@ function collect_process_pattern(root, files, src_for_path; whole::Bool)
         p = replace(path, '\\' => '/')
         startswith(p, "src/") || occursin(r"^lib/[^/]+/src/", p) || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added_set = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added_set) && continue)
@@ -2569,7 +2622,7 @@ function collect_lock_create(root, files, src_for_path; whole::Bool)
         skipped_path(path) && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2598,7 +2651,7 @@ function collect_env_default(root, files, src_for_path; whole::Bool)
     for path in paths
         env_default_src_path(path) || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2632,7 +2685,7 @@ function collect_env_default_test(root, files, src_for_path; whole::Bool)
         test_path(path) || continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2703,7 +2756,7 @@ function collect_swallowed_catch(root, files, src_for_path; whole::Bool)
         startswith(replace(path, '\\' => '/'), ".github/") && continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -2768,7 +2821,7 @@ function collect_loop_skip(root, files, src_for_path; whole::Bool)
         test_path(path) || continue
         endswith(path, ".jl") || continue
         whole || (isempty(added_lines(get(files, path, Hunk[]))) && continue)
-        src = lint_file_src(root, path, src_for_path)
+        src = lint_file_src(path, src_for_path)
         src === nothing && continue
         added = whole ? Set(1:(count(==('\n'), src) + 1)) : added_lines(get(files, path, Hunk[]))
         whole || (isempty(added) && continue)
@@ -3000,7 +3053,7 @@ function lint_diff_mode(mode, root, files, src_for)
     mode == "skip-reasons" && return lint_skips(root, files, src_for)
     mode == "ssh-argv" && return lint_ssh_argv(root, files, src_for)
     mode == "drive-hooks" && return lint_drive_hooks(root, files, src_for)
-    mode == "aqua-run" && return lint_aqua_run(root, files)
+    mode == "aqua-run" && return lint_aqua_run(files, src_for)
     mode == "id-match" && return lint_id_match(root, files, src_for)
     mode == "process-pattern" && return lint_process_pattern(root, files, src_for)
     mode == "lock-create" && return lint_lock_create(root, files, src_for)
@@ -3023,11 +3076,7 @@ end
 
 function lint_set(root, names)
     files = parse_diff(git_diff(root))
-    src_for = path -> begin
-        p = joinpath(root, path)
-        isfile(p) || return ""
-        read(p, String)
-    end
+    src_for = diff_source(root)
     n = 0
     for mode in names
         n += if mode == "stdlib-compat"
@@ -3069,11 +3118,7 @@ function main(args)
         return 0
     end
     files = parse_diff(git_diff(root))
-    src_for = path -> begin
-        p = joinpath(root, path)
-        isfile(p) || return ""
-        read(p, String)
-    end
+    src_for = diff_source(root)
     n = lint_diff_mode(mode, root, files, src_for)
     n == 0 || exit(1)
     return 0
