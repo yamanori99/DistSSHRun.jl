@@ -1,0 +1,1627 @@
+slot = "nightly"
+commit = "aa26f7b554a1d1494b44b04dfe0ff6e46320d3fd"
+precompile_full_sec = 19.734960587
+src_bytes = 1257458
+cpu = "AMD EPYC 7763 64-Core Processor"
+julia_commit = "af869d68b6"
+threads = 4
+src_files = 102
+src_lines = 34701
+repo = "DistSSHRun"
+version = "0.2.0-DEV"
+julia = "1.15.0-DEV.1476"
+os_name = "Ubuntu 26.04.1 LTS"
+src_code_lines = 32418
+precompile_pkg_sec = 15.101898458
+using_sec = 0.303925029
+arch = "x86_64"
+time = "2026-12-26T00:47:35Z"
+os = "Linux"
+
+[[imports]]
+name = "DistSSHRun"
+ms = 74.2
+
+[[commands]]
+count = 9
+name = "help"
+exit = 0
+walls_sec = [0.5676629543304443, 0.4476771354675293, 0.4552040100097656]
+total_ms = 227.8
+wall_sec = 0.4552040100097656
+args = ["--help"]
+main_ms = 77.3
+missed_count = 1633
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 77.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.print_kit_root_usage), Base.PipeEndpoint}"
+    recompile = false
+    ms = 39.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 12.0
+
+    [commands.buckets.Base]
+    ms = 11.6
+    count = 3
+
+    [commands.buckets.stdlib]
+    ms = 87.4
+    count = 3
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 128.8
+    count = 3
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 81.7
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 77.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.print_kit_root_usage), Base.PipeEndpoint}"
+    recompile = false
+    ms = 39.5
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 12.0
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.in), Tuple{String, String, String}}"
+    recompile = false
+    ms = 6.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 3.8
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.should_use_main_entrypoint)}"
+    recompile = true
+    ms = 2.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{Core.TypeEgal{Base.Fix{2, F, T} where T where F}, typeof(Base.in), Tuple{String, String, String}}"
+    recompile = false
+    ms = 2.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#start_gc_msgs_task##2#start_gc_msgs_task##3\"}"
+    recompile = false
+    ms = 1.9
+[[commands]]
+count = 141
+name = "go"
+exit = 0
+walls_sec = [5.127947092056274, 2.697012186050415, 2.699100971221924]
+total_ms = 3588.8
+wall_sec = 2.699100971221924
+args = ["go", "bench/fixtures/pi_echo.jl"]
+main_ms = 56.4
+missed_count = 1600
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_run!), String, String, Array{String, 1}, Nothing, Nothing, Bool, Bool, Symbol, Nothing, Nothing, Array{String, 1}, String, Nothing, Symbol, Array{String, 1}, Nothing, Bool, Nothing, Nothing}"
+    recompile = false
+    ms = 640.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_go_run_local_slot!#kw_body#548\", Int64, Bool, Nothing, typeof(DistSSHRun._go_run_local_slot!), String, String, Array{String, 1}, String}"
+    recompile = false
+    ms = 193.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:head_slots, :project, :quiet, :verbosity, :args, :path_anchor, :output_dir, :hosts_file, :hosts_file_tokens_merged, :julia, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :repeat, :ship_id, :remote, :hint_surface, :original_args, :env), Tuple{Nothing, String, Bool, Symbol, Array{String, 1}, String, Nothing, Nothing, Bool, Nothing, Base.Missing, Base.Missing, Base.Missing, Nothing, Nothing, Nothing, Symbol, Array{String, 1}, DistSSHRun.ProcessEnv}}, typeof(DistSSHRun.go!), String, Array{String, 1}}"
+    recompile = false
+    ms = 102.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_complete!), DistSSHRun.GoResult, String, DistSSHRun.var\"#68#69\"{String, String, Int32, String, String}, Bool, String, String, Array{String, 1}}"
+    recompile = false
+    ms = 79.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.with_kit_invocation_env!), DistSSHRun.var\"#563#564\"{Array{String, 1}, Nothing, Nothing, Symbol, Nothing, Bool, Bool, Nothing, Nothing, Array{String, 1}, Nothing, String, DistSSHRun.ProcessEnv, String, Bool, Nothing, Nothing, String, Nothing, Base.Missing, Base.Missing, Base.Missing, Symbol, Array{String, 1}}, DistSSHRun.ProcessEnv}"
+    recompile = false
+    ms = 75.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 56.4
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:kind,), Tuple{Symbol}}, typeof(DistSSHRun.execute_kwargs_from_parsed), NamedTuple{(:help, :show_version, :cli_session, :script_path, :script_args, :hosts, :output_dir, :julia, :repeat, :ship_id, :deploy_root, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Bool, Bool, DistSSHRun.CliSharedFlags, String, Array{String, 1}, Array{String, 1}, Nothing, Nothing, Nothing, Nothing, Nothing, Vararg{Base.Missing, 6}}}}"
+    recompile = false
+    ms = 52.4
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_local_slot_identity), String, Nothing}"
+    recompile = false
+    ms = 50.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._local_julia_sysimage_identity), String}"
+    recompile = false
+    ms = 44.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._snapshot_dict), Base.Dict{String, String}}"
+    recompile = false
+    ms = 36.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._local_julia_version_commit), String}"
+    recompile = false
+    ms = 36.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_go_exec_slot!#kw_body#559\", Int64, Bool, Nothing, typeof(DistSSHRun._go_exec_slot!), DistSSHRun.GoSlot, String, String, Array{String, 1}, String, String}"
+    recompile = false
+    ms = 27.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_item!), DistSSHRun.DistSSHBase.CLI.ProgressState, String, Symbol}"
+    recompile = false
+    ms = 26.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_described_identity_lines#kw_body#155\", Bool, typeof(DistSSHRun._described_identity_lines), Base.Dict{String, String}, Base.Dict{String, String}, String}"
+    recompile = false
+    ms = 25.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_progress_done!#kw_body#63\", Bool, String, typeof(DistSSHRun._progress_done!), DistSSHRun.DistSSHBase.CLI.ProgressState}"
+    recompile = false
+    ms = 23.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:kind,), Tuple{Symbol}}, typeof(DistSSHRun.DistSSHBase.host_tokens), NamedTuple{(:help, :show_version, :cli_session, :script_path, :script_args, :hosts, :output_dir, :julia, :repeat, :ship_id, :deploy_root, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Bool, Bool, DistSSHRun.CliSharedFlags, String, Array{String, 1}, Array{String, 1}, Nothing, Nothing, Nothing, Nothing, Nothing, Vararg{Base.Missing, 6}}}}"
+    recompile = false
+    ms = 20.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##report_go_errors#kw_body#569\", Base.PipeEndpoint, typeof(DistSSHRun.report_go_errors), DistSSHRun.GoResult}"
+    recompile = false
+    ms = 17.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:help, :show_version, :cli_session, :script_path, :script_args, :hosts, :output_dir, :julia, :repeat, :run_opts, :ship_id, :deploy_root), Tuple{Bool, Bool, DistSSHRun.CliSharedFlags, String, Array{String, 1}, Array{String, 1}, Nothing, Nothing, Nothing, DistSSHRun.RunOptionCliState, Nothing, Nothing}}, typeof(DistSSHRun._go_parsed)}"
+    recompile = false
+    ms = 15.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:indent, :kind), Tuple{Int64, Symbol}}, typeof(DistSSHRun._kit_progress_phase_hint), String, Symbol}"
+    recompile = false
+    ms = 14.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##require_counted_placement_tokens#kw_body#177\", Symbol, Symbol, Nothing, Nothing, typeof(DistSSHRun.require_counted_placement_tokens), Array{String, 1}}"
+    recompile = false
+    ms = 13.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_echo_script_log!), String}"
+    recompile = false
+    ms = 13.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:command, :project, :hosts, :worker_tokens), Tuple{Symbol, String, Array{String, 1}, Array{String, 1}}}, typeof(DistSSHRun.finish_run_job_diagnostics!), NamedTuple{(:help, :show_version, :cli_session, :script_path, :script_args, :hosts, :output_dir, :julia, :repeat, :ship_id, :deploy_root, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Bool, Bool, DistSSHRun.CliSharedFlags, String, Array{String, 1}, Array{String, 1}, Nothing, Nothing, Nothing, Nothing, Nothing, Vararg{Base.Missing, 6}}}}"
+    recompile = false
+    ms = 13.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.assert_go_argv_no_head_workers!), Array{String, 1}}"
+    recompile = false
+    ms = 12.4
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_mark!), String}"
+    recompile = false
+    ms = 12.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 11.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.with_unsafe_expose_port), DistSSHRun.var\"#with_run_unsafe_options!##2#with_run_unsafe_options!##3\"{DistSSHRun.RunJobConfig, DistSSHRun.var\"#565#566\"{Array{String, 1}, Nothing, Nothing, Symbol, Nothing, Bool, Bool, Nothing, Array{String, 1}, Nothing, String, String, Bool, Nothing, Nothing, String, Nothing, Symbol, Array{String, 1}}}, Bool}"
+    recompile = false
+    ms = 10.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_leaf), String}"
+    recompile = false
+    ms = 9.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.with_unsafe_all_to_all), DistSSHRun.var\"#with_run_unsafe_options!##4#with_run_unsafe_options!##5\"{DistSSHRun.var\"#565#566\"{Array{String, 1}, Nothing, Nothing, Symbol, Nothing, Bool, Bool, Nothing, Array{String, 1}, Nothing, String, String, Bool, Nothing, Nothing, String, Nothing, Symbol, Array{String, 1}}}, Bool}"
+    recompile = false
+    ms = 9.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_group), String}"
+    recompile = false
+    ms = 7.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase.print_colored), Base.PipeEndpoint, String, Symbol, Bool}"
+    recompile = false
+    ms = 7.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_ok#kw_body#11\", Base.PipeEndpoint, Bool, typeof(DistSSHRun.print_ok), String}"
+    recompile = false
+    ms = 5.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.ok), String}"
+    recompile = false
+    ms = 5.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._manifest_dep_table), Array{Any, 1}}"
+    recompile = false
+    ms = 4.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.report_go_errors), DistSSHRun.GoResult}"
+    recompile = false
+    ms = 4.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._config_field_name), Symbol}"
+    recompile = false
+    ms = 4.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:label, :seconds, :event, :kind), Tuple{String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 3.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:surface,), Tuple{Symbol}}, typeof(DistSSHRun.zero_placement_usage_error), Symbol}"
+    recompile = false
+    ms = 3.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase.join_explained_message), String, String}"
+    recompile = false
+    ms = 3.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:indent, :label, :seconds, :event, :kind), Tuple{Int64, String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 3.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 0.9
+
+    [commands.buckets.Base]
+    ms = 559.3000000000003
+    count = 75
+
+    [commands.buckets.stdlib]
+    ms = 1329.6
+    count = 26
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 1699.9
+    count = 40
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Main.go_main)}"
+    recompile = false
+    ms = 790.7
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_run!), String, String, Array{String, 1}, Nothing, Nothing, Bool, Bool, Symbol, Nothing, Nothing, Array{String, 1}, String, Nothing, Symbol, Array{String, 1}, Nothing, Bool, Nothing, Nothing}"
+    recompile = false
+    ms = 640.2
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#go_main##2#go_main##3\"}"
+    recompile = false
+    ms = 202.5
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_go_run_local_slot!#kw_body#548\", Int64, Bool, Nothing, typeof(DistSSHRun._go_run_local_slot!), String, String, Array{String, 1}, String}"
+    recompile = false
+    ms = 193.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#615#616\", Array{String, 1}}"
+    recompile = false
+    ms = 107.4
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:head_slots, :project, :quiet, :verbosity, :args, :path_anchor, :output_dir, :hosts_file, :hosts_file_tokens_merged, :julia, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :repeat, :ship_id, :remote, :hint_surface, :original_args, :env), Tuple{Nothing, String, Bool, Symbol, Array{String, 1}, String, Nothing, Nothing, Bool, Nothing, Base.Missing, Base.Missing, Base.Missing, Nothing, Nothing, Nothing, Symbol, Array{String, 1}, DistSSHRun.ProcessEnv}}, typeof(DistSSHRun.go!), String, Array{String, 1}}"
+    recompile = false
+    ms = 102.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#go_main##0#go_main##1\"}"
+    recompile = false
+    ms = 82.2
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_complete!), DistSSHRun.GoResult, String, DistSSHRun.var\"#68#69\"{String, String, Int32, String, String}, Bool, String, String, Array{String, 1}}"
+    recompile = false
+    ms = 79.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.with_kit_invocation_env!), DistSSHRun.var\"#563#564\"{Array{String, 1}, Nothing, Nothing, Symbol, Nothing, Bool, Bool, Nothing, Nothing, Array{String, 1}, Nothing, String, DistSSHRun.ProcessEnv, String, Bool, Nothing, Nothing, String, Nothing, Base.Missing, Base.Missing, Base.Missing, Symbol, Array{String, 1}}, DistSSHRun.ProcessEnv}"
+    recompile = false
+    ms = 75.2
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.grow_to!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, Base.Generator{Base.Iterators.Filter{DistSSHRun.var\"#_kit_progress_phase_rows##0#_kit_progress_phase_rows##1\", Array{NamedTuple{names, T} where T<:Tuple where names, 1}}, typeof(Base.identity)}, Int64}"
+    recompile = false
+    ms = 65.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 56.4
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.push_widen), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Int64, Int64, Nothing, Nothing, Float64}}}"
+    recompile = false
+    ms = 52.6
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:kind,), Tuple{Symbol}}, typeof(DistSSHRun.execute_kwargs_from_parsed), NamedTuple{(:help, :show_version, :cli_session, :script_path, :script_args, :hosts, :output_dir, :julia, :repeat, :ship_id, :deploy_root, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Bool, Bool, DistSSHRun.CliSharedFlags, String, Array{String, 1}, Array{String, 1}, Nothing, Nothing, Nothing, Nothing, Nothing, Vararg{Base.Missing, 6}}}}"
+    recompile = false
+    ms = 52.4
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._go_local_slot_identity), String, Nothing}"
+    recompile = false
+    ms = 50.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#_go_run!##6#_go_run!##7\"{Base.RefValue{Bool}, Array{String, 1}, String, Base.RefValue{Union{Nothing, DistSSHRun.DriveResult}}, Int64, Nothing, Base.RefValue{DistSSHRun.DriveResult}, String, Bool, String, String, Array{Int64, 1}, Array{Bool, 1}, Array{DistSSHRun.GoSlot, 1}, Base.Channel{Nothing}}}"
+    recompile = false
+    ms = 46.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._local_julia_sysimage_identity), String}"
+    recompile = false
+    ms = 44.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._snapshot_dict), Base.Dict{String, String}}"
+    recompile = false
+    ms = 36.9
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._local_julia_version_commit), String}"
+    recompile = false
+    ms = 36.7
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.grow_to!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), T} where T<:Tuple, 1}, Base.Generator{Base.Iterators.Filter{DistSSHRun.var\"#_kit_progress_phase_rows##0#_kit_progress_phase_rows##1\", Array{NamedTuple{names, T} where T<:Tuple where names, 1}}, typeof(Base.identity)}, Int64}"
+    recompile = false
+    ms = 35.1
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{DistSSHRun.GoSlot, 1}, Int64, Int64}"
+    recompile = false
+    ms = 31.9
+[[commands]]
+count = 296
+name = "drive"
+exit = 0
+walls_sec = [10.746829986572266, 7.478626012802124, 7.464443206787109]
+total_ms = 4417.999999999998
+wall_sec = 7.478626012802124
+args = ["drive", "--head-workers", "2", "bench/fixtures/drive_square.jl"]
+main_ms = 218.4
+missed_count = 1619
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:script_hooks,), Tuple{NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Method}}}}, typeof(DistSSHRun._run_drive_parsed_locked!), NamedTuple{(:head_workers, :default_workers, :julia, :skip_hash_check, :enable_log, :log_dir, :output_dir, :explicit_package, :hosts, :script_path, :script_args, :collect_root, :collect_hosts, :collect_overwrite, :worker_include, :best_effort, :help, :show_version, :cli_session, :hint_surface, :ship_id, :deploy_root, :isolated, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Int64, Nothing, Nothing, Bool, Bool, Nothing, Nothing, Nothing, Array{Tuple{String, Union{Nothing, Int64}}, 1}, String, Array{String, 1}, Nothing, Nothing, Nothing, Bool, Bool, Bool, Bool, DistSSHRun.CliSharedFlags, Symbol, Nothing, Nothing, Bool, Vararg{Base.Missing, 6}}}, Nothing, String, String, String, Array{String, 1}, Bool, Nothing, Array{String, 1}, Array{String, 1}, Array{Tuple{String, Union{Nothing, Int64}}, 1}, Int64, Nothing, Nothing, Bool, Nothing, Bool, Nothing, Nothing, Base.RefValue{Array{DistSSHRun.HostRunResult, 1}}, String, String}"
+    recompile = false
+    ms = 169.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main)}"
+    recompile = false
+    ms = 154.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 57.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._noncancellable), DistSSHRun.var\"#471#472\"{Bool, Main.var\"#drive_main##2#drive_main##3\"{Array{String, 1}}, Base.CancellationToken}}"
+    recompile = false
+    ms = 25.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase.without_cancel), DistSSHRun.var\"#507#508\"{Base.PipeEndpoint, Base.PipeEndpoint, Task, Base.PipeEndpoint}}"
+    recompile = false
+    ms = 25.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._drive_collect_publish!), Array{Any, 1}, Array{String, 1}, Expr}"
+    recompile = false
+    ms = 22.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._with_captured_token), DistSSHRun.var\"#_drive_cancellable##0#_drive_cancellable##1\"{DistSSHRun.var\"#538#539\"{Bool, NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Method}}}}, Base.CancellationToken}"
+    recompile = false
+    ms = 15.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._drive_script_hooks), NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Tuple{typeof(DistSSHRun.main), Method}}}, NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Tuple{typeof(DistSSHRun.main), Method}}}}"
+    recompile = false
+    ms = 6.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._drive_cancellable), DistSSHRun.var\"#538#539\"{Bool, NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Method}}}}"
+    recompile = false
+    ms = 6.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase.cli_parse), Any}"
+    recompile = false
+    ms = 5.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._snapshot_dict), Base.Dict{String, String}}"
+    recompile = false
+    ms = 5.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_ok#kw_body#11\", Base.PipeEndpoint, Bool, typeof(DistSSHRun.print_ok), String}"
+    recompile = false
+    ms = 2.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:line,), Tuple{Int64}}, typeof(DistSSHRun._drive_collect_publish!), Array{Any, 1}, Array{String, 1}, Expr}"
+    recompile = false
+    ms = 2.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:indent, :kind), Tuple{Int64, Symbol}}, typeof(DistSSHRun._kit_progress_phase_hint), String, Symbol}"
+    recompile = false
+    ms = 2.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_leaf), String}"
+    recompile = false
+    ms = 1.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_group), String}"
+    recompile = false
+    ms = 1.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:label, :seconds, :event, :kind), Tuple{String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase.print_colored), Base.PipeEndpoint, String, Symbol, Bool}"
+    recompile = false
+    ms = 1.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:indent, :label, :seconds, :event, :kind), Tuple{Int64, String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 1.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._manifest_dep_table), Array{Any, 1}}"
+    recompile = false
+    ms = 1.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 0.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._config_field_name), Symbol}"
+    recompile = false
+    ms = 0.9
+
+    [commands.buckets.Base]
+    ms = 1423.2000000000003
+    count = 162
+
+    [commands.buckets.stdlib]
+    ms = 2482.399999999999
+    count = 111
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 512.4
+    count = 23
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Main.drive_main)}"
+    recompile = false
+    ms = 611.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:script_hooks,), Tuple{NamedTuple{(:init_output_dir!, :prepare_workers!, :main), Tuple{Nothing, Nothing, Method}}}}, typeof(DistSSHRun._run_drive_parsed_locked!), NamedTuple{(:head_workers, :default_workers, :julia, :skip_hash_check, :enable_log, :log_dir, :output_dir, :explicit_package, :hosts, :script_path, :script_args, :collect_root, :collect_hosts, :collect_overwrite, :worker_include, :best_effort, :help, :show_version, :cli_session, :hint_surface, :ship_id, :deploy_root, :isolated, :unsafe_skip_env_digests, :unsafe_expose_port, :unsafe_all_to_all, :unsafe_master_silence_exit, :print_config, :dry_run), Tuple{Int64, Nothing, Nothing, Bool, Bool, Nothing, Nothing, Nothing, Array{Tuple{String, Union{Nothing, Int64}}, 1}, String, Array{String, 1}, Nothing, Nothing, Nothing, Bool, Bool, Bool, Bool, DistSSHRun.CliSharedFlags, Symbol, Nothing, Nothing, Bool, Vararg{Base.Missing, 6}}}, Nothing, String, String, String, Array{String, 1}, Bool, Nothing, Array{String, 1}, Array{String, 1}, Array{Tuple{String, Union{Nothing, Int64}}, 1}, Int64, Nothing, Nothing, Bool, Nothing, Bool, Nothing, Nothing, Base.RefValue{Array{DistSSHRun.HostRunResult, 1}}, String, String}"
+    recompile = false
+    ms = 169.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main)}"
+    recompile = false
+    ms = 154.3
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Serialization.serialize), Distributed.ClusterSerializer{Sockets.TCPSocket}, Array{Any, 1}}"
+    recompile = false
+    ms = 145.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Sockets.connect), Distributed.LocalManager, Int64, Distributed.WorkerConfig}"
+    recompile = false
+    ms = 143.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#613#614\", Array{String, 1}}"
+    recompile = false
+    ms = 109.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#remote##4#remote##5\"{Distributed.var\"##->##kw_body#51#remote##3\"{Main.var\"#main##0#main##1\", Distributed.CachingPool}}, Int64}"
+    recompile = false
+    ms = 108.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.send_connection_hdr), Sockets.TCPSocket, Bool}"
+    recompile = false
+    ms = 82.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#read_worker_host_port##0#read_worker_host_port##1\"{Base.PipeEndpoint, Base.GenericCondition{Base.ReentrantLock}}}"
+    recompile = false
+    ms = 66.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{Base.var\"##lock#451\", Base.UseDefaultToken, typeof(Base.lock), Base.var\"#setindex!##0#setindex!##1\"{Base.WeakKeyDict{Any, Any}, UInt64, Core.TypeName}, Base.ReentrantLock}"
+    recompile = false
+    ms = 65.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.serialize_msg), Distributed.ClusterSerializer{Sockets.TCPSocket}, Distributed.JoinPGRPMsg}"
+    recompile = false
+    ms = 63.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.read_worker_host_port), Base.PipeEndpoint}"
+    recompile = false
+    ms = 62.5
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 57.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:exename, :exeflags, :dir, :restrict, :env), Tuple{String, Base.Cmd, String, Bool, Base.Dict{String, String}}}, typeof(Distributed.launch_local_worker)}"
+    recompile = false
+    ms = 51.1
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.syms_2b_sent), Distributed.ClusterSerializer{Sockets.TCPSocket}, UInt64}"
+    recompile = false
+    ms = 50.7
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{Base.var\"##parse#545\", Nothing, typeof(Base.parse), Core.TypeEgal{UInt16}, Base.SubString{String}}"
+    recompile = false
+    ms = 50.3
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.print), Base.PipeEndpoint, Array{Int64, 1}, String}"
+    recompile = false
+    ms = 47.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Serialization.serialize_typename), Distributed.ClusterSerializer{Sockets.TCPSocket}, Core.TypeName}"
+    recompile = false
+    ms = 47.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Serialization.serialize), Distributed.ClusterSerializer{Sockets.TCPSocket}, GlobalRef}"
+    recompile = false
+    ms = 46.5
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._uv_write_wait), Sockets.TCPSocket, Ptr{UInt8}, UInt64, Base.CancellationToken, Any, Bool, UInt64}"
+    recompile = false
+    ms = 45.1
+[[commands]]
+count = 36
+name = "hostinfo"
+exit = 0
+walls_sec = [1.343660831451416, 0.7823519706726074, 0.7964768409729004]
+total_ms = 941.8000000000002
+wall_sec = 0.7964768409729004
+args = ["hostinfo"]
+main_ms = 53.8
+missed_count = 1628
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._collect_local_host_facts), String, String}"
+    recompile = false
+    ms = 137.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_hostinfo#kw_body#466\", Base.PipeEndpoint, typeof(DistSSHRun.print_hostinfo), Array{DistSSHRun.DistSSHBase.HostFacts, 1}}"
+    recompile = false
+    ms = 73.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 53.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##collect_host_facts#kw_body#64\", Nothing, typeof(DistSSHRun.DistSSHBase.collect_host_facts), Array{String, 1}}"
+    recompile = false
+    ms = 20.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._julia_version_text), String}"
+    recompile = false
+    ms = 13.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_hostinfo_wrap_value#kw_body#464\", Int64, typeof(DistSSHRun._hostinfo_wrap_value), Base.PipeEndpoint, String, String}"
+    recompile = false
+    ms = 12.5
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._hostinfo_os_product), DistSSHRun.DistSSHBase.HostFacts}"
+    recompile = false
+    ms = 11.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.session_inventory_hosts), DistSSHRun.DistSSHSession}"
+    recompile = false
+    ms = 9.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.apply_session_env!), DistSSHRun.DistSSHSession}"
+    recompile = false
+    ms = 7.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##cli_println#kw_body#103\", Base.PipeEndpoint, typeof(DistSSHRun.DistSSHBase.CLI.cli_println)}"
+    recompile = false
+    ms = 5.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_header#kw_body#10\", Int64, typeof(DistSSHRun.DistSSHBase.CLI.print_header), String}"
+    recompile = false
+    ms = 3.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.print_hostinfo), Array{DistSSHRun.DistSSHBase.HostFacts, 1}}"
+    recompile = false
+    ms = 3.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 1.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 1.0
+
+    [commands.buckets.Base]
+    ms = 30.9
+    count = 9
+
+    [commands.buckets.stdlib]
+    ms = 557.9
+    count = 13
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 353.0
+    count = 14
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Main.hostinfo_main)}"
+    recompile = false
+    ms = 195.2
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._collect_local_host_facts), String, String}"
+    recompile = false
+    ms = 137.3
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#hostinfo_main##2#hostinfo_main##3\"}"
+    recompile = false
+    ms = 93.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"##DistSSHSession#kw_body#357\", String, Array{String, 1}, Nothing, Nothing, Nothing, Bool, Symbol, Bool, Nothing, Base.Pairs{Symbol, Union{}, Nothing, NamedTuple{(), Tuple{}}}, Core.TypeEgal{DistSSHRun.DistSSHSession}}"
+    recompile = false
+    ms = 88.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#623#624\", Array{String, 1}}"
+    recompile = false
+    ms = 84.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_hostinfo#kw_body#466\", Base.PipeEndpoint, typeof(DistSSHRun.print_hostinfo), Array{DistSSHRun.DistSSHBase.HostFacts, 1}}"
+    recompile = false
+    ms = 73.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 53.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#hostinfo_main##0#hostinfo_main##1\"}"
+    recompile = false
+    ms = 38.9
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 31.4
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{DistSSHRun.DistSSHBase.HostFacts, 1}, Int64, Int64}"
+    recompile = false
+    ms = 20.6
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##collect_host_facts#kw_body#64\", Nothing, typeof(DistSSHRun.DistSSHBase.collect_host_facts), Array{String, 1}}"
+    recompile = false
+    ms = 20.2
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 15.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._julia_version_text), String}"
+    recompile = false
+    ms = 13.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##_hostinfo_wrap_value#kw_body#464\", Int64, typeof(DistSSHRun._hostinfo_wrap_value), Base.PipeEndpoint, String, String}"
+    recompile = false
+    ms = 12.5
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._hostinfo_os_product), DistSSHRun.DistSSHBase.HostFacts}"
+    recompile = false
+    ms = 11.0
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.session_inventory_hosts), DistSSHRun.DistSSHSession}"
+    recompile = false
+    ms = 9.7
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.apply_session_env!), DistSSHRun.DistSSHSession}"
+    recompile = false
+    ms = 7.9
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##cli_println#kw_body#103\", Base.PipeEndpoint, typeof(DistSSHRun.DistSSHBase.CLI.cli_println)}"
+    recompile = false
+    ms = 5.2
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Core.TypeEgal{NamedTuple{(:valued, :known, :prefixes), T} where T<:Tuple}, Tuple{Tuple{String}, NTuple{12, String}, Tuple{String, String}}}"
+    recompile = false
+    ms = 4.0
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_header#kw_body#10\", Int64, typeof(DistSSHRun.DistSSHBase.CLI.print_header), String}"
+    recompile = false
+    ms = 3.8
+[[commands]]
+count = 35
+name = "pool"
+exit = 0
+walls_sec = [1.1270151138305664, 0.7765100002288818, 0.7828311920166016]
+total_ms = 731.8999999999999
+wall_sec = 0.7828311920166016
+args = ["pool"]
+main_ms = 59.3
+missed_count = 1630
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._with_kit_inproc_run!), DistSSHRun.var\"#pool!##0#pool!##1\"{Array{String, 1}, DistSSHRun.DistSSHSession}, Symbol}"
+    recompile = false
+    ms = 86.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 59.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_pool#kw_body#461\", Base.PipeEndpoint, typeof(DistSSHRun.print_pool), DistSSHRun.ResourcePool}"
+    recompile = false
+    ms = 30.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._collect_local_host_facts), String, String}"
+    recompile = false
+    ms = 28.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._julia_version_text), String}"
+    recompile = false
+    ms = 4.8
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.print_pool), DistSSHRun.ResourcePool}"
+    recompile = false
+    ms = 4.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.apply_session_env!), DistSSHRun.DistSSHSession}"
+    recompile = false
+    ms = 1.7
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 1.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##cli_println#kw_body#103\", Base.PipeEndpoint, typeof(DistSSHRun.DistSSHBase.CLI.cli_println)}"
+    recompile = false
+    ms = 1.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 0.9
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_header#kw_body#10\", Int64, typeof(DistSSHRun.DistSSHBase.CLI.print_header), String}"
+    recompile = false
+    ms = 0.7
+
+    [commands.buckets.Base]
+    ms = 57.199999999999996
+    count = 11
+
+    [commands.buckets.stdlib]
+    ms = 454.3
+    count = 13
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 220.40000000000003
+    count = 11
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Main.pool_main)}"
+    recompile = false
+    ms = 193.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#pool_main##2#pool_main##3\"}"
+    recompile = false
+    ms = 99.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._with_kit_inproc_run!), DistSSHRun.var\"#pool!##0#pool!##1\"{Array{String, 1}, DistSSHRun.DistSSHSession}, Symbol}"
+    recompile = false
+    ms = 86.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#625#626\", Array{String, 1}}"
+    recompile = false
+    ms = 83.9
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 59.3
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#pool_main##0#pool_main##1\"}"
+    recompile = false
+    ms = 37.9
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##print_pool#kw_body#461\", Base.PipeEndpoint, typeof(DistSSHRun.print_pool), DistSSHRun.ResourcePool}"
+    recompile = false
+    ms = 30.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._collect_local_host_facts), String, String}"
+    recompile = false
+    ms = 28.8
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.grow_to!), Array{DistSSHRun.HostInventory, 1}, Base.Generator{Base.Iterators.Filter{DistSSHRun.var\"#pool!##4#pool!##5\", Array{DistSSHRun.HostInventory, 1}}, typeof(Base.identity)}, Int64}"
+    recompile = false
+    ms = 23.1
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{DistSSHRun.HostInventory, 1}, Int64, Int64}"
+    recompile = false
+    ms = 20.9
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 15.2
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"##DistSSHSession#kw_body#357\", String, Array{String, 1}, Nothing, Nothing, Nothing, Bool, Symbol, Bool, Nothing, Base.Pairs{Symbol, Union{}, Nothing, NamedTuple{(), Tuple{}}}, Core.TypeEgal{DistSSHRun.DistSSHSession}}"
+    recompile = false
+    ms = 10.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.DistSSHBase._julia_version_text), String}"
+    recompile = false
+    ms = 4.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.print_pool), DistSSHRun.ResourcePool}"
+    recompile = false
+    ms = 4.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Core.TypeEgal{NamedTuple{(:valued, :known, :prefixes), T} where T<:Tuple}, Tuple{Tuple{}, NTuple{12, String}, Tuple{String, String}}}"
+    recompile = false
+    ms = 3.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 3.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:bold, :italic, :underline, :blink, :reverse, :hidden, :color), Tuple{Bool, Bool, Bool, Bool, Bool, Bool, Symbol}}, typeof(Base.printstyled), Base.PipeEndpoint, String}"
+    recompile = false
+    ms = 3.4
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{DistSSHRun.DistSSHBase.HostFacts, 1}, Int64, Int64}"
+    recompile = false
+    ms = 3.3
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.should_use_main_entrypoint)}"
+    recompile = true
+    ms = 2.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Base.var\"##195#196\", Vararg{Any, 4}}"
+    recompile = true
+    ms = 2.7
+[[commands]]
+count = 12
+name = "demo-list"
+exit = 0
+walls_sec = [0.5369081497192383, 0.4667630195617676, 0.4751741886138916]
+total_ms = 175.6
+wall_sec = 0.4751741886138916
+args = ["demo", "list"]
+main_ms = 54.2
+missed_count = 1633
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 54.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.list_demos)}"
+    recompile = false
+    ms = 22.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 1.0
+
+    [commands.buckets.Base]
+    ms = 8.0
+    count = 4
+
+    [commands.buckets.stdlib]
+    ms = 90.4
+    count = 5
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 77.2
+    count = 3
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 54.2
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#demo##0#demo##1\"{Array{String, 1}}}"
+    recompile = false
+    ms = 44.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#617#618\", Array{String, 1}}"
+    recompile = false
+    ms = 25.5
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.list_demos)}"
+    recompile = false
+    ms = 22.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 15.0
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.println), String, String, String}"
+    recompile = false
+    ms = 4.3
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 3.4
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.should_use_main_entrypoint)}"
+    recompile = true
+    ms = 2.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#start_gc_msgs_task##2#start_gc_msgs_task##3\"}"
+    recompile = false
+    ms = 1.7
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 1.0
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.in), Tuple{String, String, String}}"
+    recompile = false
+    ms = 0.5
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{Core.TypeEgal{Base.Fix{2, F, T} where T where F}, typeof(Base.in), Tuple{String, String, String}}"
+    recompile = false
+    ms = 0.5
+[[commands]]
+count = 32
+name = "progress"
+exit = 0
+walls_sec = [0.6034531593322754, 0.5595970153808594, 0.5661220550537109]
+total_ms = 243.99999999999997
+wall_sec = 0.5661220550537109
+args = ["progress", "{work}"]
+main_ms = 56.6
+missed_count = 1630
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 56.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:wall,), Tuple{Float64}}, typeof(DistSSHRun._print_kit_progress_phases), Base.PipeEndpoint, Array{NamedTuple{names, T} where T<:Tuple where names, 1}}"
+    recompile = false
+    ms = 4.4
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:indent, :kind), Tuple{Int64, Symbol}}, typeof(DistSSHRun._kit_progress_phase_hint), String, Symbol}"
+    recompile = false
+    ms = 2.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_group), String}"
+    recompile = false
+    ms = 1.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:label, :seconds, :event, :kind), Tuple{String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.3
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:indent, :label, :seconds, :event, :kind), Tuple{Int64, String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.2
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 1.0
+
+    [commands.buckets.Base]
+    ms = 108.39999999999999
+    count = 19
+
+    [commands.buckets.stdlib]
+    ms = 67.39999999999999
+    count = 6
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 68.2
+    count = 7
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 56.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.push_widen), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Int64, Int64, Nothing, Nothing, Float64}}}"
+    recompile = false
+    ms = 49.9
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#progress##0#progress##1\"{Array{String, 1}}}"
+    recompile = false
+    ms = 34.9
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.grow_to!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, Base.Generator{Base.Iterators.Filter{DistSSHRun.var\"#_kit_progress_phase_rows##0#_kit_progress_phase_rows##1\", Array{NamedTuple{names, T} where T<:Tuple where names, 1}}, typeof(Base.identity)}, Int64}"
+    recompile = false
+    ms = 21.3
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.grow_to!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), T} where T<:Tuple, 1}, Base.Generator{Base.Iterators.Filter{DistSSHRun.var\"#_kit_progress_phase_rows##0#_kit_progress_phase_rows##1\", Array{NamedTuple{names, T} where T<:Tuple where names, 1}}, typeof(Base.identity)}, Int64}"
+    recompile = false
+    ms = 19.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 14.9
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#627#628\", Array{String, 1}}"
+    recompile = false
+    ms = 11.7
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.push!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}}"
+    recompile = false
+    ms = 5.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:wall,), Tuple{Float64}}, typeof(DistSSHRun._print_kit_progress_phases), Base.PipeEndpoint, Array{NamedTuple{names, T} where T<:Tuple where names, 1}}"
+    recompile = false
+    ms = 4.4
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 3.0
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.should_use_main_entrypoint)}"
+    recompile = true
+    ms = 2.6
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(Core.kwcall), NamedTuple{(:indent, :kind), Tuple{Int64, Symbol}}, typeof(DistSSHRun._kit_progress_phase_hint), String, Symbol}"
+    recompile = false
+    ms = 2.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_progress_phase_group), String}"
+    recompile = false
+    ms = 1.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#start_gc_msgs_task##2#start_gc_msgs_task##3\"}"
+    recompile = false
+    ms = 1.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Core.TypeEgal{Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}}, UndefInitializer, Tuple{Int64}}"
+    recompile = false
+    ms = 1.3
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}, 1}, Int64, Int64}"
+    recompile = false
+    ms = 1.3
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:label, :seconds, :event, :kind), Tuple{String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.3
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base._growend_internal!), Array{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), T} where T<:Tuple, 1}, Int64, Int64}"
+    recompile = false
+    ms = 1.2
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._phase_row_kind), NamedTuple{(:indent, :label, :seconds, :event, :kind), Tuple{Int64, String, Float64, Symbol, Symbol}}}"
+    recompile = false
+    ms = 1.2
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.unsafe_copyto!), Memory{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), T} where T<:Tuple}, Int64, Memory{NamedTuple{(:event, :kind, :job, :label, :total, :done, :cur, :status, :ok, :t), Tuple{Symbol, Symbol, Nothing, String, Int64, Nothing, Nothing, Nothing, Nothing, Float64}}}, Int64, Int64}"
+    recompile = false
+    ms = 1.1
+[[commands]]
+count = 38
+name = "setup-req"
+exit = 0
+walls_sec = [1.835421085357666, 1.4800560474395752, 1.4740591049194336]
+total_ms = 1472.4999999999998
+wall_sec = 1.4800560474395752
+args = ["setup", "requirements"]
+main_ms = 53.1
+missed_count = 1631
+
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##show_requirements#kw_body#343\", Base.PipeEndpoint, typeof(DistSSHRun.show_requirements)}"
+    recompile = false
+    ms = 54.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 53.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._throw_setup_removed_git_subcommand!), String}"
+    recompile = false
+    ms = 21.6
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.show_requirements)}"
+    recompile = false
+    ms = 3.0
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 1.1
+    [[commands.methods]]
+    bucket = "DistSSHRun"
+    owner = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 0.9
+
+    [commands.buckets.Base]
+    ms = 21.699999999999996
+    count = 13
+
+    [commands.buckets.stdlib]
+    ms = 1316.5
+    count = 19
+
+    [commands.buckets.DistSSHKit]
+    ms = 0.0
+    count = 0
+
+    [commands.buckets.DistSSHRun]
+    ms = 134.3
+    count = 6
+
+    [commands.buckets.DistSSHQueue]
+    ms = 0.0
+    count = 0
+
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Main.setup_main)}"
+    recompile = false
+    ms = 967.8
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#_setup_main_body##0#_setup_main_body##1\"}"
+    recompile = false
+    ms = 191.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#619#620\", Array{String, 1}}"
+    recompile = false
+    ms = 84.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.var\"##show_requirements#kw_body#343\", Base.PipeEndpoint, typeof(DistSSHRun.show_requirements)}"
+    recompile = false
+    ms = 54.6
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.main), Array{String, 1}}"
+    recompile = false
+    ms = 53.1
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Main.var\"#setup_main##0#setup_main##1\"}"
+    recompile = false
+    ms = 40.0
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._throw_setup_removed_git_subcommand!), String}"
+    recompile = false
+    ms = 21.6
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{DistSSHRun.var\"#main##2#main##3\"{Array{String, 1}}}"
+    recompile = false
+    ms = 14.7
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Core.TypeEgal{NamedTuple{(:valued, :prefixes, :known, :bare_dash), T} where T<:Tuple}, Tuple{NTuple{9, String}, Tuple{String}, NTuple{22, String}, Bool}}"
+    recompile = false
+    ms = 6.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.indexed_iterate), Pair{String, Symbol}, Int64}"
+    recompile = false
+    ms = 4.0
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{typeof(Distributed.flush_gc_msgs)}"
+    recompile = false
+    ms = 3.4
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.indexed_iterate), Pair{String, Symbol}, Int64, Int64}"
+    recompile = false
+    ms = 3.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun.show_requirements)}"
+    recompile = false
+    ms = 3.0
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.first), Tuple{String, UInt64}}"
+    recompile = false
+    ms = 2.9
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.merge), NamedTuple{(), Tuple{}}, Base.Pairs{Symbol, Bool, Nothing, NamedTuple{(:keep,), Tuple{Bool}}}}"
+    recompile = false
+    ms = 2.8
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.should_use_main_entrypoint)}"
+    recompile = true
+    ms = 2.6
+    [[commands.top]]
+    bucket = "Base"
+    signature = "Tuple{typeof(Base.merge), NamedTuple{(), Tuple{}}, Base.Pairs{Symbol, Union{Nothing, Bool}, Nothing, NamedTuple{(:keep, :cancel), Tuple{Bool, Nothing}}}}"
+    recompile = false
+    ms = 2.5
+    [[commands.top]]
+    bucket = "stdlib"
+    signature = "Tuple{Distributed.var\"#start_gc_msgs_task##2#start_gc_msgs_task##3\"}"
+    recompile = false
+    ms = 1.8
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{typeof(DistSSHRun._kit_cli_run_entry), String}"
+    recompile = false
+    ms = 1.1
+    [[commands.top]]
+    bucket = "DistSSHRun"
+    signature = "Tuple{DistSSHRun.DistSSHBase.var\"##with_cli_exit#kw_body#23\", Function, Function, typeof(DistSSHRun.DistSSHBase.with_cli_exit), Function}"
+    recompile = false
+    ms = 0.9
