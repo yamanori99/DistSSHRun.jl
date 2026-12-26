@@ -1284,6 +1284,12 @@ kit_stdout_is_live()::Bool = stdout isa Base.TTY && !haskey(ENV, "NO_COLOR")
 _progress_can_draw()::Bool =
     kit_output_progress() && _progress_io() isa Base.TTY && !haskey(ENV, "NO_COLOR")
 
+"""A remote `go` slot that could not be checked after its connection ended."""
+function _go_slot_not_reached_message(host::AbstractString, tag::AbstractString)::String
+    return "  $host: no answer, so the script may still run there. " *
+        "To stop it later: $(cli_m()) setup cleanup --job-id $tag --hosts $host"
+end
+
 """Stop the live bar and finish its line before a diagnostic.
 
 A phase bar is redrawn with `\r` and no newline. Printing on that line glues

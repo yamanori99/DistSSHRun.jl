@@ -550,6 +550,7 @@ function _go_run_local_slot!(
         rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
+        stop::_GoSlotStop = _GoSlotStop(),
     )::DriveResult
     mkpath(slot_dir)
     log_path = joinpath(slot_dir, "julia.stdout.log")
@@ -576,7 +577,8 @@ function _go_run_local_slot!(
     (quiet || isempty(notice)) || writeln_both(notice)
     cmd = addenv(ignorestatus(Cmd(argv)), env_pairs...)
     site = "GoParent slot=$(basename(slot_dir))"
-    proc = run_go_slot_with_handshake(cmd, site, log_path)
+    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop)
+    stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     # Mirror script stdout in `:verbose` only (quiet/progress own the TTY).
     if !quiet && kit_output_detail() && isfile(log_path)
         lock(_GO_IO_LOCK) do
@@ -609,6 +611,9 @@ function _go_remote_slot_rel(
     (isempty(label) || label == "." || label == "..") && (label = "slot")
     return joinpath(DistSSHBase.LOCAL_STATE_DIR, "go", batch, label)
 end
+
+"""Process tag of one remote slot launch. `exit_nonce` is new for each launch."""
+_go_slot_tag(exit_nonce::AbstractString)::String = "go-" * String(exit_nonce)
 
 """Remote SSH shell snippet for one `go` slot (cd project root before mkdir/log paths).
 
@@ -643,18 +648,21 @@ function _go_remote_slot_shell_inner(
     exit_q = _remote_shell_path_word(joinpath(slot_rel, "go.exitcode"))
     nonce_q = posix_quote(String(exit_nonce))
     job_id = resolved_kit_job_id()
-    job_export = ""
+    job_export = job_id === nothing ? "" :
+        "export DISTSSH_JOB_ID=$(_remote_shell_path_word(job_id)) && "
     job_load = ""
     job_mark = ""
-    if job_id !== nothing
-        mark_rel = joinpath(slot_rel, kit_job_pkill_pattern(job_id))
-        mark_q = _remote_shell_path_word(mark_rel)
+    # The slot has its own tag in every run, so that a stopped `go!` can find it
+    # without a job id.
+    state_rel = joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR)
+    for (tag, dir) in ((job_id, slot_rel), (_go_slot_tag(exit_nonce), state_rel))
+        tag === nothing && continue
+        mark_q = _remote_shell_path_word(joinpath(dir, kit_job_pkill_pattern(tag)))
         # The mark file is a shell comment. Quote it even though the path word
         # is already quoted: the printf argument is the comment text.
-        comment_q = "'" * kit_job_mark_comment(job_id) * "'"
-        job_export = "export DISTSSH_JOB_ID=$(_remote_shell_path_word(job_id)) && "
-        job_mark = "printf '%s\\n' $comment_q > $mark_q && "
-        job_load = " -L $mark_q"
+        comment_q = "'" * kit_job_mark_comment(tag) * "'"
+        job_mark *= "printf '%s\\n' $comment_q > $mark_q && "
+        job_load *= " -L $mark_q"
     end
     kit_q = _remote_shell_path_word(joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR))
     loader_q = _remote_shell_path_word(joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR, _GO_SLOT_LOADER_NAME))
@@ -694,6 +702,7 @@ function _go_run_remote_slot!(
         rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
+        stop::_GoSlotStop = _GoSlotStop(),
     )::DriveResult
     mkpath(slot_dir)
     rel = _go_script_relpath(project, script)
@@ -705,7 +714,13 @@ function _go_run_remote_slot!(
     cmd = ignorestatus(_host_sync_remote_shell_cmd(String(host), inner; forward_stdin = true))
     site = "GoRemoteSlot host=$(String(host)) slot=$(basename(slot_dir))"
     log_path = joinpath(slot_dir, "julia.stdout.log")
-    proc = run_go_slot_with_handshake(cmd, site, log_path)
+    tag = _go_slot_tag(exit_nonce)
+    # Not when a Ctrl-C came while the lines above asked the host for its Julia.
+    stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
+    push!(stop.remote, String(host) => tag)
+    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop)
+    # `_go_stop_slots!` clears the host.
+    stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     out = isfile(log_path) ? read(log_path, String) : ""
     # Collect is skipped when the slot fails, so keep the captured log locally.
     log_path = joinpath(slot_dir, "julia.stdout.log")
@@ -739,8 +754,60 @@ function _go_run_remote_slot!(
         _rethrow_missing_host_tool(e)
         scp_failed = true
     end
+    # No exit file of this launch: the ssh ended before the slot did.
+    if scp_failed || !_go_exit_file_is_from(ec_path, exit_nonce)
+        _go_reap_remote_slots!([String(host) => tag])
+    end
     code = _go_slot_exitcode(ssh_code, ec_path, exit_nonce; scp_failed)
     return DriveResult(code == 0, code; output_dir = slot_dir)
+end
+
+"""True when `go.exitcode` is complete and holds the nonce of this launch."""
+function _go_exit_file_is_from(ec_path::AbstractString, exit_nonce::AbstractString)::Bool
+    isfile(ec_path) || return false
+    lines = split(strip(read(ec_path, String)), '\n')
+    return length(lines) == 2 && lines[2] == exit_nonce
+end
+
+"""
+Kill what is left of remote slots, by `host => tag`. A host that does not answer
+gets one warning with the command to run later. Never throws.
+"""
+function _go_reap_remote_slots!(slots::AbstractVector{Pair{String, String}})
+    isempty(slots) && return nothing
+    cmds = Pair{String, String}[host => _remote_tagged_pkill_sh(tag) for (host, tag) in slots]
+    reached = try
+        _pkill_host_reached.(_run_ssh_hosts!(cmds, _REAP_SSH_PHASE_S))
+    catch
+        falses(length(slots))
+    end
+    all(reached) && return nothing
+    lock(_GO_IO_LOCK) do
+        _progress_release_line!()
+        for (host, tag) in slots[.!reached]
+            println(stderr, _go_slot_not_reached_message(host, tag))
+        end
+    end
+    return nothing
+end
+
+# How long a slot on this machine may take to end after SIGTERM.
+const _GO_STOP_LOCAL_S = 5.0
+
+"""After Ctrl-C: start no more slots, end the local processes, clear the remote slots."""
+function _go_stop_slots!(stop::_GoSlotStop)
+    stop.stopping = true
+    _progress_release_line!()
+    writeln_both("\nInterrupted. Stopping the slots...")
+    procs = copy(stop.procs)
+    for (sig, seconds) in ((Base.SIGTERM, _GO_STOP_LOCAL_S), (Base.SIGKILL, 1.0))
+        for proc in procs
+            process_running(proc) && kill(proc, sig)
+        end
+        timedwait(() -> !any(process_running, procs), seconds; pollint = 0.05)
+    end
+    _go_reap_remote_slots!(stop.remote)
+    return nothing
 end
 
 """Exit code of one remote slot.
@@ -758,9 +825,8 @@ function _go_slot_exitcode(
     )::Int
     scp_failed && return 1
     isfile(ec_path) || return ssh_code
-    lines = split(strip(read(ec_path, String)), '\n')
-    if length(lines) == 2 && lines[2] == exit_nonce
-        parsed = tryparse(Int, lines[1])
+    if _go_exit_file_is_from(ec_path, exit_nonce)
+        parsed = tryparse(Int, readline(ec_path))
         parsed !== nothing && return parsed
     end
     return ssh_code == 0 ? 1 : ssh_code
@@ -838,6 +904,7 @@ function _go_exec_slot!(
         rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
+        stop::_GoSlotStop = _GoSlotStop(),
     )
     slot_dir = joinpath(batch_dir, slot.label)
     mkpath(slot_dir)
@@ -845,7 +912,8 @@ function _go_exec_slot!(
     _kit_progress_span!(run_lab, :running)
     if slot.kind === :parent
         run_res = _go_run_local_slot!(
-            proj, script_path, args, slot_dir; rank = rank, quiet = quiet, julia = julia,
+            proj, script_path, args, slot_dir;
+            rank = rank, quiet = quiet, julia = julia, stop = stop,
         )
     else
         host = slot.host::String
@@ -861,8 +929,10 @@ function _go_exec_slot!(
             rank = rank,
             quiet = quiet,
             julia = julia,
+            stop = stop,
         )
     end
+    stop.stopping && return (run = run_res, collect = nothing, collect_fail = false)
     _kit_progress_span!(run_lab, run_res.ok ? :ok : :fail)
     token = slot.kind === :parent ? PARENT_HOST_NAME : String(something(slot.host, slot.label))
     note_go_slot_provenance!(token, slot_dir)
@@ -1102,27 +1172,29 @@ function go!(
                 env = pe,
             )
             return with_run_unsafe_options!(cfg) do
-                return _go_run!(
-                    script_path,
-                    proj,
-                    workers,
-                    remote,
-                    hosts_file,
-                    hosts_file_tokens_merged,
-                    quiet,
-                    verbosity,
-                    output_dir,
-                    collect_spec,
-                    args,
-                    path_anchor,
-                    julia,
-                    hint_surface,
-                    original_args,
-                    repeat,
-                    inherited_run,
-                    snap_arg,
-                    head_slots,
-                )
+                return _drive_frame(; cli = hint_surface === :cli) do
+                    return _go_run!(
+                        script_path,
+                        proj,
+                        workers,
+                        remote,
+                        hosts_file,
+                        hosts_file_tokens_merged,
+                        quiet,
+                        verbosity,
+                        output_dir,
+                        collect_spec,
+                        args,
+                        path_anchor,
+                        julia,
+                        hint_surface,
+                        original_args,
+                        repeat,
+                        inherited_run,
+                        snap_arg,
+                        head_slots,
+                    )
+                end
             end
         finally
             _restore_kit_run_dir_env!(old_run)
@@ -1312,72 +1384,103 @@ function _go_run!(
             for _ in 1:ssh_jobs
                 put!(ssh_permits, nothing)
             end
-            @sync for i in 1:n_slots
-                let i = i
-                    @async begin
-                        slot = slots[i]
-                        child = slot.kind === :child
-                        child && take!(ssh_permits)
-                        try
-                            kit_progress_item!(slot.label; status = :running)
-                            outcome, err = try
-                                (
-                                    _go_exec_slot!(
-                                        slot,
-                                        proj,
-                                        script_path,
-                                        args,
-                                        batch_dir,
-                                        run_rr;
-                                        rank = slot_ranks[i],
-                                        quiet = quiet,
-                                        julia = julia,
-                                    ),
-                                    nothing,
-                                )
-                            catch e
-                                (
-                                    (
-                                        run = DriveResult(false, 1),
-                                        collect = nothing,
-                                        collect_fail = false,
-                                    ),
-                                    e,
-                                )
-                            end
-                            slot_run_ok[i] = outcome.run.ok
-                            lock(_GO_IO_LOCK) do
-                                last_run[] = outcome.run
-                                if !outcome.run.ok && first_fail_run[] === nothing
-                                    first_fail_run[] = outcome.run
+            stop = _GoSlotStop()
+            try
+                _drive_cancellable() do
+                    @sync for i in 1:n_slots
+                        let i = i
+                            @async begin
+                                slot = slots[i]
+                                child = slot.kind === :child
+                                child && take!(ssh_permits)
+                                try
+                                    stop.stopping && return nothing
+                                    kit_progress_item!(slot.label; status = :running)
+                                    outcome, err = try
+                                        (
+                                            _go_exec_slot!(
+                                                slot,
+                                                proj,
+                                                script_path,
+                                                args,
+                                                batch_dir,
+                                                run_rr;
+                                                rank = slot_ranks[i],
+                                                quiet = quiet,
+                                                julia = julia,
+                                                stop = stop,
+                                            ),
+                                            nothing,
+                                        )
+                                    catch e
+                                        (
+                                            (
+                                                run = DriveResult(false, 1),
+                                                collect = nothing,
+                                                collect_fail = false,
+                                            ),
+                                            e,
+                                        )
+                                    end
+                                    # Ctrl-C ended it, and `_go_stop_slots!` reports for all.
+                                    stop.stopping && return nothing
+                                    slot_run_ok[i] = outcome.run.ok
+                                    lock(_GO_IO_LOCK) do
+                                        last_run[] = outcome.run
+                                        if !outcome.run.ok && first_fail_run[] === nothing
+                                            first_fail_run[] = outcome.run
+                                        end
+                                        if err !== nothing
+                                            any_run_fail[] = true
+                                            kit_progress_item!(slot.label; status = :fail)
+                                            _progress_release_line!()
+                                            write(stderr, "  ")
+                                            print_err("✗ $(slot.label): $(sprint(showerror, err))"; io = stderr)
+                                            println(stderr)
+                                        elseif !outcome.run.ok
+                                            any_run_fail[] = true
+                                            kit_progress_item!(slot.label; status = :fail)
+                                            _progress_release_line!()
+                                            write(stderr, "  ")
+                                            print_err(
+                                                "✗ $(slot.label) (exit $(outcome.run.exit_code))$(_go_trace_suffix(outcome.run.output_dir))";
+                                                io = stderr,
+                                            )
+                                            println(stderr)
+                                        else
+                                            kit_progress_item!(slot.label; status = :ok)
+                                            ok(slot.label)
+                                        end
+                                    end
+                                finally
+                                    child && put!(ssh_permits, nothing)
                                 end
-                                if err !== nothing
-                                    any_run_fail[] = true
-                                    kit_progress_item!(slot.label; status = :fail)
-                                    _progress_release_line!()
-                                    write(stderr, "  ")
-                                    print_err("✗ $(slot.label): $(sprint(showerror, err))"; io = stderr)
-                                    println(stderr)
-                                elseif !outcome.run.ok
-                                    any_run_fail[] = true
-                                    kit_progress_item!(slot.label; status = :fail)
-                                    _progress_release_line!()
-                                    write(stderr, "  ")
-                                    print_err(
-                                        "✗ $(slot.label) (exit $(outcome.run.exit_code))$(_go_trace_suffix(outcome.run.output_dir))";
-                                        io = stderr,
-                                    )
-                                    println(stderr)
-                                else
-                                    kit_progress_item!(slot.label; status = :ok)
-                                    ok(slot.label)
-                                end
                             end
-                        finally
-                            child && put!(ssh_permits, nothing)
                         end
                     end
                 end
+            catch e
+                _interruptish(e) || rethrow()
+                _go_stop_slots!(stop)
+                completed = true
+                _go_complete!(
+                    GoResult(
+                        false,
+                        sync_result,
+                        DriveResult(false, 130),
+                        nothing,
+                        script_path,
+                        batch_dir;
+                        failed_step = "run",
+                    ),
+                    batch_dir,
+                    release_lock,
+                    false,
+                    proj,
+                    anchor,
+                    place,
+                )
+                rethrow()
             end
 
             n_slots > 0 && _kit_progress_mark!("collect")

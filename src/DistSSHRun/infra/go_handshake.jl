@@ -13,6 +13,32 @@ const _GO_HANDSHAKE_FRAME_PREFIX = string(
 )
 const _GO_HANDSHAKE_FRAME_PREFIX_S = string(_GO_HANDSHAKE_FRAME_PREFIX)
 
+# Runs next to a go slot, with the slot's stdin and pid. The controller holds
+# the other end of that stdin for as long as it waits for the slot, so EOF means
+# that the controller or its ssh is gone. This is a process and not a task: a
+# task gets no turn while the script computes without a yield. The command line
+# is compared before each signal, because the pid can belong to another process
+# by then. Ctrl-C also reaches this process on the controller, so INT is ignored.
+# The slot's `PATH` may lack `sh`, `ps`, and `cat`.
+const _GO_SLOT_WATCH_SH = """
+trap '' INT HUP
+PATH="\$PATH:/usr/bin:/bin"
+until cat > /dev/null; do sleep 1; done
+slot_is_up() {
+  case "\$(ps -ww -o args= -p "\$1" 2> /dev/null)" in
+    *$(_GO_HANDSHAKE_LOADER_NAME)*) return 0 ;;
+  esac
+  return 1
+}
+slot_is_up "\$1" && kill -TERM "\$1"
+n=0
+while slot_is_up "\$1"; do
+  n=\$((n + 1))
+  [ "\$n" -gt 5 ] && { kill -KILL "\$1"; break; }
+  sleep 1
+done
+"""
+
 const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
         run_uuid = "b568025c-2759-4ef1-8b14-17d00e2cd000",
         base_uuid = "f0a69307-14e5-4272-8c28-20680d05bac8",
@@ -111,6 +137,13 @@ const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
         go_nonce = strip(cmd[4:end])
         go_nonce == nonce || error("go handshake: GO nonce mismatch")
         redirect_stderr(stdout)
+        run(
+            pipeline(
+                Cmd(["/bin/sh", "-c", $(repr(_GO_SLOT_WATCH_SH)), "distssh-go-slot-watch", string(getpid())]);
+                stdin = stdin, stdout = devnull, stderr = devnull,
+            );
+            wait = false,
+        )
         return nothing
     end
     __distssh_go_handshake!()
@@ -424,11 +457,27 @@ function _reap_local_go_slots_for_roots!(roots::AbstractVector{<:AbstractString}
     return nothing
 end
 
-function run_go_slot_with_handshake(cmd::Cmd, site::AbstractString, log_path::AbstractString)
+"""What a Ctrl-C in `go!` has to stop: the local process of each slot (`ssh` for a
+remote one), and the tag of each remote slot by host."""
+mutable struct _GoSlotStop
+    stopping::Bool
+    procs::Vector{Base.Process}
+    remote::Vector{Pair{String, String}}
+end
+_GoSlotStop() = _GoSlotStop(false, Base.Process[], Pair{String, String}[])
+
+function run_go_slot_with_handshake(
+        cmd::Cmd,
+        site::AbstractString,
+        log_path::AbstractString;
+        stop::_GoSlotStop = _GoSlotStop(),
+    )
     log_io = open(String(log_path), "w")
     return try
         proc = open(ignorestatus(cmd); write = true, read = true)
+        push!(stop.procs, proc)
         try
+            stop.stopping && kill(proc)
             try
                 go_slot_controller_handshake!(proc, site, log_io)
             catch e
@@ -444,12 +493,15 @@ function run_go_slot_with_handshake(cmd::Cmd, site::AbstractString, log_path::Ab
             _go_handshake_await_drain!(drain_task)
             return proc
         finally
-            if proc.exitcode === nothing
+            if process_running(proc)
                 try
                     kill(proc)
                 catch
                 end
             end
+            # EOF for the watcher of a slot on this machine.
+            close(proc.in)
+            filter!(p -> p !== proc, stop.procs)
         end
     finally
         close(log_io)
