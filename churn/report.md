@@ -1,7 +1,7 @@
 ## Source churn
 
 Lines are non-blank `*.jl` under `src/` and `lib/*/src/`, grouped by package and area.
-Columns use git history through `aa26f7b` as of 2026-12-26 (JST).
+Columns use git history through `3d4efc4` as of 2026-12-27 (JST).
 Areas list only directories that hold at least one `*.jl` directly and show any 7d or 30d added/deleted lines.
 
 **(root files)** lists `.jl` files sitting directly in a package `src/` directory, not in a subfolder.
@@ -34,12 +34,12 @@ Interactive charts (hover for values): [summary](charts/churn-summary.html) · [
 ### DistSSHRun
 | area | files | LOC | +7d | −7d | net7 | +30d | −30d | net30 | %≥30d old | last touch |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| infra/ | 26 | 10019 | 95 | 593 | -498 | 95 | 593 | -498 | 99.1 | 2026-12-25 |
+| infra/ | 26 | 10069 | 149 | 595 | -446 | 149 | 595 | -446 | 98.6 | 2026-12-26 |
 | core/setup/ | 9 | 3400 | 63 | 373 | -310 | 63 | 373 | -310 | 98.4 | 2026-12-24 |
-| messages/ | 3 | 2418 | 41 | 268 | -227 | 41 | 268 | -227 | 98.6 | 2026-12-24 |
+| (root files) | 11 | 5697 | 291 | 140 | 151 | 291 | 140 | 151 | 96.7 | 2026-12-26 |
+| messages/ | 3 | 2423 | 47 | 268 | -221 | 47 | 268 | -221 | 98.4 | 2026-12-26 |
 | core/drive/ | 12 | 3500 | 159 | 104 | 55 | 159 | 104 | 55 | 96.2 | 2026-12-25 |
 | argv/ | 8 | 2397 | 28 | 166 | -138 | 28 | 166 | -138 | 98.9 | 2026-12-24 |
-| (root files) | 11 | 5599 | 92 | 44 | 48 | 92 | 44 | 48 | 98.5 | 2026-12-24 |
 | cli/ | 15 | 1069 | 8 | 101 | -93 | 8 | 101 | -93 | 99.3 | 2026-12-24 |
 | drive/ | 7 | 2081 | 12 | 92 | -80 | 12 | 92 | -80 | 99.5 | 2026-12-24 |
 | DistSSHRun.jl | 1 | 560 | 7 | 7 | 0 | 7 | 7 | 0 | 98.9 | 2026-12-24 |
