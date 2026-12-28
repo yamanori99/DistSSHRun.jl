@@ -67,6 +67,23 @@ using Test
         end
         @test !ok
         @test occursin("Pkg.test did not succeed on any host", out)
+        # Two numbers do not show that SSH is the cause, so no SSH advice here.
+        @test !occursin("ssh -o", out)
+        hosts = [
+            DistSSHRun.HostResult("host1", false, "first line\nsecond line"),
+            DistSSHRun.HostResult("host2", true, "fine"),
+        ]
+        out_why, ok_why = _capture_stdio() do _, _
+            DistSSHRun.finish_host_op!(
+                "ship-tree",
+                (; cancelled = false, succeeded = 1, failed = 1);
+                hosts = hosts,
+            )
+        end
+        @test !ok_why
+        @test occursin("host1: ✗\n    first line\n    second line\n", out_why)
+        @test !occursin("host2", out_why)
+        @test occursin("ship-tree failed on 1 host(s) (1 ok)", out_why)
         out2, ok2 = _capture_stdio() do _, _
             DistSSHRun.finish_host_op!(
                 "Pkg.test",

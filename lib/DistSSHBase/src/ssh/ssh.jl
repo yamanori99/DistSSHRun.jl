@@ -249,7 +249,7 @@ end
 function _ssh_auth_timeout_error(seconds::Real)
     return ArgumentError(
         "SSH timed out after $(round(Float64(seconds); digits = 1))s. " *
-            "Check: ssh -o BatchMode=yes -o ConnectTimeout=5 HOST echo ok",
+            _SSH_CHECK_HINT,
     )
 end
 

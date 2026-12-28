@@ -236,6 +236,13 @@ let _BASE = DistSSHBase
                     )
                     @test !occursin("non-POSIX", plain)
                     @test occursin("ssh-copy-id", plain)
+                    # Only an exit of `ssh` itself (255) advises to check SSH.
+                    closed = _BASE.summarize_ssh_error(
+                        Base.ProcessFailedException(Base.Process[denied]);
+                        stderr = "Connection closed by 192.0.2.1 port 22",
+                    )
+                    @test startswith(closed, "Connection closed by 192.0.2.1 port 22 Check: ssh -o")
+                    @test !occursin("Check: ssh", msg)
                 end
 
                 rm(logp; force = true)

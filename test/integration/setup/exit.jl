@@ -123,6 +123,10 @@ using Test
             proc, combined = got[7]
             @test proc.exitcode == 1
             @test occursin("ship-tree did not succeed on any host", combined)
+            # SSH works here and the command on the host fails: say what it said.
+            @test occursin("host1: ✗", combined)
+            @test occursin("on host1: remote_root mkdir failed (exit 1)", combined)
+            @test !occursin("ssh -o", combined)
 
             proc, combined = got[8]
             @test proc.exitcode == 0
