@@ -232,10 +232,14 @@ WORKER_MEMORY="${DISTSSH_APPLE_WORKER_MEMORY:-3584M}"
 for name in "${NAMES[@]}"; do
   # Match docker-ssh compose cap_add: SYS_PTRACE so e2e strace can attach to
   # remote --worker PIDs (detached drive kill reaps remote workers).
+  # Same as docker-ssh compose: `noclobber` is on in the login shell of child-2.
+  noclobber=0
+  [[ "${name}" == child-2 ]] && noclobber=1
   container create -d --name "${name}" --network default \
     -c "${WORKER_CPUS}" -m "${WORKER_MEMORY}" \
     --cap-add CAP_SYS_PTRACE \
     -e "DISTSSH_HOSTNAME=${name}" \
+    -e "DISTSSH_NOCLOBBER=${noclobber}" \
     -u root --mount "${MOUNT}" "${LOCAL_IMAGE}"
   container start "${name}"
 done

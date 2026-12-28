@@ -1640,6 +1640,61 @@ end
         end
     end
 
+    @testset "worker scripts overwrite their own files under noclobber" begin
+        # Oracle: the script as it is sent, run by each supported shell with
+        # `noclobber` on (`-C`), does the same as with it off. Not covered: ssh itself.
+        shells = [["sh"], ["bash"], ["dash"], ["zsh", "-f"]]
+        filter!(s -> Sys.which(first(s)) !== nothing, shells)
+        ship_id = "20260101T000000Z-abcd"
+        if _test_skip_unless_ssh()
+            for shell in shells, opts in (String[], ["-C"])
+                function run_sent(script::AbstractString)
+                    sent = withenv("DISTSSH_TEST" => nothing, "DISTSSH_TEST_SSH" => nothing) do
+                        last(DistSSHRun._host_sync_remote_shell_cmd("host.test", String(script)).exec)
+                    end
+                    err = IOBuffer()
+                    cmd = Cmd(vcat(shell, opts, ["-c", sent]))
+                    proc = run(ignorestatus(pipeline(cmd; stdout = devnull, stderr = err)); wait = true)
+                    return proc.exitcode, String(take!(err))
+                end
+                @testset "$(join(vcat(shell, opts), ' '))" begin
+                    _with_tempdir() do d
+                        existing = joinpath(d, "existing")
+                        write(existing, "old\n")
+                        q = DistSSHRun.posix_quote(existing)
+                        @test run_sent("echo new > $q") == (0, "")
+                        @test read(existing, String) == "new\n"
+
+                        root = joinpath(d, "app")
+                        leaf = joinpath(root, "ships", ship_id)
+                        mkpath(leaf)
+                        @test run_sent(DistSSHRun._remote_ship_leaf_stamp_sh(leaf)) == (0, "")
+                        complete = DistSSHRun._remote_ship_leaf_complete_sh(leaf, "a"^40)
+                        @test run_sent(complete) == (0, "")
+                        @test occursin("complete = true", read(joinpath(leaf, "run.toml"), String))
+
+                        slot = joinpath(d, "slot")
+                        mkpath(slot)
+                        hold = DistSSHRun.output_lock_hold_shell(DistSSHRun.posix_quote(slot))
+                        @test run_sent(DistSSHRun._output_lock_hold_shell_helpers() * hold) == (0, "")
+                        @test isfile(joinpath(slot, ".distssh.lock"))
+
+                        old = joinpath(root, ".distssh", "go", "job_20200101T000000Z_exp1")
+                        other = joinpath(root, ".distssh", "go", "job_20200101T000000Z_exp2")
+                        mkpath(old)
+                        mkpath(other)
+                        @test run_sent(DistSSHRun._prune_remote_shell(root; id = "exp1")) == (0, "")
+                        @test !ispath(old)
+                        @test isdir(other)
+
+                        @test run_sent(DistSSHRun._remote_delete_shell(root)) == (0, "")
+                        @test !ispath(root)
+                    end
+                end
+            end
+        end
+    end
+
     @testset "collect skips .git" begin
         @test DistSSHRun._collect_rel_is_git(".git")
         @test DistSSHRun._collect_rel_is_git(".git/HEAD")

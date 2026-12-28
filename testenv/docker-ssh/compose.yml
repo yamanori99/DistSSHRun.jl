@@ -55,6 +55,8 @@ services:
     hostname: child-2
     environment:
       DISTSSH_HOSTNAME: child-2
+      # `>` in a worker script has to overwrite a file on this one too.
+      DISTSSH_NOCLOBBER: "1"
     ports:
       - "2223:22"
     volumes:

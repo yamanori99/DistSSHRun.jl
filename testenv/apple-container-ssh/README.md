@@ -47,7 +47,7 @@ Each worker gets 1 CPU / 3.5GB (`DISTSSH_APPLE_WORKER_CPUS` /
 SSH aliases after `up.sh`:
 
 - `child-1` → that container's IP, port 22, user `dev`
-- `child-2` → the other child
+- `child-2` → the other child; its login shell sets `noclobber`
 
 ```bash
 # source (not ./) so DistSSHRun SSH env is loaded into this shell:

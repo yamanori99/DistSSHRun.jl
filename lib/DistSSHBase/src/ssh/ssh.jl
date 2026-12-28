@@ -1501,10 +1501,23 @@ function _child_load_path_string()::String
     return "@" * sep * "@stdlib"
 end
 
+# `ssh host command` runs `$SHELL -c`, and bash and zsh read a startup file first. A file with
+# `set -o noclobber` makes `>` refuse an existing file, also one the script made
+# itself with `mktemp`. The option is off only for this one command.
+const _REMOTE_SCRIPT_SHELL_OPTIONS = "set +C\n"
+
+"""
+SSH command that runs `remote_script` in the login shell of `host`.
+
+`>` in the script overwrites a file even when that shell sets `noclobber`.
+`as_is = true` sends the script unchanged, for a shell that may not be POSIX:
+`csh` stops at `set +C`.
+"""
 function _host_sync_remote_shell_cmd(
         host::String,
         remote_script::String;
         forward_stdin::Bool = false,
+        as_is::Bool = false,
     )::Cmd
     t = _injected_ssh[]
     if t !== nothing
@@ -1514,7 +1527,8 @@ function _host_sync_remote_shell_cmd(
     # Default `-n`: do not forward kit stdin (juliaup/git must not wait on a TTY).
     # Tar ship needs stdin (`forward_stdin=true`).
     flags = forward_stdin ? String[] : String["-n"]
-    return _ssh_cmd(vcat(flags, _ssh_remote_session_argv(host, remote_script)))
+    script = as_is ? remote_script : _REMOTE_SCRIPT_SHELL_OPTIONS * remote_script
+    return _ssh_cmd(vcat(flags, _ssh_remote_session_argv(host, script)))
 end
 
 # Login-shell POSIX passes. Key is host plus live `ssh_opts()` (not host alone:
@@ -1575,14 +1589,15 @@ end
 
 function _remote_shell_capture(
         host::String,
-        script::String,
+        script::String;
+        as_is::Bool = false,
     )::Union{Nothing, @NamedTuple{code::Int, out::String}}
     out_buf = IOBuffer()
     err_buf = IOBuffer()
     proc = try
         _run_ssh_auth_bounded(
             pipeline(
-                ignorestatus(_host_sync_remote_shell_cmd(host, script));
+                ignorestatus(_host_sync_remote_shell_cmd(host, script; as_is = as_is));
                 stdout = out_buf,
                 stderr = err_buf,
             ),
@@ -1660,7 +1675,7 @@ end
 
 """Last stdout line of `echo \$SHELL`, or `nothing` when that command is not usable."""
 function _remote_login_shell_name(host::String)::Union{Nothing, String}
-    got = _remote_shell_capture(host, _REMOTE_SHELL_NAME_SCRIPT)
+    got = _remote_shell_capture(host, _REMOTE_SHELL_NAME_SCRIPT; as_is = true)
     got === nothing && return nothing
     got.code == 255 && return nothing
     return _shell_name_from_stdout(got.out)
