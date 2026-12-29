@@ -254,6 +254,85 @@ function _remote_run_toml_owned_check_sh()::String
     """
 end
 
+"""Shell that refuses a delete target that setup did not make, that holds another deploy root, or that a run uses.
+
+- Made by setup: the deploy root has a ship stamp or a deploy record. An empty
+  directory (`setup remote-root` makes one) needs no mark.
+- Another deploy root: a ship stamp or a deploy record below the target that is
+  not the one of this deploy root.
+- In use: a live output lock (a `go` slot), or a Julia process whose command
+  line names a path in the target (a `drive` worker has no lock on the host).
+"""
+function _remote_delete_refusals_sh()::String
+    return raw"""
+    _distssh_marks() {
+      find "$1" \( -path '*/ships/*/run.toml' -o -path '*/.distssh/deploy.toml' -o -path '*/.distsshkit/deploy.toml' \) 2>/dev/null
+    }
+    _distssh_command_lines() {
+      if [ -r /proc/self/cmdline ]; then
+        for _p in /proc/[0-9]*; do
+          tr '\000\n' '  ' 2>/dev/null < "$_p/cmdline" && echo
+        done 2>/dev/null
+        return 0
+      fi
+      ps -A -ww -o args=
+    }
+    _distssh_refuse_foreign_or_used() {
+      _target=$1
+      _deploy=$2
+      _given=$3
+      [ -d "$_target" ] || return 0
+      [ -n "$(ls -A "$_target")" ] || return 0
+      _marks=$(_distssh_marks "$_target") || {
+        printf 'refusing to delete %s: could not read every directory in it\n' "$_target" >&2
+        exit 1
+      }
+      _own=
+      _other=
+      while IFS= read -r _f; do
+        case "$_f" in
+          '') continue ;;
+          "$_deploy"/ships/*|"$_deploy"/.distssh/deploy.toml|"$_deploy"/.distsshkit/deploy.toml)
+            _own=1
+            continue
+            ;;
+          */run.toml)
+            grep -q '^writer = "DistSSH' "$_f" 2>/dev/null || continue
+            ;;
+        esac
+        _other=$_f
+        break
+      done << DSK_MARKS
+    $_marks
+    DSK_MARKS
+      if [ -z "$_own" ]; then
+        printf 'refusing to delete %s: it has no ship and no deploy record, so setup did not make it. Remove it by hand if it is yours to remove\n' "$_target" >&2
+        exit 1
+      fi
+      if [ -n "$_other" ]; then
+        printf 'refusing to delete %s: it holds another deploy root (%s). Delete that one first\n' "$_target" "$_other" >&2
+        exit 1
+      fi
+      if _distssh_tree_blocks "$_target"; then
+        printf 'refusing to delete %s: a run holds an output lock in it. Wait until the run has ended\n' "$_target" >&2
+        exit 1
+      fi
+      # The first word is checked so that this script, whose text has the path, does not match.
+      _used=$(_distssh_command_lines | _A="$_target" _B="$_given" awk '
+        $1 ~ /julia[^\/]*$/ {
+          line = $0 " "
+          if (index(line, ENVIRON["_A"] "/") || index(line, ENVIRON["_A"] " ") ||
+              index(line, ENVIRON["_B"] "/") || index(line, ENVIRON["_B"] " ")) { print "used"; exit }
+        }
+      ')
+      if [ -n "$_used" ]; then
+        printf 'refusing to delete %s: a Julia process on this host runs from it. Wait until the run has ended\n' "$_target" >&2
+        exit 1
+      fi
+    }
+    """
+end
+
 """Remote `sh` that removes `remote_path` unless it is `/`, or is or holds that host's home or a depot.
 
 The depots are `~/.julia` and each existing directory in `JULIA_DEPOT_PATH` as
@@ -273,6 +352,8 @@ function _remote_delete_shell(
     # text and run `$(...)` in the path.
     return """
     $(_remote_run_toml_owned_check_sh())
+    $(_output_lock_shell_helpers())
+    $(_remote_delete_refusals_sh())
     _distssh_refuse_target_holding() {
       _distssh_kept=\$(cd -P "\$1" && pwd -P) || exit 1
       if [ "\$_distssh_target" = "\$_distssh_kept" ] ||
@@ -316,6 +397,7 @@ function _remote_delete_shell(
           _distssh_assert_run_leaves_owned "\$_distssh_deploy" || exit 1
         fi
       fi
+      _distssh_refuse_foreign_or_used "\$_distssh_target" "\${_distssh_deploy-}" $pq
     fi
     rm -rf $pq 2>/dev/null
     if test -e $pq; then
