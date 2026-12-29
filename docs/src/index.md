@@ -313,6 +313,11 @@ or job id is set `DISTSSH_JOB_SEED`, `DISTSSH_WORKER_RANK`,
 environment variables are not forwarded. Local `drive` workers may still
 see the controller process environment; do not rely on that.
 
+Results are copied as soon as the script ends. A process that the script started
+and did not wait for can still be writing then, and its file arrives cut off,
+without an error. Wait for such a process before the script ends (`wait(proc)`,
+or `run` without `wait = false`).
+
 `.git` is not shipped. After `setup ship-tree`, the remote
 `ships/<ship_id>/run.toml` (one directory above `src/`) records `ship_id` and
 `content_tree_hash`. That file is the supported place for a worker-side

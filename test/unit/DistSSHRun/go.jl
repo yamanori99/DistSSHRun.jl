@@ -1353,6 +1353,11 @@ using Dates
             r = go_on_child(mine, remote, state; output_dir = joinpath(mine, "out"))
             @test r.err == ""
             @test r.printed == "mine\n"
+            # Those results count as code in the next run, and the refusal says which folder.
+            r = go_on_child(mine, remote, state; output_dir = joinpath(mine, "out2"))
+            @test occursin(refusal, r.err)
+            @test occursin("results of an earlier run count as code here: out/. Add them to .gitignore", r.err)
+            rm(joinpath(mine, "out2"); recursive = true, force = true)
             rm(joinpath(mine, "out"); recursive = true, force = true)
 
             # A file that `.gitignore` keeps from the host is named before the run.

@@ -72,3 +72,26 @@ function warn_left_out_of_ship(project::AbstractString; script::Union{Nothing, A
     msg === nothing || print_warn(msg * "\n")
     return nothing
 end
+
+"""
+Folders with results of earlier runs that count as code, because no `.gitignore` names them.
+`omit_rels`: results of this run. `rec`: the ship that the hosts have. A folder in it did not change.
+"""
+function _results_counted_as_code(
+        project::AbstractString,
+        rec::AbstractDict,
+        omit_rels::Vector{String},
+    )::Vector{String}
+    root = canonical_local_path(project)
+    rel_in_ship = _ship_project_rel(String(get(rec, "project_rel", ".")))
+    prefix = rel_in_ship == "." ? "" : rel_in_ship * "/"
+    sent = Set{String}(first(p) for p in _deploy_content_file_digests(rec))
+    out = String[]
+    for rel in ship_send_list(root)
+        basename(rel) in _RUN_RESULT_MARKS || continue
+        (prefix * rel) in sent && continue
+        any(o -> rel == o || startswith(rel, o * "/"), omit_rels) && continue
+        push!(out, isempty(dirname(rel)) ? "./" : dirname(rel) * "/")
+    end
+    return unique!(out)
+end

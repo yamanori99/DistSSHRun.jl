@@ -196,17 +196,24 @@ function _controller_shipped_tree_error(
         project::AbstractString,
         rec::AbstractDict,
         detail::AbstractString,
+        omit_rels::Vector{String} = String[],
     )::String
     ship_id = strip(String(something(get(rec, "ship_id", nothing), "")))
     sent_from = strip(String(something(get(rec, "local_path", nothing), "")))
     where_line = "where: controller project=$(project)"
     isempty(ship_id) || (where_line *= "; deployed ship=$(ship_id)")
     isempty(sent_from) || (where_line *= "; sent from=$(sent_from)")
+    results = _results_counted_as_code(project, rec, omit_rels)
+    results_note = isempty(results) ? String[] : String[
+            "note: results of an earlier run count as code here: $(_paths_shown(results)). " *
+            "Add them to .gitignore before the next ship, or move them out of the project",
+        ]
     return join(
         [
             "what: the code on the hosts does not match this project",
             where_line,
             "why: another project was sent to the same deploy root, or this project changed after it was sent ($(detail))",
+            results_note...,
             "fix: run setup ship-tree and setup instantiate for this project, with its own --deploy-root when projects share hosts",
             "note: --ship-id ID runs that ship without this comparison. --unsafe-skip-env-digests does not waive it",
         ],
@@ -249,7 +256,7 @@ function assert_controller_shipped_tree_current!(
         end
     catch e
         e isa ErrorException && startswith(e.msg, "shipped tree ") || rethrow()
-        throw(ErrorException(_controller_shipped_tree_error(root, rec, e.msg)))
+        throw(ErrorException(_controller_shipped_tree_error(root, rec, e.msg, omit_rels)))
     end
     return nothing
 end
