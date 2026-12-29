@@ -29,9 +29,13 @@ function _deploy_content_file_digests(rec::Union{Nothing, AbstractDict})::Vector
 end
 
 """Ship-equivalent `content_tree_hash` for verify on `root` (controller send list vs worker tree)."""
-function _verify_content_tree_hash(root::AbstractString, site::AbstractString)::String
+function _verify_content_tree_hash(
+        root::AbstractString,
+        site::AbstractString;
+        omit_rels::Vector{String} = String[],
+    )::String
     if site == "controller"
-        pack = _pack_project_tree(root)
+        pack = _pack_project_tree(root; omit_rels = omit_rels)
         try
             return String(pack.content_tree_hash)
         finally
@@ -92,19 +96,21 @@ end
 Fail when the on-disk tree at `root` does not match the ship record in `rec`.
 
 `root` is the project directory for `site = "controller"`, and the extracted
-ship root for a worker tree.
+ship root for a worker tree. `omit_rels` are project paths left out of the
+controller tree.
 """
 function assert_shipped_tree_matches_record!(
         root::AbstractString,
         rec::AbstractDict;
         site::AbstractString = "worker",
+        omit_rels::Vector{String} = String[],
     )
     digests = _deploy_content_file_digests(rec)
     expect_hash = get(rec, "content_tree_hash", nothing)
     if expect_hash isa AbstractString && !isempty(strip(String(expect_hash)))
         want = strip(String(expect_hash))
         got = if site == "controller" || isempty(digests)
-            _verify_content_tree_hash(root, String(site))
+            _verify_content_tree_hash(root, String(site); omit_rels = omit_rels)
         else
             _payload_tree_hash(root, String[first(p) for p in digests])
         end
@@ -143,12 +149,56 @@ function _active_ship_deploy_record()::Union{Nothing, Dict{String, Any}}
     return Dict{String, Any}(rec)
 end
 
-"""Controller-side check before launch when the active deploy record is ship-tree."""
-function assert_controller_shipped_tree_current!(project::AbstractString)
+function _controller_shipped_tree_error(
+        project::AbstractString,
+        rec::AbstractDict,
+        detail::AbstractString,
+    )::String
+    ship_id = strip(String(something(get(rec, "ship_id", nothing), "")))
+    sent_from = strip(String(something(get(rec, "local_path", nothing), "")))
+    where_line = "where: controller project=$(project)"
+    isempty(ship_id) || (where_line *= "; deployed ship=$(ship_id)")
+    isempty(sent_from) || (where_line *= "; sent from=$(sent_from)")
+    return join(
+        [
+            "what: the code on the hosts does not match this project",
+            where_line,
+            "why: another project was sent to the same deploy root, or this project changed after it was sent ($(detail))",
+            "fix: run setup ship-tree and setup instantiate for this project, with its own --deploy-root when projects share hosts",
+            "note: --ship-id ID runs that ship without this comparison. --unsafe-skip-env-digests does not waive it",
+        ],
+        "\n",
+    )
+end
+
+"""
+Controller-side check before launch when the active deploy record is ship-tree.
+
+A no-op until the record is read from the hosts
+(`record_deploy_status_for_run!`). `output_dir` is the results
+directory of this run: its files are newer than the ship, so they are left out
+when it is inside the project.
+"""
+function assert_controller_shipped_tree_current!(
+        project::AbstractString;
+        output_dir::Union{Nothing, AbstractString} = nothing,
+    )
     rec = _active_ship_deploy_record()
     rec === nothing && return nothing
     root = canonical_local_path(project)
-    assert_shipped_tree_matches_record!(root, rec; site = "controller")
+    omit_rels = String[]
+    if output_dir !== nothing
+        rel = replace(relpath(canonical_local_path(output_dir), root), '\\' => '/')
+        rel == "." || rel == ".." || startswith(rel, "../") || push!(omit_rels, rel)
+    end
+    try
+        assert_shipped_tree_matches_record!(
+            root, rec; site = "controller", omit_rels = omit_rels,
+        )
+    catch e
+        e isa ErrorException && startswith(e.msg, "shipped tree ") || rethrow()
+        throw(ErrorException(_controller_shipped_tree_error(root, rec, e.msg)))
+    end
     return nothing
 end
 public assert_controller_shipped_tree_current!
