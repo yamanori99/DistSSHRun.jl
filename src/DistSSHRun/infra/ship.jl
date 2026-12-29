@@ -1658,6 +1658,7 @@ function ship_tree!(
         extra_files = extra_files,
     )
     announce_forced_ignore_ship!(pack.forced_ignore_ship)
+    warn_left_out_of_ship(project)
     try
         return _ship_tree_to_hosts!(
             pack, hosts, deploy_root;

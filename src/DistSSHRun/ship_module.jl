@@ -35,6 +35,7 @@ include(joinpath(@__DIR__, "..", "..", "lib", "DistSSHShip", "src", "ship.jl"))
 
 public EXTERNAL_DIR_NAME
 public resolve_ship_project
+public gitignore_left_out
 public gitignore_paths
 public selected_paths
 public pack_paths

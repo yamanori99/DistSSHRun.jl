@@ -95,6 +95,7 @@ end
             _runtest_include("unit/DistSSHRun/public_names.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "public_names.jl"))
             _runtest_include("unit/DistSSHRun/runtests_banner.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "runtests_banner.jl"))
             _runtest_include("unit/DistSSHRun/infra/launch.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "launch.jl"))
+            _runtest_include("unit/DistSSHRun/infra/left_out.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "left_out.jl"))
             _runtest_include("unit/DistSSHRun/infra/cluster_manager_api.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "cluster_manager_api.jl"))
             _runtest_include("unit/DistSSHRun/infra/seed_golden.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "seed_golden.jl"))
             _runtest_include("unit/DistSSHRun/infra/plan_ranks_item_seeds.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "plan_ranks_item_seeds.jl"))

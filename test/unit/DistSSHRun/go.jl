@@ -1249,7 +1249,8 @@ using Dates
                 leaf = joinpath(remote, "ships", ship_id)
                 rm(leaf; recursive = true, force = true)
                 mkpath(joinpath(leaf, "src"))
-                for f in ("Project.toml", "Manifest.toml", "job.jl")
+                for (f, _) in pack.content_file_digests
+                    mkpath(dirname(joinpath(leaf, "src", f)))
                     cp(joinpath(proj, f), joinpath(leaf, "src", f))
                     chmod(joinpath(leaf, "src", f), 0o444)
                 end
@@ -1353,6 +1354,19 @@ using Dates
             @test r.err == ""
             @test r.printed == "mine\n"
             rm(joinpath(mine, "out"); recursive = true, force = true)
+
+            # A file that `.gitignore` keeps from the host is named before the run.
+            write(joinpath(mine, ".gitignore"), "params.txt\n")
+            write(joinpath(mine, "params.txt"), "5")
+            write(joinpath(mine, "job.jl"), "println(isfile(\"params.txt\"))\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.printed == "false\n"
+            @test occursin("the code names it: params.txt.", r.said)
+            rm(joinpath(mine, ".gitignore"))
+            rm(joinpath(mine, "params.txt"))
+            write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
+            deploy!(remote, mine)
 
             # An edit after the ship: the hosts still have the old code.
             write(joinpath(mine, "job.jl"), "println(\"edited\")\n")

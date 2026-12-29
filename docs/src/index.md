@@ -114,6 +114,10 @@ cap still stops the ship. Declared inputs are
 left out of the tar and recorded in `run.toml`; they are not a way to send
 gitignored trees such as `data/`. `--extra-file` is one extra file, not a
 directory. Controller-local result copies are not visible to remote scripts.
+`ship-tree`, `go`, and `drive` name the files that `.gitignore` keeps from the
+hosts, first those whose name is in the script or in `src/`. The project files
+above, `.DS_Store`, editor folders, `*.cov`, `*.mem`, results of a run, and
+declared inputs are not named.
 Put `.distssh/` in the project `.gitignore` (this repository already does).
 Ship skips that directory by name; git still tracks it if you add it.
 `ship_send_list(root)` is that path list for the directory it is
