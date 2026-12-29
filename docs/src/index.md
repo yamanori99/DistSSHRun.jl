@@ -313,6 +313,12 @@ without `-y`, the command still asks you to type `delete` or `prune`.
 deploy root is not DistSSHRun-owned, including a symlink `ships/` or a
 symlink directly under `ships/`. The confirmed path may be a git-work-tree
 ancestor of that deploy root; the stamp check still uses the deploy root.
+`delete` also refuses a directory that setup did not make (no
+`ships/<ship_id>/run.toml` and no `.distssh/deploy.toml` in the deploy root),
+one that holds another deploy root, and one that a run still uses: a live
+output lock, or a Julia process on that host whose command line names a path in
+it. An empty directory is removed. A tree without those files, such as a
+checkout you made yourself, has to be removed by hand.
 `prune` uses the same ownership rule on `.distssh` and legacy `.distsshkit`
 candidates. A
 missing stamp (older trees) still uses structural checks only.

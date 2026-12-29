@@ -213,6 +213,11 @@ end
             # Same prefix as `data` and `depots`, and no parent of a kept path.
             siblings = [joinpath(d, "dat"), joinpath(d, "depot"), joinpath(data, "alice2")]
             foreach(mkpath, siblings)
+            # `delete` only takes a root that setup made.
+            for root in (apps, depots)
+                leaf = mkpath(joinpath(root, "ships", "20260101T000000Z-abcd"))
+                write(joinpath(leaf, "run.toml"), DistSSHRun._ship_run_leaf_stamp_toml())
+            end
             fake = joinpath(d, "bin")
             mkdir(fake)
             log = joinpath(d, "rm.log")
@@ -242,6 +247,82 @@ end
             for depot in (nothing, "")
                 @test !delete_run(data; depot = depot).called
                 @test delete_run(depots; depot = depot).called
+            end
+        end
+    end
+
+    @testset "delete shell takes only an unused root that setup made" begin
+        mktempdir() do d
+            function mkroot(path)
+                leaf = mkpath(joinpath(path, "ships", "20260101T000000Z-abcd"))
+                write(joinpath(leaf, "run.toml"), DistSSHRun._ship_run_leaf_stamp_toml())
+                return path
+            end
+            function delete_run(target, deploy = target)
+                err = IOBuffer()
+                proc = _run_sh_script(DistSSHRun._remote_delete_shell(target, deploy); stderr = err)
+                return (code = proc.exitcode, err = String(take!(err)))
+            end
+            function refused(target, why, deploy = target)
+                got = delete_run(target, deploy)
+                @test got.code != 0
+                @test occursin("refusing to delete", got.err)
+                @test occursin(why, got.err)
+                @test ispath(target)
+                return nothing
+            end
+            function deleted(target, deploy = target)
+                got = delete_run(target, deploy)
+                @test got.code == 0
+                @test !ispath(target)
+                return nothing
+            end
+
+            @testset "not made by setup" begin
+                plain = mkpath(joinpath(d, "plain"))
+                write(joinpath(plain, "notes.txt"), "keep")
+                refused(plain, "setup did not make it")
+                # A local run leaves `.distssh/` in the user's own checkout.
+                mkpath(joinpath(plain, ".distssh", "go"))
+                refused(plain, "setup did not make it")
+                refused(plain, "setup did not make it", joinpath(plain, "missing"))
+                deleted(mkpath(joinpath(d, "empty")))
+                recorded = mkpath(joinpath(d, "recorded", ".distsshkit"))
+                write(joinpath(recorded, "deploy.toml"), "")
+                deleted(dirname(recorded))
+            end
+            @testset "another deploy root inside" begin
+                outer = mkroot(joinpath(d, "outer"))
+                inner = mkroot(joinpath(outer, "it's \$(inner)"))
+                refused(outer, "another deploy root")
+                deleted(inner)
+                # The shipped project may have a directory named `ships`.
+                mkroot(joinpath(outer, "ships", "20260101T000000Z-abcd", "src"))
+                deleted(outer)
+                repo = joinpath(d, "repo")
+                sub = mkroot(joinpath(repo, "sub"))
+                write(joinpath(repo, "file"), "")
+                deleted(repo, sub)
+            end
+            @testset "in use" begin
+                locked = mkroot(joinpath(d, "locked"))
+                slot = mkpath(joinpath(locked, ".distssh", "go", "batch", "slot"))
+                release = DistSSHRun.output_dir_lock!(slot)
+                refused(locked, "output lock")
+                release()
+                deleted(locked)
+                used = mkroot(joinpath(d, "used"))
+                proj = joinpath(used, "ships", "20260101T000000Z-abcd", "src")
+                child = open(
+                    `$(Base.julia_cmd()) --startup-file=no --project=$proj -e 'println("up"); readline()'`, "r+",
+                )
+                try
+                    @test readline(child) == "up"
+                    refused(used, "a Julia process on this host runs from it")
+                finally
+                    close(child)
+                end
+                deleted(used)
             end
         end
     end
@@ -1053,6 +1134,8 @@ end
             decoy = joinpath(gitroot, "ships", "20260101T000000Z-abcd")
             mkpath(decoy)
             write(joinpath(decoy, "run.toml"), "name = \"job\"\n")
+            leaf = mkpath(joinpath(app, "ships", "20260101T000000Z-abcd"))
+            write(joinpath(leaf, "run.toml"), DistSSHRun._ship_run_leaf_stamp_toml())
             proc = run(
                 ignorestatus(
                     pipeline(
@@ -1294,8 +1377,9 @@ end
                     wait = true
                 )
             end
-            @test proc.exitcode == 0
-            @test !isdir(root)
+            # Without `find` nothing shows that setup made this tree.
+            @test proc.exitcode != 0
+            @test isdir(root)
         end
     end
 
@@ -1535,6 +1619,10 @@ end
             nested = joinpath(via, "nested")
             mkdir(nested)
             touch(joinpath(nested, "gone"))
+            for root in (nasty, nested)
+                leaf = mkpath(joinpath(root, "ships", "20260101T000000Z-abcd"))
+                write(joinpath(leaf, "run.toml"), DistSSHRun._ship_run_leaf_stamp_toml())
+            end
             depot = joinpath(home, ".julia")
             mkdir(depot)
             touch(joinpath(depot, "packages"))
