@@ -82,6 +82,10 @@ self_test() {
   printf 'name = "Example"\nversion = "0.2.0-DEV"\n' >"$oldf"
   printf 'version = "0.2.0"\n' >"$newf"
   cli="$(bash "$0" --files "$oldf" "$newf")"
+  if ! set_version_line "$oldf" 0.3.0-DEV || [ "$(ver_from_file "$oldf")" != 0.3.0-DEV ]; then
+    echo "FAIL set_version_line did not write 0.3.0-DEV" >&2
+    failed=1
+  fi
   rm -rf "$tmpd"
   if [ "$cli" != true ]; then
     echo "FAIL --files prerelease drop want true got $cli" >&2
@@ -109,8 +113,9 @@ set_version_line() {
     echo "version-cut: no version in ${file}" >&2
     return 1
   fi
-  # shellcheck disable=SC2016
-  sed -i "s/^version[[:space:]]*=.*/version = \"${ver}\"/" "$file"
+  # Not sed -i: GNU and BSD sed (macOS) take its argument differently.
+  sed "s/^version[[:space:]]*=.*/version = \"${ver}\"/" "$file" \
+    >"${file}.lockstep.tmp" && mv "${file}.lockstep.tmp" "$file"
 }
 
 set_compat_line() {
