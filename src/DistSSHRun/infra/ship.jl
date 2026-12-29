@@ -746,9 +746,11 @@ function _pack_project_tree(
         allow_external_symlinks::Bool = false,
         ship_max_bytes::Integer = SHIP_MAX_BYTES_DEFAULT,
         extra_files::Vector{String} = String[],
+        omit_rels::Vector{String} = String[],
     )::DistSSHShip.Shipment
     local_dir = canonical_local_path(local_root)
     omit = String[input.path for input in _load_ship_inputs(local_dir)]
+    append!(omit, omit_rels)
     return DistSSHShip.pack_tree(
         local_dir;
         extra_files = extra_files,

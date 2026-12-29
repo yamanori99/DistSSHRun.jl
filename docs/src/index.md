@@ -134,9 +134,15 @@ selected project). The `go` / `drive` CLI does not take `--ship-tree`: run
 `--ship-id ID`.
 Later `setup instantiate` / `doctor --deploy` / `go` / `drive` select a
 shipped run with `--ship-id ID` (or `ship_id=` on `setup!` / `go!` / `drive!`),
-else the local `.distssh/last-ship.toml` written after a
+else the deploy record on the hosts (`.distssh/deploy.toml` under the deploy
+root, written by the last `setup ship-tree` there), else the local
+`.distssh/last-ship.toml` written after a
 successful ship, else a git checkout that has `Project.toml` at the deploy
-root on every host. A successful delete
+root on every host. A deploy root has one deploy record. Without `--ship-id`,
+`go` and `drive` stop before they start the script when the recorded ship is not
+the tree of this project: another project was sent to the same deploy root, or
+this project changed after it was sent. Give each project its own
+`--deploy-root`. A successful delete
 clears that local record for the matching deploy root. `go` / `drive` do not
 copy on run (`--git-sync` / `--ship-tree` were removed); deploy with
 `setup ship-tree` first. DistSSHRun does not update a git checkout on a host;

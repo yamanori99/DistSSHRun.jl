@@ -1364,6 +1364,11 @@ function _go_run!(
                     proj; cli_override = remote,
                 )
                 record_deploy_status_for_run!(child_hosts, deploy_root, proj)
+                # The gate at the top of this function runs before the record is
+                # read, so it cannot see which project was sent to the hosts.
+                snap_arg === nothing && assert_controller_shipped_tree_current!(
+                    proj; output_dir = batch_dir,
+                )
             end
 
             verify_go_slots_match_job!(

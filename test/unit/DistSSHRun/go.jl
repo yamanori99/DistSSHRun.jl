@@ -1195,6 +1195,157 @@ using Dates
             rm(batch; recursive = true, force = true)
         end
     end
+    @testset "go! refuses hosts that hold another tree" begin
+        ship_id = "20260101T000000Z-aaaaaa"
+
+        # The worker is this machine: `ssh` runs the command here and logs it,
+        # `scp` copies. The
+        # small projects do not have DistSSHRun, which a slot loads, so it comes from
+        # the environment of this test.
+        function local_ssh!(bindir, log)
+            mkpath(bindir)
+            env = dirname(Base.active_project())
+            ssh = joinpath(bindir, "ssh")
+            write(
+                ssh,
+                """
+                #!/bin/sh
+                for last in "\$@"; do :; done
+                printf '%s\\n' "\$last" >> '$log'
+                last=\$(printf '%s' "\$last" | sed "s|JULIA_LOAD_PATH='@:@stdlib'|JULIA_LOAD_PATH='@:@stdlib:$env'|")
+                exec /bin/sh -c "\$last"
+                """,
+            )
+            scp = joinpath(bindir, "scp")
+            write(
+                scp,
+                """
+                #!/bin/sh
+                src=; dest=
+                for a in "\$@"; do src=\$dest; dest=\$a; done
+                exec cp "\${src#child-1:}" "\$dest"
+                """,
+            )
+            chmod(ssh, 0o755)
+            chmod(scp, 0o755)
+            return bindir
+        end
+
+        # Same Project.toml and Manifest.toml in both, so only the script differs and
+        # the check of the environment has nothing to say.
+        function ship_project!(dir, says)
+            mkpath(dir)
+            write(joinpath(dir, "Project.toml"), "name = \"GoShared\"\n")
+            write(joinpath(dir, "job.jl"), "println(\"$(says)\")\n")
+            _sync_test_project_manifest!(dir)
+            return dir
+        end
+
+        # What `setup ship-tree` leaves at the deploy root: one complete ship and
+        # the record that names it.
+        function deploy!(remote, proj)
+            pack = DistSSHRun._pack_project_tree(proj)
+            try
+                leaf = joinpath(remote, "ships", ship_id)
+                rm(leaf; recursive = true, force = true)
+                mkpath(joinpath(leaf, "src"))
+                for f in ("Project.toml", "Manifest.toml", "job.jl")
+                    cp(joinpath(proj, f), joinpath(leaf, "src", f))
+                end
+                write(
+                    joinpath(leaf, "run.toml"),
+                    DistSSHRun._ship_run_leaf_complete_toml(pack.content_tree_hash),
+                )
+                rec = DistSSHRun.build_deploy_record(
+                    proj,
+                    :ship_tree;
+                    deploy_id = ship_id,
+                    ship_id = ship_id,
+                    content_tree_hash = pack.content_tree_hash,
+                    content_file_digests = Any[
+                        Dict{String, Any}("path" => p, "blob" => h)
+                            for (p, h) in pack.content_file_digests
+                    ],
+                )
+                mkpath(joinpath(remote, ".distssh"))
+                open(joinpath(remote, ".distssh", "deploy.toml"), "w") do io
+                    DistSSHRun.TOML.print(io, rec)
+                end
+            finally
+                rm(pack.directory; recursive = true, force = true)
+            end
+            return nothing
+        end
+
+        # One `go!`: its error text, whether a slot started, and what the script printed.
+        function go_on_child(proj, remote, state; kwargs...)
+            log = joinpath(state, "ssh.log")
+            rm(log; force = true)
+            bindir = local_ssh!(joinpath(state, "bin"), log)
+            err, printed = withenv("PATH" => string(bindir, ":", get(ENV, "PATH", ""))) do
+                redirect_stderr(devnull) do
+                    redirect_stdout(devnull) do
+                        try
+                            res = DistSSHRun.go!(
+                                joinpath(proj, "job.jl"), ["1*child-1"];
+                                project = proj,
+                                remote = remote,
+                                julia = joinpath(Sys.BINDIR, Base.julia_exename()),
+                                quiet = true,
+                                kwargs...
+                            )
+                            out = joinpath(res.output_dir, "child-1", "julia.stdout.log")
+                            (res.ok ? "" : "failed: $(res.failed_step)", isfile(out) ? read(out, String) : "")
+                        catch e
+                            (sprint(showerror, e), "")
+                        finally
+                            DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                            DistSSHRun._clear_active_selection!()
+                            DistSSHRun._clear_active_deploy_record!()
+                        end
+                    end
+                end
+            end
+            sent = isfile(log) ? read(log, String) : ""
+            return (; err, printed, slot = occursin("go.exitcode", sent))
+        end
+
+        refusal = "the code on the hosts does not match this project"
+        _with_tempdir() do state
+            remote = joinpath(state, "remote")
+            mine = ship_project!(joinpath(state, "mine"), "mine")
+            other = ship_project!(joinpath(state, "other"), "other")
+
+            # Both projects were sent to one deploy root and `other` was last.
+            deploy!(remote, other)
+            r = go_on_child(mine, remote, state)
+            @test occursin(refusal, r.err)
+            @test occursin("sent from=$(DistSSHRun.canonical_local_path(other))", r.err)
+            @test occursin("--deploy-root", r.err)
+            @test !r.slot
+
+            # `--ship-id` names the ship, so this comparison does not apply.
+            r = go_on_child(mine, remote, state; ship_id = ship_id)
+            @test r.err == ""
+            @test r.printed == "other\n"
+
+            # Its own tree passes, also with new results inside the project.
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            r = go_on_child(mine, remote, state; output_dir = joinpath(mine, "out"))
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            rm(joinpath(mine, "out"); recursive = true, force = true)
+
+            # An edit after the ship: the hosts still have the old code.
+            write(joinpath(mine, "job.jl"), "println(\"edited\")\n")
+            r = go_on_child(mine, remote, state)
+            @test occursin(refusal, r.err)
+            @test !r.slot
+        end
+    end
     if saved_proj === nothing
         delete!(ENV, "DISTSSH_PROJECT_ROOT")
     else
