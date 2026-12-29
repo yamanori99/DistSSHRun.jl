@@ -79,8 +79,10 @@ function cluster(
                                         command = :drive,
                                     )
                                     drive_atexit_cleanup = nothing
+                                    cleanup_stale_workers!(project_root)
+                                    launch = _begin_drive_launch!(project_root, planned_ssh)
                                     try
-                                        successful_hosts, report = add_drive_workers!(
+                                        _, report = add_drive_workers!(
                                             hosts,
                                             head_workers,
                                             nothing,
@@ -90,7 +92,7 @@ function cluster(
                                             project_root;
                                             bind_overrides = bind_map,
                                         )
-                                        drive_atexit_cleanup = register_worker_cleanup!(successful_hosts)
+                                        drive_atexit_cleanup = register_worker_cleanup!(launch)
                                         DistSSHRun.capture_worker_provenance!()
                                         enforce_launch_contract!(report; best_effort)
                                         wait_for_worker_connections!(; ssh = !isempty(hosts))
@@ -101,6 +103,7 @@ function cluster(
                                         end
                                     finally
                                         _teardown_drive_workers_after_run!(drive_atexit_cleanup)
+                                        _end_drive_launch!(launch)
                                     end
                                 end
                             end

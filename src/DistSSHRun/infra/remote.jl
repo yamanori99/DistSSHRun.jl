@@ -48,16 +48,29 @@ function kit_job_mark_comment(job_id::AbstractString)::String
     return "#" * kit_job_pkill_pattern(job_id)
 end
 
-"""Drive-worker `exeflags` word: `--eval` of [`kit_job_mark_comment`](@ref).
+"""Tag of the running `drive` or `cluster`, new for each launch. Empty outside of one.
 
-A comment-only `--eval` does not replace Distributed's worker bootstrap.
-Do not put real code here, and do not pass this flag to a go slot — any
-`--eval` makes Julia skip `programfile`. Go uses [`kit_write_job_mark_file`](@ref)
-plus `-L` instead, so the user script stays the program file.
-`DISTSSH_JOB_ID` is process env (`addenv` / `addprocs` `env`), not `--eval`.
+A job id can be shared (one `DISTSSH_JOB_ID` for two projects), so teardown
+goes by this tag. It has the same mark as a job id on the worker's command line.
 """
-function kit_job_eval_arg(job_id::AbstractString)::String
-    return "--eval=$(kit_job_mark_comment(job_id))"
+const _DRIVE_LAUNCH_TAG = Ref("")
+
+"""Drive-worker `exeflags` word: `--eval` of a comment with the marks of the job id and of this launch.
+
+`nothing` without both. A comment-only `--eval` does not replace Distributed's
+worker bootstrap. Do not put real code here, and do not pass this flag to a go
+slot: any `--eval` makes Julia skip `programfile`. Go uses
+[`kit_write_job_mark_file`](@ref) plus `-L` instead, so the user script stays
+the program file. `DISTSSH_JOB_ID` is process env (`addenv` / `addprocs` `env`),
+not `--eval`.
+"""
+function worker_mark_eval_arg(
+        job_id::Union{Nothing, AbstractString} = resolved_kit_job_id(),
+        launch_tag::AbstractString = _DRIVE_LAUNCH_TAG[],
+    )::Union{Nothing, String}
+    marks = String[kit_job_pkill_pattern(t) for t in (something(job_id, ""), launch_tag) if !isempty(t)]
+    isempty(marks) && return nothing
+    return "--eval=#" * join(marks, ' ')
 end
 
 """Write a no-op Julia file named [`kit_job_pkill_pattern`](@ref) under `dir`.

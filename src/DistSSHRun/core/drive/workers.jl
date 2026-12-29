@@ -27,34 +27,113 @@ end
 # Pre-run local `pkill -f julia.*--worker` is gone: it is not pid-scoped and
 # would reap workers belonging to other Julia processes on the same login
 # (parallel tests, another drive). Local teardown is `rmprocs` at atexit.
-# Remote untagged `pkill` is the same class (shared SSH host). Drive only
-# `pkill`s argv containing `distsshkit-job:<id>` when `DISTSSH_JOB_ID` is set.
-# Machine-wide sweep remains `setup cleanup`. Skip leftover tagged pkill with
-# DISTSSH_SKIP_GLOBAL_WORKER_PKILL=1.
+# Remote untagged `pkill` is the same class (shared SSH host), and so is one by
+# job id: two projects can have the same `DISTSSH_JOB_ID`. Drive only `pkill`s
+# the tag of one launch. Machine-wide sweep remains `setup cleanup`.
+#
+# A launch leaves `.distssh/launches/<tag>/` in the project while it runs: a lock
+# with its process, and its hosts. The folder goes when every host confirmed
+# that no worker is left. A folder without a live lock is a launch that was
+# killed or cut off, so the next `drive` ends its workers first: they could
+# still write results into the tree that the new run collects from.
+const _LAUNCH_HOSTS_NAME = "hosts"
+
+"""One running `drive` or `cluster`: its tag, its SSH hosts, and its folder."""
+struct _DriveLaunch{F}
+    tag::String
+    hosts::Vector{String}
+    dir::Union{Nothing, String}
+    release::F
+    ended::Base.RefValue{Bool}
+end
+
+function _launches_dir(project_root::AbstractString)::String
+    return joinpath(canonical_local_path(project_root), DistSSHBase.LOCAL_STATE_DIR, "launches")
+end
+
+"""Give this launch a new tag and record it. Call before the first worker starts."""
+function _begin_drive_launch!(
+        project_root::AbstractString,
+        hosts::AbstractVector{<:AbstractString},
+    )::_DriveLaunch
+    tag = "drive-" * DistSSHRun.go_handshake_nonce()
+    names = unique(String.(hosts))
+    dir = nothing
+    release = () -> nothing
+    try
+        path = joinpath(_launches_dir(project_root), tag)
+        release = DistSSHRun.output_dir_lock!(path; id = tag)
+        write(joinpath(path, _LAUNCH_HOSTS_NAME), join(string.(names, '\n')))
+        dir = path
+    catch e
+        e isa InterruptException && rethrow()
+        print_warn(
+            "Could not record this launch in $(_launches_dir(project_root)): $(sprint(showerror, e)). " *
+                "If it is cut off, the next drive cannot end its workers.\n",
+        )
+    end
+    DistSSHRun._DRIVE_LAUNCH_TAG[] = tag
+    return _DriveLaunch(tag, names, dir, release, Ref(false))
+end
+
+"""End the workers with `tag` on `hosts`. Returns the hosts that did not answer."""
+function _pkill_launch!(tag::AbstractString, hosts::AbstractVector{<:AbstractString})::Vector{String}
+    DistSSHRun._pkill_local_tagged_workers!(tag)
+    isempty(hosts) && return String[]
+    cmd = DistSSHRun._remote_tagged_pkill_sh(tag)
+    results = try
+        DistSSHRun._run_ssh_hosts!(Pair{String, String}[String(h) => cmd for h in hosts], DistSSHRun._REAP_SSH_PHASE_S)
+    catch e
+        e isa InterruptException && rethrow()
+        @warn "Could not run ssh to end workers" exception = e
+        return String.(hosts)
+    end
+    return String[r.host for r in results if !DistSSHRun._pkill_host_reached(r)]
+end
+
+"""End what is left of this launch, here and on its hosts. A second call does nothing."""
+function _end_drive_launch!(launch::Union{Nothing, _DriveLaunch})
+    (launch === nothing || launch.ended[]) && return nothing
+    launch.ended[] = true
+    DistSSHRun._DRIVE_LAUNCH_TAG[] == launch.tag && (DistSSHRun._DRIVE_LAUNCH_TAG[] = "")
+    missed = _pkill_launch!(launch.tag, launch.hosts)
+    launch.release()
+    if isempty(missed)
+        launch.dir === nothing || rm(launch.dir; force = true, recursive = true)
+        return nothing
+    end
+    for host in missed
+        print_warn(DistSSHRun._drive_host_not_reached_message(host, launch.tag, launch.dir !== nothing) * "\n")
+    end
+    return nothing
+end
+
+"""End the workers of launches in this project whose controller is gone."""
 function cleanup_stale_workers!(
-        hosts::Vector{Tuple{String, Union{Int, Nothing}}};
+        project_root::AbstractString;
         env::ProcessEnv = invocation_process_env(),
     )
-    if _skip_global_worker_pkill(env) || isempty(hosts)
-        return
-    end
-    job_id = DistSSHRun.resolved_kit_job_id()
-    job_id === nothing && return
-    writeln_both("Cleaning up stale workers..."; color = :light_black)
-
-    for (host_name, _) in hosts
-        DistSSHRun._drive_host_span!(host_name, "cleanup", :running)
-        write_both("  $host_name: ")
-        if DistSSHRun._pkill_remote_tagged_workers!(host_name, job_id)
-            print_ok("✓")
-            DistSSHRun._drive_host_span!(host_name, "cleanup", :ok)
-        else
-            print_progress_warn("(SSH unreachable)")
-            DistSSHRun._drive_host_span!(host_name, "cleanup", :fail)
+    _skip_global_worker_pkill(env) && return nothing
+    root = _launches_dir(project_root)
+    isdir(root) || return nothing
+    for dir in readdir(root; join = true)
+        isdir(dir) || continue
+        DistSSHRun._output_lock_prune_block(dir) === nothing || continue
+        tag = basename(dir)
+        startswith(tag, "drive-") || continue
+        hosts_file = joinpath(dir, _LAUNCH_HOSTS_NAME)
+        hosts = isfile(hosts_file) ? filter(!isempty, strip.(readlines(hosts_file))) : SubString{String}[]
+        writeln_both("Ending workers of an earlier drive that was cut off..."; color = :light_black)
+        missed = _pkill_launch!(tag, hosts)
+        for host in hosts
+            write_both("  $host: ")
+            host in missed ? print_progress_warn("(no answer, will be tried again)") : print_ok("✓")
+            writeln_both("")
         end
+        isempty(missed) && rm(dir; force = true, recursive = true)
         writeln_both("")
     end
-    return writeln_both("")
+    return nothing
 end
 
 # `add_drive_workers!` throws this after the host loop when nothing joined.
@@ -601,7 +680,7 @@ function _interrupt_drive_workers!(pids = nothing)
     return nothing
 end
 
-function register_worker_cleanup!(successful_hosts::Vector{String})
+function register_worker_cleanup!(launch::Union{Nothing, _DriveLaunch} = nothing)
     cleanup_registered = Ref(false)
     function drive_atexit_cleanup()
         cleanup_registered[] && return
@@ -624,11 +703,7 @@ function register_worker_cleanup!(successful_hosts::Vector{String})
             _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
         end
 
-        for host in successful_hosts
-            job_id = DistSSHRun.resolved_kit_job_id()
-            job_id === nothing && continue
-            DistSSHRun._pkill_remote_tagged_workers!(host, job_id)
-        end
+        _end_drive_launch!(launch)
         return
     end
     atexit(drive_atexit_cleanup)

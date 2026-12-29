@@ -1290,6 +1290,13 @@ function _go_slot_not_reached_message(host::AbstractString, tag::AbstractString)
         "To stop it later: $(cli_m()) setup cleanup --job-id $tag --hosts $host"
 end
 
+"""A host whose `drive` workers could not be checked at the end of the run."""
+function _drive_host_not_reached_message(host::AbstractString, tag::AbstractString, recorded::Bool)::String
+    later = recorded ? "The next drive in this project ends it first. " : ""
+    return "  $host: no answer, so a worker may still run there. $(later)" *
+        "To stop it now: $(cli_m()) setup cleanup --job-id $tag --hosts $host"
+end
+
 """Stop the live bar and finish its line before a diagnostic.
 
 A phase bar is redrawn with `\r` and no newline. Printing on that line glues

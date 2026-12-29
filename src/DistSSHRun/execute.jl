@@ -2298,7 +2298,7 @@ end
 `parent` is not modified. Thread and BLAS variables stay out unless
 `threads` is `:unset`. The five BLAS variables are then set to
 `DISTSSH_BLAS_THREADS` or `"1"`. `OPENBLAS_DEFAULT_NUM_THREADS` is not
-set. Bookkeeping launch keys and the leftover-worker skip flag
+set. Bookkeeping launch keys
 are written on the child only.
 """
 function _detached_child_env(
@@ -2404,7 +2404,6 @@ function _detached_child_env(
     sort!(sensitive)
     unique!(sensitive)
 
-    child["DISTSSH_SKIP_GLOBAL_WORKER_PKILL"] = "1"
     child["DISTSSH_INTERNAL_LAUNCH_THREADS"] = flag
     child["DISTSSH_INTERNAL_LAUNCH_DIR"] = String(launch_dir)
     child["DISTSSH_INTERNAL_LAUNCH_DROPPED"] = join(dropped, ",")

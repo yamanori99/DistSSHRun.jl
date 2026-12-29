@@ -673,6 +673,7 @@ function _run_drive_parsed_locked!(
     # just at Julia process exit — callers (`drive!`, `execute!`) can run more
     # than once per process (tests; long-lived services).
     drive_atexit_cleanup = nothing
+    launch = nothing
     kit_out = DistSSHRun.resolve_drive_output_dir(script_dir)
     kit_log = enable_log ? DistSSHRun.resolve_drive_log_dir(log_dir, script_dir) : nothing
     DistSSHRun._set_kit_progress_sidecar!(kit_out)
@@ -763,9 +764,10 @@ function _run_drive_parsed_locked!(
         end
 
         kit_progress_step!("cleanup")
-        cleanup_stale_workers!(hosts; env = pe)
+        cleanup_stale_workers!(project_root; env = pe)
 
         kit_progress_step!("workers")
+        launch = _begin_drive_launch!(project_root, planned_ssh)
 
         # Planned SSH names land in `kit.hosts` before `add_drive_workers!`.
         # A kill during join can still find those hosts. The list is replaced
@@ -791,7 +793,7 @@ function _run_drive_parsed_locked!(
         # Register before the launch contract check below: that branch can
         # `return 1` with workers already joined, and `finally` must still
         # reach a non-`nothing` `drive_atexit_cleanup` to tear them down.
-        drive_atexit_cleanup = register_worker_cleanup!(successful_hosts)
+        drive_atexit_cleanup = register_worker_cleanup!(launch)
         DistSSHRun._write_joined_drive_host_status!(successful_hosts, kit_out, kit_log)
         if (rep = launch_report[]) !== nothing
             try
@@ -877,6 +879,8 @@ function _run_drive_parsed_locked!(
         # inside) — a harmless no-op if `atexit` already ran it.
         # Runs in the frame's non-cancellable scope, before Distributed `atexit`.
         _teardown_drive_workers_after_run!(drive_atexit_cleanup)
+        # Also when no worker joined: one may have started on a host.
+        _end_drive_launch!(launch)
         try
             DistSSHRun.await_declared_input_hashes!()
         finally

@@ -1413,16 +1413,22 @@ end
         end
     end
 
-    @testset "job_id charset / kit_job_eval_arg" begin
+    @testset "job_id charset / worker_mark_eval_arg" begin
         withenv(
             "DISTSSH_JOB_ID" => nothing,
         ) do
             @test DistSSHRun.resolved_kit_job_id() === nothing
         end
-        @test DistSSHRun.kit_job_eval_arg("q-1") == "--eval=#distsshkit-job:q-1"
+        @test DistSSHRun.worker_mark_eval_arg("q-1", "") == "--eval=#distsshkit-job:q-1"
         @test DistSSHRun.kit_job_mark_comment("q-1") == "#distsshkit-job:q-1"
-        @test !occursin("include(", DistSSHRun.kit_job_eval_arg("q-1"))
-        @test !occursin("ENV[", DistSSHRun.kit_job_eval_arg("q-1"))
+        @test DistSSHRun.worker_mark_eval_arg(nothing, "") === nothing
+        # Both marks are found, each by its own pattern.
+        both = DistSSHRun.worker_mark_eval_arg("q-1", "drive-x")
+        for id in ("q-1", "drive-x")
+            @test occursin(Regex(DistSSHRun._kit_job_pkill_regex(id)), "julia --worker $both")
+        end
+        @test !occursin("include(", DistSSHRun.worker_mark_eval_arg("q-1", ""))
+        @test !occursin("ENV[", DistSSHRun.worker_mark_eval_arg("q-1", ""))
         mktempdir() do d
             p = DistSSHRun.kit_write_job_mark_file(d, "q-1")
             @test basename(p) == "distsshkit-job:q-1"
@@ -1915,7 +1921,7 @@ end
         @test built.threads == "1"
         @test built.env["DISTSSH_INTERNAL_LAUNCH_THREADS"] == "1"
         @test built.env["DISTSSH_INTERNAL_LAUNCH_DIR"] == "/work"
-        @test built.env["DISTSSH_SKIP_GLOBAL_WORKER_PKILL"] == "1"
+        @test !haskey(built.env, "DISTSSH_SKIP_GLOBAL_WORKER_PKILL")
         @test "AWS_SECRET_ACCESS_KEY" in built.dropped
         @test "JULIA_LOAD_PATH" in built.dropped
         @test "JULIA_WORKER_COOKIE" in built.dropped
