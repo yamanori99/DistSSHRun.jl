@@ -765,6 +765,17 @@ function _run_drive_parsed_locked!(
             end
         end
 
+        if !isempty(host_names)
+            DistSSHRun.verify_run_inputs!(
+                host_names,
+                DistSSHRun._resolved_deploy_root_for_work(
+                    proj_dir; cli_override = get(parsed, :deploy_root, nothing),
+                ),
+                proj_dir;
+                julia = julia_exe, here = head_workers > 0,
+            )
+        end
+
         kit_progress_step!("cleanup")
         cleanup_stale_workers!(project_root; env = pe)
 
