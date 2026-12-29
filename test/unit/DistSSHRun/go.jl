@@ -1251,6 +1251,7 @@ using Dates
                 mkpath(joinpath(leaf, "src"))
                 for f in ("Project.toml", "Manifest.toml", "job.jl")
                     cp(joinpath(proj, f), joinpath(leaf, "src", f))
+                    chmod(joinpath(leaf, "src", f), 0o444)
                 end
                 write(
                     joinpath(leaf, "run.toml"),
@@ -1277,14 +1278,27 @@ using Dates
             return nothing
         end
 
+        function ship_hash(remote)
+            return DistSSHRun.TOML.parsefile(joinpath(remote, "ships", ship_id, "run.toml"))["content_tree_hash"]
+        end
+
+        # Same size of the list, other content, and read-only again: only the content tells.
+        function change_on_host!(path, text)
+            chmod(path, 0o644)
+            write(path, text)
+            chmod(path, 0o444)
+            return nothing
+        end
+
         # One `go!`: its error text, whether a slot started, and what the script printed.
         function go_on_child(proj, remote, state; kwargs...)
             log = joinpath(state, "ssh.log")
             rm(log; force = true)
             bindir = local_ssh!(joinpath(state, "bin"), log)
+            said_path = joinpath(state, "said.log")
             err, printed = withenv("PATH" => string(bindir, ":", get(ENV, "PATH", ""))) do
-                redirect_stderr(devnull) do
-                    redirect_stdout(devnull) do
+                open(said_path, "w") do said
+                    redirect_stdio(; stdout = said, stderr = said) do
                         try
                             res = DistSSHRun.go!(
                                 joinpath(proj, "job.jl"), ["1*child-1"];
@@ -1302,12 +1316,13 @@ using Dates
                             DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
                             DistSSHRun._clear_active_selection!()
                             DistSSHRun._clear_active_deploy_record!()
+                            DistSSHRun._PACKED_SHIP_FILES[] = nothing
                         end
                     end
                 end
             end
             sent = isfile(log) ? read(log, String) : ""
-            return (; err, printed, slot = occursin("go.exitcode", sent))
+            return (; err, printed, said = read(said_path, String), slot = occursin("go.exitcode", sent))
         end
 
         refusal = "the code on the hosts does not match this project"
@@ -1344,6 +1359,66 @@ using Dates
             r = go_on_child(mine, remote, state)
             @test occursin(refusal, r.err)
             @test !r.slot
+
+            # The same edit with no record on the host: only the local record names the
+            # ship, and the hash of the ship itself still shows the old code.
+            record = joinpath(remote, ".distssh", "deploy.toml")
+            rm(record)
+            DistSSHRun.write_last_ship_record!(
+                mine, remote, ["child-1"], ship_id;
+                content_tree_hash = ship_hash(remote),
+            )
+            r = go_on_child(mine, remote, state)
+            @test occursin(refusal, r.err)
+            @test !r.slot
+
+            # Without the edit it runs, and the host is still checked.
+            write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            on_host = joinpath(remote, "ships", ship_id, "src", "job.jl")
+            change_on_host!(on_host, "println(\"changed there\")\n")
+            r = go_on_child(mine, remote, state)
+            @test occursin("the code on a host is not the code that was sent", r.err)
+            @test occursin("child-1", r.err)
+            @test !r.slot
+
+            # The same with the record.
+            deploy!(remote, mine)
+            change_on_host!(on_host, "println(\"changed there\")\n")
+            r = go_on_child(mine, remote, state)
+            @test occursin("the code on a host is not the code that was sent", r.err)
+            @test !r.slot
+
+            # The script edits the project while it runs. With a head slot, two versions of
+            # the code may be in one run, so it fails. The remote slot alone used the ship.
+            edits = """
+            write($(repr(joinpath(mine, "note.jl"))), "edited during the run")
+            println("mine")
+            """
+            write(joinpath(mine, "job.jl"), edits)
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state; head_slots = 1)
+            @test r.err == "failed: code"
+            @test r.printed == "mine\n"
+            @test occursin("this project changed while go was running", r.said)
+            rm(joinpath(mine, "note.jl"))
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            rm(joinpath(mine, "note.jl"))
+            write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
+
+            # `--ship-id` of a ship that the record does not describe: it runs and says
+            # that the host was not checked.
+            deploy!(remote, mine)
+            rec = DistSSHRun.TOML.parsefile(record)
+            rec["ship_id"] = rec["deploy_id"] = "20260102T000000Z-bbbbbb"
+            open(io -> DistSSHRun.TOML.print(io, rec), record, "w")
+            r = go_on_child(mine, remote, state; ship_id = ship_id)
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            @test occursin("Code on the hosts not checked", r.said)
         end
     end
     if saved_proj === nothing

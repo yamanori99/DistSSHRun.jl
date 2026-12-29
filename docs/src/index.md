@@ -138,11 +138,16 @@ else the deploy record on the hosts (`.distssh/deploy.toml` under the deploy
 root, written by the last `setup ship-tree` there), else the local
 `.distssh/last-ship.toml` written after a
 successful ship, else a git checkout that has `Project.toml` at the deploy
-root on every host. A deploy root has one deploy record. Without `--ship-id`,
-`go` and `drive` stop before they start the script when the recorded ship is not
-the tree of this project: another project was sent to the same deploy root, or
-this project changed after it was sent. Give each project its own
-`--deploy-root`. A successful delete
+root on every host. Without `--ship-id`, `go` and `drive` stop before they start
+the script when the selected ship is not the tree of this project: another
+project was sent to the same deploy root (it has one deploy record), or this
+project changed after it was sent. Give each project its own `--deploy-root`.
+The results and log directories of the run itself do not count. Both commands
+also compare the files on each host with the ship and stop when one changed
+there. With `--ship-id` of a ship that the deploy record does not describe,
+there is no list of files to compare, and the run says so. When a `go` with
+head slots and remote slots ends and this project has changed since the start,
+it fails (`failed_step` is `"code"`) and keeps the results. A successful delete
 clears that local record for the matching deploy root. `go` / `drive` do not
 copy on run (`--git-sync` / `--ship-tree` were removed); deploy with
 `setup ship-tree` first. DistSSHRun does not update a git checkout on a host;

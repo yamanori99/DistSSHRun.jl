@@ -418,17 +418,6 @@ function write_deploy_record_to_hosts!(
     return data
 end
 
-function _local_ship_content_tree_hash(project::AbstractString)::Union{Nothing, String}
-    try
-        pack = _pack_project_tree(project)
-        hash = pack.content_tree_hash
-        rm(pack.directory; recursive = true, force = true)
-        return hash
-    catch
-        return nothing
-    end
-end
-
 """
 Read deploy records for run headers and staleness warnings.
 
@@ -545,15 +534,7 @@ function _warn_deploy_staleness!(
         return nothing
     end
     if mode_s == "ship-tree"
-        remote_hash = get(rec, "content_tree_hash", nothing)
-        if remote_hash isa AbstractString && !isempty(strip(String(remote_hash)))
-            local_hash = _local_ship_content_tree_hash(project)
-            if local_hash isa String && local_hash != strip(String(remote_hash))
-                print_warn(
-                    "Local ship-tree hash $(local_hash[1:min(end, 12)]) differs from deploy record $(strip(String(remote_hash))[1:min(end, 12)]) (setup may be stale).\n",
-                )
-            end
-        end
+        # Whether the project is the shipped tree is checked before the launch, not here.
         remote_mh = get(rec, "manifest_hash", nothing)
         local_mf = manifest_path(project)
         if local_mf isa String && isfile(local_mf) && remote_mh isa AbstractString

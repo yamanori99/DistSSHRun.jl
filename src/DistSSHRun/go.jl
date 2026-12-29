@@ -7,7 +7,8 @@ struct GoSlot
     label::String
 end
 
-"""Outcome of [`go!`](@ref). On failure, `failed_step` is `"sync"`, `"run"`, or `"collect"`.
+"""Outcome of [`go!`](@ref). On failure, `failed_step` is `"sync"`, `"run"`,
+`"collect"`, or `"code"` (this project changed during a run that also had head slots).
 
 `run_dir` is this run's `DISTSSH_RUN_DIR` when one is active.
 Read it with [`result_run_dir`](@ref). [`result_provenance`](@ref) reads
@@ -998,6 +999,30 @@ function _go_print_run_header!(
     return nothing
 end
 
+"""How this project differs from the ship now, at the end of a run, or `nothing`."""
+function _go_code_change(proj::AbstractString, batch_dir::AbstractString)::Union{Nothing, String}
+    return try
+        note_controller_shipped_tree_drift!(proj; output_dirs = (batch_dir,)) ?
+            "its files differ from the ship" : nothing
+    catch err
+        detail = "shipped-tree drift check skipped: $(sprint(showerror, err))"
+        cli_println(detail)
+        detail
+    end
+end
+
+function _go_code_changed_error(detail::AbstractString)::String
+    return join(
+        [
+            "what: this project changed while go was running",
+            "where: head slots read the project here, remote slots read the ship",
+            "why: slots of one run may have used different code ($(detail))",
+            "fix: the results are kept. Run setup ship-tree and go again, and do not edit the project until it ends",
+        ],
+        "\n",
+    )
+end
+
 function _go_complete!(
         result::GoResult,
         batch_dir::AbstractString,
@@ -1005,12 +1030,23 @@ function _go_complete!(
         progress_ok::Bool,
         proj::AbstractString,
         anchor,
-        tokens::Vector{String},
+        tokens::Vector{String};
+        code_must_match::Bool = false,
     )::GoResult
+    changed = _go_code_change(proj, batch_dir)
+    code_failed = code_must_match && changed !== nothing && result.ok
+    if code_failed
+        result = GoResult(
+            false, result.sync, result.run, result.collect, result.script,
+            result.output_dir, "code", result.run_dir,
+        )
+        progress_ok = false
+    end
     footer = progress_ok ? display_path(batch_dir, anchor) : nothing
     progress_done!(; ok = progress_ok, footer = footer)
     _print_go_slot_stdout_after_progress!(batch_dir)
     _maybe_print_kit_progress_phases(batch_dir)
+    code_failed && print_err(_go_code_changed_error(something(changed, "")) * "\n"; io = stderr)
     close_log_file()
     _set_kit_progress_sidecar!(nothing)
     kr = kit_run_result(result, tokens)
@@ -1018,13 +1054,6 @@ function _go_complete!(
     rd = kit_run_dir()
     try
         if rd !== nothing
-            try
-                note_controller_shipped_tree_drift!(proj)
-            catch err
-                cli_println(
-                    "shipped-tree drift check skipped: $(sprint(showerror, err; context = 0))",
-                )
-            end
             write_kit_run_toml!(
                 rd;
                 kind = :go,
@@ -1367,7 +1396,7 @@ function _go_run!(
                 # The gate at the top of this function runs before the record is
                 # read, so it cannot see which project was sent to the hosts.
                 snap_arg === nothing && assert_controller_shipped_tree_current!(
-                    proj; output_dir = batch_dir,
+                    proj; output_dirs = (batch_dir,),
                 )
             end
 
@@ -1377,6 +1406,7 @@ function _go_run!(
                 remote_root = run_rr,
                 julia = julia,
             )
+            verify_go_hosts_shipped_trees!(child_hosts, run_rr, julia)
 
             n_slots > 0 && _kit_progress_mark!("run")
             slot_run_ok = fill(false, n_slots)
@@ -1590,7 +1620,11 @@ function _go_run!(
                 true,
                 proj,
                 anchor,
-                place,
+                place;
+                # Only then do two copies of the code belong to one run. `--ship-id`
+                # chose other code on purpose.
+                code_must_match = snap_arg === nothing && !isempty(child_hosts) &&
+                    any(s -> s.kind === :parent, slots),
             )
         finally
             # A throw after ship-tree registered hash tasks (for example

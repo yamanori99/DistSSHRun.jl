@@ -505,12 +505,12 @@ end
 public assert_controller_default_sysimage!
 
 """Controller gates for drive, and go before worker environment verification."""
-function assert_controller_environment_for_verify!(project::AbstractString)
+function assert_controller_environment_for_verify!(project::AbstractString; output_dirs = ())
     assert_controller_manifest_for_environment_verify!(project)
     assert_controller_manifest_current!(project)
     assert_controller_default_sysimage!()
     assert_controller_loaded_identity!()
-    assert_controller_shipped_tree_current!(project)
+    assert_controller_shipped_tree_current!(project; output_dirs = output_dirs)
     return nothing
 end
 public assert_controller_environment_for_verify!

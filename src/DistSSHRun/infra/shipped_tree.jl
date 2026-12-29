@@ -149,6 +149,49 @@ function _active_ship_deploy_record()::Union{Nothing, Dict{String, Any}}
     return Dict{String, Any}(rec)
 end
 
+# File list of a ship that this process packed itself, for a run whose hosts have no
+# deploy record of it: `(ship_id, digests, executable_rels)`.
+const _PACKED_SHIP_FILES = Ref{Union{Nothing, Tuple{String, Vector{Pair{String, String}}, Vector{String}}}}(nothing)
+
+"""Project directory inside the selected ship, read from its work root."""
+function _selected_ship_project_rel(sel::SourceSelection, ship_id::AbstractString)::String
+    src = _ship_run_src_logical(sel.deploy_root, ship_id) * "/"
+    return startswith(sel.work_root, src) ? _ship_project_rel(sel.work_root[(ncodeunits(src) + 1):end]) : "."
+end
+
+"""
+What is known about the ship that this run uses, or `nothing` when it uses none.
+
+The deploy record on the hosts names the last ship there, so it counts only when
+that is the selected one. Without it (upload failed, or `--ship-id` names an older
+ship) the hash comes from the ship itself, and the file list only from a pack of this
+process with the same hash.
+"""
+function _selected_ship_record()::Union{Nothing, Dict{String, Any}}
+    rec = _active_ship_deploy_record()
+    sel = active_source_selection()
+    sel === nothing && return rec
+    ship_id = sel.ship_id
+    (sel.source_kind === :ship && ship_id !== nothing) || return nothing
+    if rec !== nothing && get(rec, "ship_id", nothing) == ship_id
+        return rec
+    end
+    out = Dict{String, Any}(
+        "mode" => "ship-tree",
+        "ship_id" => ship_id,
+        "project_rel" => _selected_ship_project_rel(sel, ship_id),
+    )
+    sel.content_tree_hash === nothing || (out["content_tree_hash"] = sel.content_tree_hash)
+    packed = _PACKED_SHIP_FILES[]
+    if packed !== nothing && packed[1] == ship_id
+        out["content_file_digests"] = Any[
+            Dict{String, Any}("path" => p, "blob" => h) for (p, h) in packed[2]
+        ]
+        out["executable_ship_rels"] = packed[3]
+    end
+    return out
+end
+
 function _controller_shipped_tree_error(
         project::AbstractString,
         rec::AbstractDict,
@@ -171,33 +214,65 @@ function _controller_shipped_tree_error(
     )
 end
 
-"""
-Controller-side check before launch when the active deploy record is ship-tree.
+"""Paths of this run's own results inside the project. They are newer than the ship."""
+function _run_output_rels(root::AbstractString, dirs)::Vector{String}
+    rels = String[]
+    for dir in dirs
+        dir === nothing && continue
+        rel = replace(relpath(canonical_local_path(dir), root), '\\' => '/')
+        rel == "." || rel == ".." || startswith(rel, "../") || push!(rels, rel)
+    end
+    return rels
+end
 
-A no-op until the record is read from the hosts
-(`record_deploy_status_for_run!`). `output_dir` is the results
-directory of this run: its files are newer than the ship, so they are left out
-when it is inside the project.
+"""
+Fail when this project is not the ship that the run selected.
+
+A no-op until the ship is selected on the hosts. `output_dirs` are the results and log
+directories of this run. They are left out when they are inside the project.
 """
 function assert_controller_shipped_tree_current!(
         project::AbstractString;
-        output_dir::Union{Nothing, AbstractString} = nothing,
+        output_dirs = (),
     )
-    rec = _active_ship_deploy_record()
+    rec = _selected_ship_record()
     rec === nothing && return nothing
     root = canonical_local_path(project)
-    omit_rels = String[]
-    if output_dir !== nothing
-        rel = replace(relpath(canonical_local_path(output_dir), root), '\\' => '/')
-        rel == "." || rel == ".." || startswith(rel, "../") || push!(omit_rels, rel)
-    end
+    omit_rels = _run_output_rels(root, output_dirs)
     try
-        assert_shipped_tree_matches_record!(
-            root, rec; site = "controller", omit_rels = omit_rels,
-        )
+        if isempty(_deploy_content_file_digests(rec))
+            _assert_pack_is_selected_ship!(root, rec, omit_rels)
+        else
+            assert_shipped_tree_matches_record!(
+                root, rec; site = "controller", omit_rels = omit_rels,
+            )
+        end
     catch e
         e isa ErrorException && startswith(e.msg, "shipped tree ") || rethrow()
         throw(ErrorException(_controller_shipped_tree_error(root, rec, e.msg)))
+    end
+    return nothing
+end
+
+"""Compare by hash alone, and keep the file list of the pack for the check on the hosts."""
+function _assert_pack_is_selected_ship!(
+        root::AbstractString,
+        rec::AbstractDict,
+        omit_rels::Vector{String},
+    )
+    want = strip(String(get(rec, "content_tree_hash", "")))
+    isempty(want) && return nothing
+    pack = _pack_project_tree(root; omit_rels = omit_rels)
+    rm(pack.directory; recursive = true, force = true)
+    got = String(pack.content_tree_hash)
+    got == want || throw(
+        ErrorException("shipped tree content_tree_hash mismatch on controller: $(got) != $(want)"),
+    )
+    ship_id = get(rec, "ship_id", nothing)
+    if ship_id isa AbstractString
+        _PACKED_SHIP_FILES[] = (
+            String(ship_id), copy(pack.content_file_digests), copy(pack.executable_ship_rels),
+        )
     end
     return nothing
 end
@@ -323,37 +398,128 @@ function _worker_shipped_tree_verify_expr(rec::AbstractDict)
     end
 end
 
-function verify_workers_shipped_trees!()
-    rec = _active_ship_deploy_record()
+"""
+The check of the code on the hosts as an expr, or `nothing` when there is none to run.
+
+Without a list of the shipped files the run says that it did not check.
+"""
+function _host_tree_check_expr()
+    rec = _selected_ship_record()
     rec === nothing && return nothing
-    digests = _deploy_content_file_digests(rec)
-    isempty(digests) && return nothing
-    sel = active_source_selection()
-    sel === nothing && return nothing
-    sel.source_kind === :ship || return nothing
-    expr = _worker_shipped_tree_verify_expr(rec)
-    for pid in _live_owned_worker_ids()
-        _worker_runs_extracted_tree(pid) || continue
-        remotecall_fetch(Core.eval, pid, Main, expr)
+    if isempty(_deploy_content_file_digests(rec))
+        print_warn(
+            "Code on the hosts not checked: the deploy record there does not list the files " *
+                "of ship $(get(rec, "ship_id", "?")).\n",
+        )
+        return nothing
+    end
+    return _worker_shipped_tree_verify_expr(rec)
+end
+
+function _host_shipped_tree_error(site::AbstractString, detail::AbstractString)::String
+    return join(
+        [
+            "what: the code on a host is not the code that was sent",
+            "where: $(site)",
+            "why: a file of the ship changed there after it was sent ($(detail))",
+            "fix: run setup ship-tree and setup instantiate again. They make a new folder",
+        ],
+        "\n",
+    )
+end
+
+"""First line of `text` from the check itself, else the whole text."""
+function _tree_check_detail(text::AbstractString)::String
+    m = match(r"shipped (?:tree|path)[^\n]*", text)
+    return m === nothing ? String(strip(text)) : String(m.match)
+end
+
+function verify_workers_shipped_trees!()
+    pids = filter(_worker_runs_extracted_tree, _live_owned_worker_ids())
+    isempty(pids) && return nothing
+    expr = _host_tree_check_expr()
+    expr === nothing && return nothing
+    for pid in pids
+        try
+            remotecall_fetch(Core.eval, pid, Main, expr)
+        catch e
+            e isa Distributed.RemoteException || rethrow()
+            detail = _tree_check_detail(sprint(showerror, e.captured.ex))
+            throw(ErrorException(_host_shipped_tree_error("worker $(pid)", detail)))
+        end
     end
     return nothing
 end
 public verify_workers_shipped_trees!
 
-"""At job end, warn once when the controller project tree drifted from the deploy record."""
-function note_controller_shipped_tree_drift!(project::AbstractString)
-    rec = _active_ship_deploy_record()
-    rec === nothing && return nothing
+"""
+The same check for `go`, before a slot starts: one Julia for each host.
+
+`project_on_host` is the `--project` of the slots. The expr goes over stdin as text,
+because a list of many files does not fit on a command line.
+"""
+function verify_go_hosts_shipped_trees!(
+        hosts::AbstractVector{<:AbstractString},
+        project_on_host::AbstractString,
+        julia,
+    )
+    isempty(hosts) && return nothing
+    expr = _host_tree_check_expr()
+    expr === nothing && return nothing
+    payload = string(expr)
+    spec = julia isa AbstractString ? String(julia) : nothing
+    details = asyncmap(hosts) do host
+        return _go_host_tree_problem(String(host), String(strip(project_on_host)), spec, payload)
+    end
+    bad = String["$(h): $(d)" for (h, d) in zip(hosts, details) if d !== nothing]
+    isempty(bad) && return nothing
+    where_hosts = join(String[String(h) for (h, d) in zip(hosts, details) if d !== nothing], ", ")
+    throw(ErrorException(_host_shipped_tree_error(where_hosts, join(bad, "; "))))
+end
+
+"""What is wrong with the tree on `host`, or `nothing`."""
+function _go_host_tree_problem(
+        host::String,
+        project_on_host::String,
+        spec::Union{Nothing, String},
+        payload::String,
+    )::Union{Nothing, String}
+    pinned = pin_remote_julia(host, spec)
+    pinned === nothing && throw(ArgumentError("Julia not found on remote host $(host)"))
+    inner = string(
+        "JULIA_LOAD_PATH=", posix_quote(_LAUNCH_LOAD_PATH), " ", _remote_julia_path_sh(pinned),
+        " --startup-file=no --project=", _remote_shell_path_word(project_on_host),
+        " -e ", posix_quote("include_string(Main, read(stdin, String))"),
+    )
+    err = IOBuffer()
+    cmd = _host_sync_remote_shell_cmd(host, inner; forward_stdin = true)
+    proc = run_ssh(
+        pipeline(ignorestatus(cmd); stdin = IOBuffer(payload), stdout = devnull, stderr = err);
+        wait = true,
+    )
+    code = DistSSHBase.shell_status(proc)
+    code == 0 && return nothing
+    text = String(take!(err))
+    occursin("shipped ", text) && return _tree_check_detail(text)
+    throw(ErrorException("could not check the code on $(host) (exit $(code))\n$(strip(text))"))
+end
+
+"""At job end, warn once when this project is no longer the ship of the run. True when it is not."""
+function note_controller_shipped_tree_drift!(project::AbstractString; output_dirs = ())::Bool
+    rec = _selected_ship_record()
+    rec === nothing && return false
     expect_hash = get(rec, "content_tree_hash", nothing)
-    expect_hash isa AbstractString || return nothing
+    expect_hash isa AbstractString || return false
     root = canonical_local_path(project)
-    got = _verify_content_tree_hash(root, "controller")
+    got = _verify_content_tree_hash(
+        root, "controller"; omit_rels = _run_output_rels(root, output_dirs),
+    )
     want = strip(String(expect_hash))
-    got == want && return nothing
+    got == want && return false
     msg = "controller source tree changed after ship (content_tree_hash $(got) != deployed $(want))"
     _note_provenance_shipped_tree_drift!(got, want)
     cli_println(msg)
-    return nothing
+    return true
 end
 public note_controller_shipped_tree_drift!
 

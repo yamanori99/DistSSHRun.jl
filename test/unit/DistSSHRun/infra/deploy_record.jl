@@ -141,38 +141,6 @@ end
     @test argv[end] == "user@child-1:$remote"
 end
 
-@testset "deploy record staleness warns on ship-tree hash mismatch" begin
-    _with_tempdir() do log_root
-        _with_tempdir() do proj
-            write(joinpath(proj, "Project.toml"), "name = \"WarnDep\"\n")
-            _sync_test_project_manifest!(proj)
-            pack = DistSSHRun._pack_project_tree(proj)
-            rm(pack.directory; recursive = true, force = true)
-            rec = Dict(
-                "writer" => DistSSHRun.run_record_writer(),
-                "mode" => "ship-tree",
-                "deploy_id" => "rid",
-                "content_tree_hash" => "f"^40
-            )
-            write(joinpath(proj, "extra.txt"), "change\n")
-            with_kit_verbosity(:verbose) do
-                log_path = DistSSHRun.init_log_file(log_root; prefix = "deploy_warn")
-                out, _ = _capture_stdio() do _, _
-                    try
-                        DistSSHRun._warn_deploy_staleness!(proj, rec)
-                    finally
-                        DistSSHRun.close_log_file()
-                    end
-                end
-                body = read(log_path, String)
-                @test occursin("ship-tree hash", body)
-                @test occursin("differs from deploy record", out)
-                @test match(r"differs from deploy record[^\n]*\n", out) !== nothing
-            end
-        end
-    end
-end
-
 @testset "deploy record write failure warns per host" begin
     _with_tempdir() do log_root
         _with_tempdir() do state_dir
