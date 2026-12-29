@@ -590,26 +590,35 @@ function _go_run_local_slot!(
     return DriveResult(code == 0, code; output_dir = slot_dir)
 end
 
-"""Remote path of a go slot: relative to `proj` when `slot_dir` is inside `proj`, else under `.distssh/go/`."""
+"""Folder of one `go!` call on a host, between the batch folder and the slots."""
+_go_launch_dir_name()::String = "launch-" * go_handshake_nonce()
+
+"""Remote path of a go slot: relative to `proj` when `slot_dir` is inside `proj`, else under `.distssh/go/`.
+
+`launch` ([`_go_launch_dir_name`](@ref)) is new in every `go!` call. The batch
+folder can have the name of an earlier one (`--output-dir`), and collect takes
+the whole slot folder, so the slot must not hold files of an earlier run.
+"""
 function _go_remote_slot_rel(
         proj::AbstractString,
         slot_dir::AbstractString,
         batch_dir::AbstractString,
         slot_label::AbstractString,
+        launch::AbstractString,
     )::String
     proj_abs = canonical_local_path(proj)
     slot_abs = canonical_local_path(slot_dir)
     if _path_under_resolved(slot_abs, proj_abs) && slot_abs != proj_abs
         rel = String(relpath(slot_abs, proj_abs))
         if rel != "." && !startswith(rel, "..")
-            return rel
+            return joinpath(dirname(rel), launch, basename(rel))
         end
     end
     batch = basename(canonical_local_path(batch_dir))
     label = String(slot_label)
     (isempty(batch) || batch == "." || batch == "..") && (batch = "batch")
     (isempty(label) || label == "." || label == "..") && (label = "slot")
-    return joinpath(DistSSHBase.LOCAL_STATE_DIR, "go", batch, label)
+    return joinpath(DistSSHBase.LOCAL_STATE_DIR, "go", batch, launch, label)
 end
 
 """Process tag of one remote slot launch. `exit_nonce` is new for each launch."""
@@ -900,7 +909,8 @@ function _go_exec_slot!(
         script_path::AbstractString,
         args::AbstractVector{<:AbstractString},
         batch_dir::AbstractString,
-        remote_root::AbstractString;
+        remote_root::AbstractString,
+        launch::AbstractString;
         rank::Integer,
         quiet::Bool = false,
         julia::Union{Nothing, AbstractString} = nothing,
@@ -917,7 +927,7 @@ function _go_exec_slot!(
         )
     else
         host = slot.host::String
-        slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label)
+        slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
         run_res = _go_run_remote_slot!(
             host,
             proj,
@@ -944,13 +954,14 @@ function _go_collect_slot!(
         slot::GoSlot,
         proj::AbstractString,
         batch_dir::AbstractString,
-        remote_root::AbstractString;
+        remote_root::AbstractString,
+        launch::AbstractString;
         julia::Union{Nothing, AbstractString} = nothing,
     )
     slot.kind === :child || return (collect = nothing, collect_fail = false)
     host = slot.host::String
     slot_dir = joinpath(batch_dir, slot.label)
-    slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label)
+    slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
     col_lab = string(slot.label, "/collect")
     _kit_progress_span!(col_lab, :running)
     if _go_pull_slot!(host, remote_root, slot_rel, slot_dir; julia = julia)
@@ -1358,6 +1369,7 @@ function _go_run!(
                 doctor_launch_assert_hosts!(child_hosts, rr; local_project = proj)
                 rr
             end
+            launch = _go_launch_dir_name()
 
             if !isempty(child_hosts)
                 deploy_root = _resolved_deploy_root_for_work(
@@ -1409,7 +1421,8 @@ function _go_run!(
                                                 script_path,
                                                 args,
                                                 batch_dir,
-                                                run_rr;
+                                                run_rr,
+                                                launch;
                                                 rank = slot_ranks[i],
                                                 quiet = quiet,
                                                 julia = julia,
@@ -1500,7 +1513,7 @@ function _go_run!(
                     outcome, err = try
                         (
                             _go_collect_slot!(
-                                slot, proj, batch_dir, run_rr; julia = julia,
+                                slot, proj, batch_dir, run_rr, launch; julia = julia,
                             ),
                             nothing,
                         )
@@ -1535,7 +1548,7 @@ function _go_run!(
                 slot_collect_ok[i] && continue
                 host = slot.host::String
                 slot_dir = joinpath(batch_dir, slot.label)
-                slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label)
+                slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
                 _go_fetch_slot_provenance!(host, run_rr, slot_rel, slot_dir)
             end
             if any_run_fail[]

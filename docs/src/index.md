@@ -284,7 +284,8 @@ that does not rewrite those files prints `(nothing to collect)`. Use
 already exist. A new `setup ship-tree` starts an empty tree; files left
 from an earlier ship do not carry over.
 
-`go` pull-back is the slot output directory only
+On a host, the slots of one `go` are in a `launch-<id>` folder that is new in
+each run, inside the batch folder. `go` pull-back is the slot output directory only
 (`DISTSSH_OUTPUT_DIR`). Project-relative files outside that slot stay
 on the remote.
 
