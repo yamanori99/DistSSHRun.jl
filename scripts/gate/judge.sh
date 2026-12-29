@@ -40,22 +40,6 @@ judge() {
   esac
 }
 
-judge_macos_1_14_pre() {
-  local id="$1"
-  case "${event}" in
-    schedule|workflow_dispatch)
-      if [[ "${precheck}" == true ]]; then
-        judge "${id}" ""
-      else
-        judge "${id}" "${docs_scripts_off}"
-      fi
-      ;;
-    *)
-      judge "${id}" "${macos_1_14_pre_off}"
-      ;;
-  esac
-}
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=judge_matrix.sh
 source "${ROOT}/scripts/gate/judge_matrix.sh"
@@ -78,7 +62,6 @@ wsl_off="WSL jobs do not run on pull_request"
 fix_title_off="title is not fix: or fix("
 pkgeval_off="PkgEval does not run on pull_request"
 nightly_off="nightly job does not run on pull_request"
-macos_1_14_pre_off="macOS 1.14-pre Pkg.test runs on schedule and workflow_dispatch only"
 
 heavy_off="detect heavy=${heavy}"
 docs_scripts_off="heavy=${heavy} scripts=${scripts}"
@@ -119,12 +102,6 @@ if [[ "${heavy}" == true ]]; then
   judge test-integration ""
   judge test-tty ""
   judge test-macos ""
-  judge test-1-14-pre-unit ""
-  judge test-1-14-pre-integration ""
-  judge test-1-14-pre-tty ""
-  judge_macos_1_14_pre test-1-14-pre-macos-unit
-  judge_macos_1_14_pre test-1-14-pre-macos-integration
-  judge_macos_1_14_pre test-1-14-pre-macos-tty
   if [[ "${coverage}" == true ]]; then
     judge test-coverage ""
   else
@@ -146,24 +123,16 @@ elif [[ "${precheck}" == true ]]; then
   judge jetls ""
   judge aqua ""
   for id in test-unit test-integration test-tty test-macos \
-    test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty \
     test-coverage pkgeval; do
     judge "${id}" "${heavy_off}"
   done
-  judge_macos_1_14_pre test-1-14-pre-macos-unit
-  judge_macos_1_14_pre test-1-14-pre-macos-integration
-  judge_macos_1_14_pre test-1-14-pre-macos-tty
   judge test-wsl "${heavy_off}"
   judge test-nightly "${heavy_off}"
 else
   for id in jetls aqua test-unit test-integration test-tty test-macos \
-    test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty \
     test-coverage pkgeval; do
     judge "${id}" "${heavy_off}"
   done
-  judge_macos_1_14_pre test-1-14-pre-macos-unit
-  judge_macos_1_14_pre test-1-14-pre-macos-integration
-  judge_macos_1_14_pre test-1-14-pre-macos-tty
   judge test-wsl "${heavy_off}"
   judge test-nightly "${heavy_off}"
 fi
@@ -178,7 +147,6 @@ package_detect_off() {
 }
 
 judge_when_detect base-test-ubuntu "$(pkg_should_run "${base}" && echo true || echo false)" "$(package_detect_off "${base_off}")"
-judge_when_detect base-test-macos "$(pkg_should_run "${base}" && echo true || echo false)" "$(package_detect_off "${base_off}")"
 if [[ "${event}" == pull_request ]]; then
   judge base-test-wsl "${wsl_off}"
 else
@@ -186,7 +154,6 @@ else
 fi
 
 judge_when_detect up-test-ubuntu "$(pkg_should_run "${up}" && echo true || echo false)" "$(package_detect_off "${up_off}")"
-judge_when_detect up-test-macos "$(pkg_should_run "${up}" && echo true || echo false)" "$(package_detect_off "${up_off}")"
 if [[ "${event}" == pull_request ]]; then
   judge up-test-wsl "${wsl_off}"
 else
@@ -194,7 +161,6 @@ else
 fi
 
 judge_when_detect ship-test-ubuntu "$(pkg_should_run "${ship}" && echo true || echo false)" "$(package_detect_off "${ship_off}")"
-judge_when_detect ship-test-macos "$(pkg_should_run "${ship}" && echo true || echo false)" "$(package_detect_off "${ship_off}")"
 if [[ "${event}" == pull_request ]]; then
   judge ship-test-wsl "${wsl_off}"
 else
@@ -202,7 +168,6 @@ else
 fi
 
 judge_when_detect heartbeat-test-ubuntu "$(pkg_should_run "${heartbeat}" && echo true || echo false)" "$(package_detect_off "${heartbeat_off}")"
-judge_when_detect heartbeat-test-macos "$(pkg_should_run "${heartbeat}" && echo true || echo false)" "$(package_detect_off "${heartbeat_off}")"
 if [[ "${event}" == pull_request ]]; then
   judge heartbeat-test-wsl "${wsl_off}"
 else
@@ -258,7 +223,7 @@ else
 fi
 
 # continue-on-error: failure does not fail gate when the job ran
-for id in aqua-1-14-pre aqua-nightly jetls-1-14-pre ssh-e2e-1-14-pre; do
+for id in aqua-nightly; do
   r="$(result_of "${id}")"
   [[ "${r}" == skipped ]] && continue
   [[ "${r}" == success ]] && continue

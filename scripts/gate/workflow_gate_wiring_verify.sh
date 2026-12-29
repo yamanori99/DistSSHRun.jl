@@ -85,9 +85,6 @@ judge_handles_job() {
   if grep -qE "judge_when_detect[[:space:]]+${job}[[:space:]]" "${JUDGE}"; then
     return 0
   fi
-  if grep -qE "judge_macos_1_14_pre[[:space:]]+${job}" "${JUDGE}"; then
-    return 0
-  fi
   if [[ "${job}" == "downstream" ]] && grep -q 'judge_downstream' "${JUDGE}"; then
     return 0
   fi
