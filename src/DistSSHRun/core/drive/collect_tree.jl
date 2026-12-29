@@ -111,9 +111,10 @@ function drive_collect_tree(
 
             julia_bin = DistSSHRun._pull_remote_julia(host, julia)
             if merge
-                DistSSHRun._pull_tar_tree!(
+                copied = DistSSHRun._pull_tar_tree!(
                     host, host_remote, local_root; julia_bin = julia_bin,
                 )
+                _remember_collected!(repo_root, local_root, copied)
                 n = length(remote_files)
                 print_ok("✓ (synced $n remote file$(n == 1 ? "" : "s"))")
                 writeln_both("")
@@ -155,6 +156,7 @@ function drive_collect_tree(
                 DistSSHRun._pull_tar_rels!(
                     host, host_remote, local_root, need; julia_bin = julia_bin,
                 )
+                _remember_collected!(repo_root, local_root, need)
                 n = length(need)
                 print_ok("✓ ($n file$(n == 1 ? "" : "s"))")
                 writeln_both("")
