@@ -3,9 +3,11 @@ name: CI weekly
 # Not on pull_request: insurance for 1.13 / 1.14-pre / nightly / Aqua / JETLS
 # @release drift when no PR ran that day. PR / main push stay the gate.
 # nightly jobs, and Aqua and JETLS on 1.14-pre, are continue-on-error and
-# omitted from notify. 1.14-pre Pkg.test and Linux SSH E2E are in notify.
+# omitted from notify. 1.14-pre Pkg.test and Linux SSH E2E are in notify, and so
+# is Aqua on 1.14-pre on macOS, a step of the Pkg.test job there.
 # 1.13 matches a main push of Test: DistSSHRun titles, then
-# DistSSHUp, DistSSHShip, DistSSHHeartbeat, and DistSSHBase as separate matrices (no coverage). WSL2
+# DistSSHUp, DistSSHShip, DistSSHHeartbeat, and DistSSHBase as separate matrices
+# on Ubuntu and WSL2, and as steps of the DistSSHRun job on macOS (no coverage). WSL2
 # 1.13 runs here and on a main push, not on a pull request.
 # Everything on 1.14-pre, and nightly on macOS and WSL2, runs here only.
 # macOS Aqua stays here.
@@ -39,10 +41,11 @@ jobs:
           cache-scratchspaces: false
       - uses: ./.github/actions/pkg-test
 
+  # One macOS job for each Julia version. A step runs also when an earlier one failed.
   test-macos:
     name: DistSSHRun (1.13, xcode-27, aarch64)
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,10 +53,30 @@ jobs:
       - uses: ./.github/actions/julia-slot
         with:
           version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
+      - id: depot
+        uses: ./.github/actions/julia-depot-cache
         with:
           cache-scratchspaces: false
-      - uses: ./.github/actions/pkg-test
+      - name: DistSSHBase tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: julia --project=lib/DistSSHBase -e 'using Pkg; Pkg.test()'
+      - name: DistSSHUp tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: julia --project=lib/DistSSHUp -e 'using Pkg; Pkg.test()'
+      - name: DistSSHShip tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: julia --project=lib/DistSSHShip -e 'using Pkg; Pkg.test()'
+      - name: DistSSHHeartbeat tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: julia --project=lib/DistSSHHeartbeat -e 'using Pkg; Pkg.test()'
+      - name: DistSSHRun tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 45
+        uses: ./.github/actions/pkg-test
 
   test-wsl:
     name: DistSSHRun (1.13, WSL2 ubuntu-24.04, x64)
@@ -96,7 +119,6 @@ jobs:
       matrix:
         slot:
           - { runs: ubuntu-latest, name: ubuntu-latest, arch: x64, timeout: 20, wsl: false }
-          - { runs: xcode-27, name: xcode-27, arch: aarch64, timeout: 30, wsl: false }
           - { runs: windows-latest, name: "WSL2 ubuntu-24.04", arch: x64, timeout: 60, wsl: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,7 +170,6 @@ jobs:
       matrix:
         slot:
           - { runs: ubuntu-latest, name: ubuntu-latest, arch: x64, timeout: 20, wsl: false }
-          - { runs: xcode-27, name: xcode-27, arch: aarch64, timeout: 30, wsl: false }
           - { runs: windows-latest, name: "WSL2 ubuntu-24.04", arch: x64, timeout: 60, wsl: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -199,7 +220,6 @@ jobs:
       matrix:
         slot:
           - { runs: ubuntu-latest, name: ubuntu-latest, arch: x64, timeout: 20, wsl: false }
-          - { runs: xcode-27, name: xcode-27, arch: aarch64, timeout: 30, wsl: false }
           - { runs: windows-latest, name: "WSL2 ubuntu-24.04", arch: x64, timeout: 60, wsl: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -246,7 +266,6 @@ jobs:
       matrix:
         slot:
           - { runs: ubuntu-latest, name: ubuntu-latest, arch: x64, timeout: 20, wsl: false }
-          - { runs: xcode-27, name: xcode-27, arch: aarch64, timeout: 30, wsl: false }
           - { runs: windows-latest, name: "WSL2 ubuntu-24.04", arch: x64, timeout: 60, wsl: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -331,7 +350,7 @@ jobs:
   test-1-14-pre-macos:
     name: DistSSHRun (1.14-pre, xcode-27, aarch64)
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -350,11 +369,15 @@ jobs:
         env:
           DISTSSH_TEST_GROUP: tty
         uses: ./.github/actions/pkg-parallel-test
+      - name: Aqua.test_all (latest Aqua)
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 15
+        run: ./.github/aqua-check.sh
 
   test-nightly-macos:
     name: DistSSHRun (nightly, xcode-27, aarch64)
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -363,10 +386,15 @@ jobs:
       - uses: ./.github/actions/julia-slot
         with:
           version: "nightly"
-      - uses: ./.github/actions/julia-depot-cache
+      - id: depot
+        uses: ./.github/actions/julia-depot-cache
         with:
           cache-scratchspaces: false
       - uses: ./.github/actions/pkg-test
+      - name: Aqua.test_all (latest Aqua)
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        timeout-minutes: 15
+        run: ./.github/aqua-check.sh
 
   test-1-14-pre-wsl:
     name: DistSSHRun (1.14-pre, WSL2 ubuntu-24.04, x64)
@@ -563,42 +591,6 @@ jobs:
       - name: Aqua.test_all (latest Aqua)
         run: ./.github/aqua-check.sh
 
-  aqua-1-14-pre-macos:
-    name: Aqua (1.14-pre, xcode-27, aarch64)
-    runs-on: xcode-27
-    timeout-minutes: 45
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "~1.14.0-0"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: Aqua.test_all (latest Aqua)
-        run: ./.github/aqua-check.sh
-
-  aqua-nightly-macos:
-    name: Aqua (nightly, xcode-27, aarch64)
-    runs-on: xcode-27
-    timeout-minutes: 45
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "nightly"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: Aqua.test_all (latest Aqua)
-        run: ./.github/aqua-check.sh
-
   aqua-1-14-pre-wsl:
     name: Aqua (1.14-pre, WSL2 ubuntu-24.04, x64)
     runs-on: windows-latest
@@ -672,7 +664,6 @@ jobs:
       - jetls
       - aqua
       - aqua-1-14-pre
-      - aqua-1-14-pre-macos
       - aqua-1-14-pre-wsl
     if: always()
     runs-on: ubuntu-latest
