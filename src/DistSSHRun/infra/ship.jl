@@ -831,8 +831,11 @@ end
 """Remote login home. `physical=true` uses `cd -P ~ && pwd -P`."""
 function _remote_home(host::AbstractString; physical::Bool = true)::String
     script = physical ? "cd -P ~ && pwd -P" : "cd ~ && pwd"
-    code, home_out = _remote_shell_status(String(host), script)
-    code == 0 || throw(ArgumentError("could not resolve \$HOME on $(host)"))
+    code, home_out, err = _remote_shell_status_parts(String(host), script)
+    if code != 0
+        detail = DistSSHBase.shell_status_failure_message(home_out, err, code)
+        throw(ArgumentError("could not resolve \$HOME on $(host): $detail"))
+    end
     home = strip(home_out)
     isempty(home) && throw(ArgumentError("could not resolve \$HOME on $(host)"))
     return home
@@ -844,13 +847,14 @@ function _expand_remote_root_abs(host::AbstractString, remote_root::AbstractStri
     abs_root = if startswith(path, "/")
         path
     else
-        code, out = _remote_shell_status(
+        code, out, err = _remote_shell_status_parts(
             String(host),
             DistSSHBase._remote_abs_path_resolve_shell(path),
         )
-        code == 0 || throw(
-            ArgumentError("could not resolve remote_root on $(host): $remote_root"),
-        )
+        if code != 0
+            detail = DistSSHBase.shell_status_failure_message(out, err, code)
+            throw(ArgumentError("could not resolve remote_root on $(host): $remote_root: $detail"))
+        end
         strip(out)
     end
     isempty(abs_root) && throw(
@@ -1311,11 +1315,10 @@ function _ensure_ship_remote_root!(
         )
         rooted, _remote_root_create_script(rooted; report = true)
     end
-    code, out = _remote_shell_status(String(host), script)
+    code, out, err = _remote_shell_status_parts(String(host), script)
     if code != 0
-        msg = strip(out)
-        isempty(msg) && (msg = "remote_root ensure failed")
-        throw(ArgumentError(msg))
+        detail = DistSSHBase.shell_status_failure_message(out, err, code)
+        throw(ArgumentError("could not prepare remote_root on $(host): $detail"))
     end
     created = occursin(r"(^|\n)CREATED(\n|$)", out)
     return (; abs_root = abs_root, created = created)
@@ -1354,11 +1357,10 @@ function create_remote_roots!(
     map_host_jobs(host_list) do i, host
         host_results[i] = _setup_host_call!(host) do
             try
-                code, out = _remote_shell_status(String(host), script)
+                code, out, err = _remote_shell_status_parts(String(host), script)
                 if code != 0
-                    msg = strip(out)
-                    isempty(msg) && (msg = "remote_root failed")
-                    return HostResult(String(host), false, msg)
+                    detail = DistSSHBase.shell_status_failure_message(out, err, code)
+                    return HostResult(String(host), false, detail)
                 end
                 return HostResult(String(host), true, "remote_root ok")
             catch e
@@ -1485,8 +1487,11 @@ end
 function _remote_prepare_run_leaf!(host::AbstractString, abs_root::AbstractString, ship_id::AbstractString)
     leaf = _posix_join(_posix_join(abs_root, "ships"), ship_id)
     script = _remote_ship_leaf_script(abs_root, ship_id) * _remote_ship_leaf_stamp_sh(leaf)
-    code, out = _remote_shell_status(String(host), script)
-    code == 0 || throw(ArgumentError("could not create run dir on $(host): $(strip(out))"))
+    code, out, err = _remote_shell_status_parts(String(host), script)
+    if code != 0
+        detail = DistSSHBase.shell_status_failure_message(out, err, code)
+        throw(ArgumentError("could not create run dir on $(host): $detail"))
+    end
     return _posix_join(leaf, "src")
 end
 
@@ -1549,14 +1554,13 @@ function _ship_run_tree_one_host!(
     end
 
     function _ship_run_complete_hook(h, ::AbstractString, ::DistSSHShip.Shipment)
-        code_c, out_c = _remote_shell_status(
+        code_c, out_c, err_c = _remote_shell_status_parts(
             String(h),
             _remote_ship_leaf_complete_sh(leaf, content_hash; project_rel = project_rel),
         )
-        code_c == 0 || throw(
-            ArgumentError("could not mark ship-tree leaf complete on $(h): $(strip(out_c))"),
-        )
-        return nothing
+        code_c == 0 && return nothing
+        detail = DistSSHBase.shell_status_failure_message(out_c, err_c, code_c)
+        throw(ArgumentError("could not mark ship-tree leaf complete on $(h): $detail"))
     end
 
     DistSSHShip._ship_one_host!(

@@ -405,11 +405,12 @@ function _probe_ship_run_complete(
     src = _posix_join(leaf, "src")
     stamp = _posix_join(leaf, "run.toml")
     script = _ship_run_complete_probe_script(leaf, src, stamp)
-    code, out = _remote_shell_status(String(host), script)
+    code, out, err = _remote_shell_status_parts(String(host), script)
     code == 0 || return (
         ok = false,
         reason = "probe",
-        message = "run probe failed on $(host): $(strip(out))",
+        message = "run probe failed on $(host): " *
+            DistSSHBase.shell_status_failure_message(out, err, code),
         content_tree_hash = nothing,
         project_rel = nothing,
     )

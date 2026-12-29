@@ -434,10 +434,11 @@ function pin_remote_julia(
     cached isa String && return cached
     pq = _remote_julia_path_sh(starter)
     inner = string(pq, " --startup-file=no -e 'print(joinpath(Sys.BINDIR, \"julia\"))'")
-    code, out = _remote_shell_status(h, inner)
-    code == 0 || throw(
-        ArgumentError("could not resolve the remote Julia executable on $(h)"),
-    )
+    code, out, err = _remote_shell_status_parts(h, inner)
+    if code != 0
+        detail = DistSSHBase.shell_status_failure_message(out, err, code)
+        throw(ArgumentError("could not resolve the remote Julia executable on $(h): $detail"))
+    end
     p = strip(out)
     isempty(p) && throw(
         ArgumentError("could not resolve the remote Julia executable on $(h)"),

@@ -257,6 +257,14 @@ function summarize_ssh_error(err; stderr::AbstractString = "")::String
     return _append_remote_shell_hint_from_error(err, _summarize_ssh_error_text(err; stderr = stderr))
 end
 
+const _SSH_CHECK_HINT = "Check: ssh -o BatchMode=yes -o ConnectTimeout=5 HOST echo ok"
+
+"""Exit 255 is `ssh` itself, not the command on the host."""
+function _is_ssh_exit_255(err, msg::AbstractString)::Bool
+    err isa Base.ProcessFailedException && return _remote_failure_exit_code(err) == 255
+    return occursin(r"ProcessExited\(255\)", msg) || occursin("[255]", msg)
+end
+
 function _summarize_ssh_error_text(err; stderr::AbstractString = "")::String
     detail = strip(String(stderr))
     msg = sprint(showerror, err)
@@ -282,12 +290,11 @@ function _summarize_ssh_error_text(err; stderr::AbstractString = "")::String
         for line in eachline(IOBuffer(detail))
             s = strip(line)
             isempty(s) && continue
-            return _truncate_ssh_message(s)
+            line_text = _truncate_ssh_message(s)
+            return _is_ssh_exit_255(err, msg) ? "$line_text $(_SSH_CHECK_HINT)" : line_text
         end
     end
-    if occursin(r"ProcessExited\(255\)", msg) || occursin("[255]", msg)
-        return "SSH failed (exit 255). Check: ssh -o BatchMode=yes -o ConnectTimeout=5 HOST echo ok"
-    end
+    _is_ssh_exit_255(err, msg) && return "SSH failed (exit 255). $(_SSH_CHECK_HINT)"
     return _truncate_ssh_message(msg)
 end
 

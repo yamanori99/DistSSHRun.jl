@@ -175,7 +175,9 @@ function setup_cli_via_bang!(
     end
     label = get(_SETUP_CLI_FINISH_LABEL, mode, nothing)
     label === nothing && return Cint(result.ok ? 0 : 1)
-    ok = finish_host_op!(label, _host_op_counts(result))
+    # These two return their failures without printing them. The others print each one.
+    unprinted = mode === :ship_tree || mode === :remote_root ? result.hosts : HostResult[]
+    ok = finish_host_op!(label, _host_op_counts(result); hosts = unprinted)
     if ok && mode === :ship_tree
         sel = active_source_selection()
         if sel !== nothing

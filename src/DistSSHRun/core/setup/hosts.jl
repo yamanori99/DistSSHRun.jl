@@ -179,16 +179,29 @@ end
 """
 Print final status for a multi-host op. Returns `true` on success.
 
+Pass `hosts` when the op did not print its failures itself: the reason of each
+failed host is printed before the final status.
+
 Cancelled ops return `true` without printing a success line (caller already said so).
 """
-function finish_host_op!(label::AbstractString, result)::Bool
+function finish_host_op!(
+        label::AbstractString,
+        result;
+        hosts::Vector{HostResult} = HostResult[],
+    )::Bool
     result.cancelled && return true
     _progress_release_line!()
     kit_payload_println()
+    for hr in hosts
+        hr.ok && continue
+        print_err("  $(hr.host): ✗\n")
+        for line in eachsplit(strip(hr.message), '\n')
+            print_err("    $line\n")
+        end
+    end
     if result.succeeded == 0
         print_err("$label did not succeed on any host.")
         kit_payload_println()
-        kit_payload_println("    Fix: ssh -o BatchMode=yes -o ConnectTimeout=5 HOST echo ok")
         kit_payload_println()
         return false
     end
