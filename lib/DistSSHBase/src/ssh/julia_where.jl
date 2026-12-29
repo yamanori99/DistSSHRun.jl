@@ -38,11 +38,16 @@ function _juliaup_candidate_sh_word(path::AbstractString)::String
     return posix_quote(p)
 end
 
-"""Local juliaup candidates (same layout as remotes; expands `\$HOME`)."""
+"""Local juliaup candidates (same layout as remotes; expands `\$HOME`).
+
+With test doubles on, only the injected one: `add` and `update` of the real
+juliaup replace the Julia of this machine.
+"""
 function local_juliaup_candidates()::Vector{String}
-    t = _injected_ssh[]
-    test = t === nothing || !_test_doubles_on() ? "" : String(something(t.local_juliaup(), ""))
-    isempty(test) || return String[test]
+    if _test_doubles_on()
+        fake = String(something(_injected_ssh[].local_juliaup(), ""))
+        return isempty(fake) ? String[] : String[fake]
+    end
     home = joinpath(homedir(), ".juliaup", "bin", "juliaup")
     if Sys.isapple()
         return String[home, "/opt/homebrew/bin/juliaup", "/usr/local/bin/juliaup"]

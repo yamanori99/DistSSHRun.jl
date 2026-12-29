@@ -403,10 +403,11 @@ using Test
                     ch = DistSSHRun.juliaup_channel()
                     @test occursin("$host: already on $ch", out)
                 end
-                withenv("DISTSSH_TEST_NO_JULIAUP" => "1") do
+                withenv(merge(ver_env, head_ju, Dict("DISTSSH_TEST_NO_JULIAUP" => "1"))...) do
                     empty!(DistSSHRun.DistSSHBase._DETECT_JULIA_PATH_CACHE)
                     bad = _setup!(session, :juliaup)
                     @test !bad.ok
+                    @test [h.host for h in bad.hosts if !h.ok] == [host]
                 end
                 ssh_log = joinpath(proj, "ssh.log")
                 withenv(merge(ver_env, head_ju, Dict("DISTSSH_TEST_SSH_LOG" => ssh_log))...) do
@@ -423,10 +424,11 @@ using Test
                     @test !occursin(" add ", logged)
                     @test !occursin("default", logged)
                 end
-                withenv("DISTSSH_TEST_NO_JULIAUP" => "1") do
+                withenv(merge(ver_env, head_ju, Dict("DISTSSH_TEST_NO_JULIAUP" => "1"))...) do
                     empty!(DistSSHRun.DistSSHBase._DETECT_JULIA_PATH_CACHE)
                     bad_up = _setup!(session, :juliaup_update)
                     @test !bad_up.ok
+                    @test [h.host for h in bad_up.hosts if !h.ok] == [host]
                 end
             end
         end
