@@ -164,7 +164,7 @@ A new DistSSHRun version in General needs:
 - Breaking registration notes include the word `breaking` or `changelog`, and point at `NEWS.md`.
 - The Registrator command is a comment on the merge commit, and only when you asked to register. Do not write it in an issue or a pull request body.
 
-Release notes are often shorter than the NEWS section. A version held by `cut-hold` is registered after the hold lifts. Do not publish a later number in its place. If `Downstream SSH E2E (DistSSHQueue, 1.13)` is red on a version-cut pull request, do not register until the cause is known, and open a DistSSHQueue issue when the cause is DistSSHQueue.
+Release notes are often shorter than the NEWS section. A version held by `cut-hold` is registered after the hold lifts. Do not publish a later number in its place. Registration does not wait on DistSSHQueue: whether the two work together is checked in DistSSHKit.
 
 ### In-repo lib packages (lockstep)
 
@@ -395,7 +395,7 @@ Required to merge (ruleset `main` uses these names). **nightly** jobs are allow-
 
 Run only on some pull requests:
 
-- `Downstream SSH E2E (DistSSHQueue, 1.13)`: a version-cut pull request.
+- `Downstream SSH E2E (DistSSHQueue, 1.13)`: switched off, always skipped.
 - `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`: the `downstream` or `cut` label.
 - `fix tests fail on merge-base src`: a title that starts with `fix`.
 
