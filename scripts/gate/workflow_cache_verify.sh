@@ -75,8 +75,8 @@ workflow_cache_verify_all() {
     if [[ "${relpath}" == ".github/workflows/CI.yml" ]]; then
       local n
       n="$(grep -cE 'uses:\s+actions/cache/(save|restore)@' "${file}" || true)"
-      if (( n != 4 )); then
-        echo "workflow_cache_verify: CI.yml: expected 4 JETLS actions/cache steps, found ${n}" >&2
+      if (( n != 2 )); then
+        echo "workflow_cache_verify: CI.yml: expected 2 JETLS actions/cache steps, found ${n}" >&2
         fail=1
       fi
     elif grep -qE 'uses:\s+actions/cache/(save|restore)@' "${file}" 2>/dev/null; then

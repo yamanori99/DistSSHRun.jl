@@ -54,14 +54,13 @@ pass_scenario "bash32_compat_verify"
 
 SKIP_JOBS=(
   test-unit test-integration test-tty test-coverage test-macos test-wsl
-  test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty test-1-14-pre-macos-unit test-1-14-pre-macos-integration test-1-14-pre-macos-tty
   test-nightly pkgeval
-  base-test-ubuntu base-test-macos base-test-wsl
-  up-test-ubuntu up-test-macos up-test-wsl
-  ship-test-ubuntu ship-test-macos ship-test-wsl
-  heartbeat-test-ubuntu heartbeat-test-macos heartbeat-test-wsl
-  up-ssh-e2e base-ssh-e2e ship-ssh-e2e heartbeat-ssh-e2e ssh-e2e ssh-e2e-1-14-pre queue-ssh-e2e
-  aqua-1-14-pre aqua-nightly jetls-1-14-pre
+  base-test-ubuntu base-test-wsl
+  up-test-ubuntu up-test-wsl
+  ship-test-ubuntu ship-test-wsl
+  heartbeat-test-ubuntu heartbeat-test-wsl
+  up-ssh-e2e base-ssh-e2e ship-ssh-e2e heartbeat-ssh-e2e ssh-e2e queue-ssh-e2e
+  aqua-nightly
 )
 
 export_judge_skipped() {
@@ -74,8 +73,7 @@ export_judge_skipped() {
 
 export_heavy_pr_core_success() {
   local id norm
-  for id in test-unit test-integration test-tty test-macos \
-    test-1-14-pre-unit test-1-14-pre-integration test-1-14-pre-tty; do
+  for id in test-unit test-integration test-tty test-macos; do
     norm="${id//-/_}"
     export "RESULT_${norm}=success"
   done
@@ -108,9 +106,6 @@ export DETECT_PRECHECK=true
 export DETECT_DOWNSTREAM=true
 export DETECT_EVENT=schedule
 export RESULT_downstream=failure
-export RESULT_test_1_14_pre_macos_unit=success
-export RESULT_test_1_14_pre_macos_integration=success
-export RESULT_test_1_14_pre_macos_tty=success
 out="$("${JUDGE}" 2>&1)" || ec=$?
 ec="${ec:-0}"
 grep -Fq 'downstream failed (non-blocking report)' <<<"${out}" || fail_scenario "schedule: downstream failure non-blocking"
@@ -123,12 +118,8 @@ export DETECT_PRECHECK=true
 export DETECT_DOWNSTREAM=false
 export RESULT_downstream=skipped
 export_heavy_pr_core_success
-export RESULT_test_1_14_pre_macos_unit=skipped
-export RESULT_test_1_14_pre_macos_integration=skipped
-export RESULT_test_1_14_pre_macos_tty=skipped
-out="$("${JUDGE}" 2>&1)" || true
-grep -Fq 'allowed skip test-1-14-pre-macos-unit' <<<"${out}" || fail_scenario "pr heavy: macOS 1.14-pre skipped"
-pass_scenario "pr heavy: macOS 1.14-pre skipped"
+"${JUDGE}" >/dev/null 2>&1 || fail_scenario "pr heavy: gate green"
+pass_scenario "pr heavy: gate green"
 
 export DETECT_EVENT=pull_request
 export DETECT_HEAVY=true

@@ -2,13 +2,12 @@ name: CI weekly
 
 # Not on pull_request: insurance for 1.13 / 1.14-pre / nightly / Aqua / JETLS
 # @release drift when no PR ran that day. PR / main push stay the gate.
-# 1.14-pre and nightly jobs are continue-on-error and omitted from notify.
+# nightly jobs, and Aqua and JETLS on 1.14-pre, are continue-on-error and
+# omitted from notify. 1.14-pre Pkg.test and Linux SSH E2E are in notify.
 # 1.13 matches a main push of Test: DistSSHRun titles, then
 # DistSSHUp, DistSSHShip, DistSSHHeartbeat, and DistSSHBase as separate matrices (no coverage). WSL2
 # 1.13 runs here and on a main push, not on a pull request.
-# macOS nightly, and 1.14-pre and nightly Pkg.test and Aqua on WSL2, run here
-# only, and stay out of notify. Ubuntu 1.14-pre Pkg.test also runs in Test.
-# macOS 1.14-pre Pkg.test runs in Test on schedule and workflow_dispatch only.
+# Everything on 1.14-pre, and nightly on macOS and WSL2, runs here only.
 # macOS Aqua stays here.
 on:
   workflow_dispatch:
@@ -291,9 +290,7 @@ jobs:
   test-1-14-pre:
     name: DistSSHRun (1.14-pre, ubuntu-latest, x64)
     runs-on: ubuntu-latest
-    # Same suite as Test. 20 minutes cancelled a run after the tests passed.
-    timeout-minutes: 45
-    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -301,10 +298,17 @@ jobs:
       - uses: ./.github/actions/julia-slot
         with:
           version: "~1.14.0-0"
-      - uses: ./.github/actions/julia-depot-cache
+      - id: depot
+        uses: ./.github/actions/julia-depot-cache
         with:
           cache-scratchspaces: false
       - uses: ./.github/actions/pkg-test
+      # Pkg.test leaves the tty group out.
+      - name: Run tty tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        env:
+          DISTSSH_TEST_GROUP: tty
+        uses: ./.github/actions/pkg-parallel-test
 
   test-nightly:
     name: DistSSHRun (nightly, ubuntu-latest, x64)
@@ -327,8 +331,7 @@ jobs:
   test-1-14-pre-macos:
     name: DistSSHRun (1.14-pre, xcode-27, aarch64)
     runs-on: xcode-27
-    timeout-minutes: 45
-    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,10 +339,17 @@ jobs:
       - uses: ./.github/actions/julia-slot
         with:
           version: "~1.14.0-0"
-      - uses: ./.github/actions/julia-depot-cache
+      - id: depot
+        uses: ./.github/actions/julia-depot-cache
         with:
           cache-scratchspaces: false
       - uses: ./.github/actions/pkg-test
+      # Pkg.test leaves the tty group out.
+      - name: Run tty tests
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
+        env:
+          DISTSSH_TEST_GROUP: tty
+        uses: ./.github/actions/pkg-parallel-test
 
   test-nightly-macos:
     name: DistSSHRun (nightly, xcode-27, aarch64)
@@ -362,7 +372,6 @@ jobs:
     name: DistSSHRun (1.14-pre, WSL2 ubuntu-24.04, x64)
     runs-on: windows-latest
     timeout-minutes: 60
-    continue-on-error: true
     permissions:
       contents: read
     steps:
@@ -454,6 +463,69 @@ jobs:
           cache-scratchspaces: false
       - name: Aqua.test_all (latest Aqua)
         run: ./.github/aqua-check.sh
+
+  # Same action and file list as the 1.13 job. JETLS supports 1.14 on a best
+  # effort basis, so this one stays continue-on-error and out of notify.
+  jetls-1-14-pre:
+    name: JETLS (1.14-pre, ubuntu-latest, x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: files
+        run: echo "list=$(./.github/jetls-check.sh --print-files)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/julia-slot
+        with:
+          version: "~1.14.0-0"
+      - uses: ./.github/actions/julia-depot-cache
+        with:
+          cache-scratchspaces: false
+      - uses: ./.github/actions/jetls-check
+        with:
+          files: ${{ steps.files.outputs.list }}
+
+  # Parent and workers are 1.14 (JULIA_DEFAULT_CHANNEL). The mismatch host
+  # stays JULIA_E2E_MISMATCH_CHANNEL (1.12).
+  ssh-e2e-1-14-pre:
+    name: DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # buildx type=gha cache for the worker image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/julia-slot
+        id: julia
+        with:
+          version: "~1.14.0-0"
+      - name: Julia ${{ steps.julia.outputs.version }}
+        run: julia --version
+
+      - uses: ./.github/actions/julia-depot-cache
+        with:
+          cache-scratchspaces: false
+
+      - uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1.7.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - uses: ./.github/actions/docker-ssh-dns-diag
+
+      - name: docker-ssh up + SSH E2E
+        env:
+          DISTSSH_BUILD_CACHE: gha
+          JULIA_DEFAULT_CHANNEL: "1.14"
+        run: ./testenv/docker-ssh/scripts/up.sh --e2e
+
+      - name: Teardown workers
+        if: ${{ always() }}
+        run: ./testenv/docker-ssh/scripts/down.sh || true
 
   aqua-1-14-pre:
     name: Aqua (1.14-pre, ubuntu-latest, x64)
@@ -627,6 +699,10 @@ jobs:
       - ship-test
       - heartbeat-test
       - base-test
+      - test-1-14-pre
+      - test-1-14-pre-macos
+      - test-1-14-pre-wsl
+      - ssh-e2e-1-14-pre
       - jetls
       - aqua
       - cache-gc
@@ -656,6 +732,10 @@ jobs:
             ship-test:${{ needs.ship-test.result }}
             heartbeat-test:${{ needs.heartbeat-test.result }}
             base-test:${{ needs.base-test.result }}
+            test-1-14-pre:${{ needs.test-1-14-pre.result }}
+            test-1-14-pre-macos:${{ needs.test-1-14-pre-macos.result }}
+            test-1-14-pre-wsl:${{ needs.test-1-14-pre-wsl.result }}
+            ssh-e2e-1-14-pre:${{ needs.ssh-e2e-1-14-pre.result }}
             jetls:${{ needs.jetls.result }}
             aqua:${{ needs.aqua.result }}
             cache-gc:${{ needs.cache-gc.result }}

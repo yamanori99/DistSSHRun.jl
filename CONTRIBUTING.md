@@ -277,22 +277,18 @@ Workflows pass the version to `julia-actions/setup-julia`. The stable line and `
 | Version | Role | Required |
 | --- | --- | --- |
 | **1.13** | `Project.toml` julia floor. Pkg.test, Aqua, JETLS, Documenter, E2E, Runic. Codecov per-package flags on **main push** only | yes |
-| **1.14-pre** | setup-julia `~1.14.0-0` (1.14.0 alpha, then beta, then rc, then 1.14.0; not 1.15). Ubuntu `Pkg.test` on the heavy gate is required; macOS `Pkg.test` runs on the Test daily schedule and `workflow_dispatch`. Aqua, JETLS, and Linux SSH E2E stay `continue-on-error` | Ubuntu `Pkg.test` (PR); macOS `Pkg.test` (schedule / dispatch) |
+| **1.14-pre** | setup-julia `~1.14.0-0` (1.14.0 alpha, then beta, then rc, then 1.14.0; not 1.15). Once a day on `main`, in **CI weekly**: `Pkg.test`, Aqua, JETLS, and Linux SSH E2E. Not on pull requests or a main push | no |
 | **nightly** | Published `julia-latest` tarball. It follows master and can lag a `VERSION` bump. Pkg.test and Aqua. No JETLS. `continue-on-error` | no |
 
 **1.13** runs on ordinary PRs (heavy gate), on Ubuntu and macOS.
 WSL2 1.13 runs on a main push and CI weekly, not on a pull request.
-Ubuntu **1.14-pre** `Pkg.test`, Aqua, and JETLS use that same heavy gate,
-including ordinary PRs. They also run on **main**, **CI weekly**, and a
-`Project.toml` version increase
-([`.github/version-cut.sh`](.github/version-cut.sh)).
-`JETLS (1.14-pre, ubuntu-latest, x64)`, `Aqua (1.14-pre, ubuntu-latest, x64)`,
-and `DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)` are `continue-on-error` and
-are not required checks. The three Ubuntu 1.14-pre Run group checks (`DistSSHRun (1.14-pre, ubuntu-latest, x64, unit)` / `integration` / `tty`) are required. macOS 1.14-pre `Pkg.test` is not a pull-request check. Pkg.test, Registry install, PkgEval, and SSH E2E start after Runic, JETLS 1.13, and Aqua 1.13 succeed. **Downstream** (`Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`) uses that same Runic / JETLS / Aqua prefix when it runs, but ordinary pull requests skip it unless the pull request has the `downstream` or `cut` label (add the `downstream` label in GitHub if it does not exist yet). On `main`, it runs on the Test workflow schedule and on `workflow_dispatch`, not on every push; those runs are a non-blocking report and do not hold merge. macOS 1.14-pre `Pkg.test` runs on that same schedule and on `workflow_dispatch` after Runic / JETLS 1.13 / Aqua 1.13, not on pull requests or a main push. 1.14-pre Aqua and JETLS stay `continue-on-error` and do not hold those jobs.
+**1.14-pre** runs once a day on **main**, in **CI weekly**, and nowhere else.
+A red `Pkg.test` or Linux SSH E2E there opens Issue `CI weekly failed`.
+Aqua and JETLS on 1.14-pre are `continue-on-error`. Pkg.test, Registry install, PkgEval, and SSH E2E start after Runic, JETLS 1.13, and Aqua 1.13 succeed. **Downstream** (`Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`) uses that same Runic / JETLS / Aqua prefix when it runs, but ordinary pull requests skip it unless the pull request has the `downstream` or `cut` label (add the `downstream` label in GitHub if it does not exist yet). On `main`, it runs on the Test workflow schedule and on `workflow_dispatch`, not on every push; those runs are a non-blocking report and do not hold merge.
 Ubuntu **nightly** `Pkg.test` and Aqua run on **main**, **CI weekly**, and
 `workflow_dispatch`, not on pull requests (including version-cut PRs). There
 is no JETLS on nightly.
-macOS **nightly**, and WSL2 **1.14-pre** and nightly `Pkg.test` and Aqua, run on **CI weekly** only. macOS **1.14-pre** Aqua stays there too. macOS **1.14-pre** `Pkg.test` in Test runs on schedule and `workflow_dispatch` only. `Registry install (1.13, ubuntu-latest, x64)` uses the same heavy gate as Ubuntu `Pkg.test` 1.13, including ordinary pull requests and **main**. It is not `continue-on-error`. PkgEval uses the heavy gate on push and dispatch only, not ordinary pull requests. It stays `continue-on-error` and is not a required check.
+**nightly** `Pkg.test` and Aqua on macOS and WSL2 run on **CI weekly** only. `Registry install (1.13, ubuntu-latest, x64)` uses the same heavy gate as Ubuntu `Pkg.test` 1.13, including ordinary pull requests and **main**. It is not `continue-on-error`. PkgEval uses the heavy gate on push and dispatch only, not ordinary pull requests. It stays `continue-on-error` and is not a required check.
 
 Checkout `Pkg.test()` is not a registry install. General puts the committed tree in `~/.julia/packages/DistSSHRun/<slug>` with read-only files and no gitignored `Manifest.toml`. `lib/` is part of that tree. CI runs that install on the heavy gate (`Registry install (1.13, ubuntu-latest, x64)`), including ordinary pull requests and **main**. A pull request installs its head commit, not the merge commit. Dependencies come from General. The job sets `JULIA_PKGEVAL=true`, which selects the short file list. `PkgEval (nightly, ubuntu-latest, x64)` is the sandbox in [test/README.md](test/README.md#pkgeval). CI runs that job on **main** push and `workflow_dispatch` (heavy gate), not ordinary pull requests (host Julia 1.13; test Julia is the julia-latest tarball; `continue-on-error`; not a required check). Run that recipe before a General cut.
 
@@ -307,7 +303,7 @@ has only just shipped, as an automatic rule.
 
 When the floor moves, rename the **1.13** jobs to the new version in the same PR as `Project.toml`, the worker Dockerfile `--default-channel`, and the WSL `julia_channel`. Ruleset `main` uses those job names, so update the required checks with the rename.
 
-JETLS stays on a runtime it lists (today 1.12.2–1.14). The required job stays on 1.13. Informational JETLS runs on 1.14-pre. No JETLS on nightly.
+JETLS stays on a runtime it lists (today 1.12.2–1.14). The required job stays on 1.13. Informational JETLS runs on 1.14-pre in CI weekly. No JETLS on nightly.
 
 When a new RC of the floor's minor lands, point **1.13** jobs at `~1.13.0-0` so setup-julia includes prereleases. When that minor GAs, drop the tilde. A new **major.minor** is a floor move, not a second stable job.
 
@@ -315,9 +311,9 @@ When a new RC of the floor's minor lands, point **1.13** jobs at `~1.13.0-0` so 
 
 These run as jobs of the `Test` workflow
 ([`.github/workflows/CI.yml`](.github/workflows/CI.yml)). Ubuntu:
-`Pkg.test` 1.13, `Pkg.test` 1.14-pre, `Registry install (1.13, ubuntu-latest, x64)`, JETLS 1.13, Aqua 1.13, Gitleaks. macOS (`xcode-27`):
+`Pkg.test` 1.13, `Registry install (1.13, ubuntu-latest, x64)`, JETLS 1.13, Aqua 1.13, Gitleaks. macOS (`xcode-27`):
 `Pkg.test` 1.13 after Runic, JETLS 1.13, and Aqua 1.13, same heavy gate, no coverage
-upload. One job runs the `unit`, `integration`, and `tty` groups in turn. macOS runs `/bin/ps -o lstart=` in `process_start_key`. macOS is
+upload. One job runs DistSSHBase, DistSSHUp, DistSSHShip, DistSSHHeartbeat, and then the `unit`, `integration`, and `tty` groups of DistSSHRun. The four lib packages run there when their Ubuntu jobs do. macOS runs `/bin/ps -o lstart=` in `process_start_key`. macOS is
 required. WSL2 1.13 is a main push and CI weekly, not a pull request.
 Gitleaks also rejects `< 0.0.1` in `Project.toml`. Documenter 1.13 is
 [`.github/workflows/Documentation.yml`](.github/workflows/Documentation.yml).
@@ -325,13 +321,13 @@ A pull request that runs it also pushes a preview to `gh-pages` at
 `previews/PR<n>`. The commit status `documenter/deploy` links to
 `https://yamanori99.github.io/DistSSHRun.jl/previews/PR<n>/`.
 That directory stays after the pull request closes.
-Linux E2E (1.13 required, 1.14-pre continue-on-error) uses the same **path filter** as **main** push
+Linux E2E (1.13, required) uses the same **path filter** as **main** push
 (`src/**`, `lib/**`, `test/**`, `testenv/**` minus markdown under those trees,
 `Project.toml`, `test/Project.toml`, `.github/workflows/CI.yml`). It also
 runs on a **version increase**, **E2E weekly** (`ssh-e2e-weekly.yml`; `CI.yml` has no
-`schedule`), and `workflow_dispatch`. Ubuntu **1.14-pre** `Pkg.test`, Aqua, and JETLS use the heavy gate, including ordinary PRs. Ubuntu **nightly** `Pkg.test` / Aqua
+`schedule`), and `workflow_dispatch`. **1.14-pre** runs in **CI weekly** only. Ubuntu **nightly** `Pkg.test` / Aqua
 stay on **main**, **CI weekly**, and a version increase, not
-ordinary PRs. macOS **1.14-pre** `Pkg.test` is not on pull requests. macOS **nightly**, and WSL2 **1.14-pre** and **nightly**, stay on **CI weekly** only.
+ordinary PRs. macOS and WSL2 **nightly** stay on **CI weekly** only.
 `Registry install (1.13, ubuntu-latest, x64)` uses the same heavy gate
 as Ubuntu `Pkg.test` 1.13, so ordinary pull requests and **main** run it.
 It installs the head commit into a job-local depot and runs `Pkg.test`
@@ -376,24 +372,17 @@ julia --project=. -e 'using Pkg; Pkg.test(; coverage=true)'
 DISTSSHQUEUE_CODE_COVERAGE=1 ./testenv/docker-ssh/scripts/up.sh --e2e
 ```
 
-Required to merge (ruleset `main` uses these names). **nightly** jobs, and **1.14-pre** jobs other than Ubuntu and macOS `Pkg.test`, are allow-failure. A job skipped by the heavy / E2E gate shows as skipping (not a green empty run). Ubuntu **1.14-pre** `Pkg.test`, Aqua, and JETLS run on ordinary heavy PRs. macOS **1.14-pre** `Pkg.test` is not a pull-request check (schedule and `workflow_dispatch` in Test). Linux SSH E2E **1.14-pre** uses the E2E path filter (`DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`). Ubuntu nightly `Pkg.test` and Aqua run on **main**, weekly, and workflow_dispatch, not ordinary PRs (version-cut pull requests skip them too). macOS **nightly**, and WSL2 **1.14-pre** and nightly, run on CI weekly only. PkgEval runs on push and dispatch (heavy gate), not on ordinary pull requests, and is not in the list below. `Registry install (1.13, ubuntu-latest, x64)`, and the three Ubuntu 1.14-pre Run group checks (`unit` / `integration` / `tty`) are in the list below and in ruleset `main`. The required Linux E2E title is now `DistSSHRun (1.13, ubuntu-latest → ubuntu-26.04)` (was `DistSSHRun (ubuntu-latest → ubuntu-26.04)`); update ruleset `main` in the same PR. E2E weekly and CI weekly are not required. Run's titles are `DistSSHRun (...)`, the same shape as DistSSHBase, DistSSHUp, and DistSSHShip, plus `DistSSHRun (1.14-pre, ubuntu-latest, x64)`, `DistSSHRun (1.14-pre, xcode-27, aarch64, unit)` / `integration`, `DistSSHRun (1.14-pre, ubuntu-latest → ubuntu-26.04)`, `DistSSHRun (nightly, ubuntu-latest, x64)`, `Aqua (1.14-pre, ubuntu-latest, x64)`, `Aqua (nightly, ubuntu-latest, x64)`, `JETLS (1.14-pre, ubuntu-latest, x64)`, and `PkgEval (nightly, ubuntu-latest, x64)`. DistSSHBase, DistSSHUp, and DistSSHShip are their own jobs on Ubuntu and macOS. DistSSHBase, DistSSHUp, and DistSSHShip each have their own Ubuntu SSH E2E rows (`lib/<pkg>/test/e2e.jl`). Their WSL2 titles run on a main push and CI weekly, not a pull request. Downstream is `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`. `Downstream SSH E2E (DistSSHQueue, 1.13)` runs on a version-cut pull request, a push to `main`, and `workflow_dispatch`. Ordinary pull requests skip it. Downstream runs on a pull request only with the `downstream` or `cut` label; when it runs, failures block `gate`. Names outside the list are not in the ruleset. The ruleset itself is edited on GitHub; this list is the names to add. A required check that its gate skips reports as skipping and does not block merge. The rows under "Run only on some pull requests" are the ones an ordinary pull request usually skips.
+Required to merge (ruleset `main` uses these names). **nightly** jobs are allow-failure. A job skipped by the heavy / E2E gate shows as skipping (not a green empty run). **1.14-pre** jobs are not pull-request checks; they run in CI weekly. Ubuntu nightly `Pkg.test` and Aqua run on **main**, weekly, and workflow_dispatch, not ordinary PRs (version-cut pull requests skip them too). macOS and WSL2 **nightly** run on CI weekly only. PkgEval runs on push and dispatch (heavy gate), not on ordinary pull requests, and is not in the list below. `Registry install (1.13, ubuntu-latest, x64)` is in the list below. The required Linux E2E title is now `DistSSHRun (1.13, ubuntu-latest → ubuntu-26.04)` (was `DistSSHRun (ubuntu-latest → ubuntu-26.04)`); update ruleset `main` in the same PR. E2E weekly and CI weekly are not required. Run's titles are `DistSSHRun (...)`, the same shape as DistSSHBase, DistSSHUp, and DistSSHShip, plus `DistSSHRun (nightly, ubuntu-latest, x64)`, `Aqua (nightly, ubuntu-latest, x64)`, and `PkgEval (nightly, ubuntu-latest, x64)`. DistSSHBase, DistSSHUp, and DistSSHShip are their own jobs on Ubuntu, and steps of `DistSSHRun (1.13, xcode-27, aarch64)` on macOS. DistSSHBase, DistSSHUp, and DistSSHShip each have their own Ubuntu SSH E2E rows (`lib/<pkg>/test/e2e.jl`). Their WSL2 titles run on a main push and CI weekly, not a pull request. Downstream is `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`. `Downstream SSH E2E (DistSSHQueue, 1.13)` runs on a version-cut pull request, a push to `main`, and `workflow_dispatch`. Ordinary pull requests skip it. Downstream runs on a pull request only with the `downstream` or `cut` label; when it runs, failures block `gate`. Names outside the list are not in the ruleset. The ruleset itself is edited on GitHub; this list is the names to add. A required check that its gate skips reports as skipping and does not block merge. The rows under "Run only on some pull requests" are the ones an ordinary pull request usually skips.
 
 - `DistSSHRun (1.13, ubuntu-latest, x64, unit)`
 - `DistSSHRun (1.13, ubuntu-latest, x64, integration)`
 - `DistSSHRun (1.13, ubuntu-latest, x64, tty)`
-- `DistSSHRun (1.14-pre, ubuntu-latest, x64, unit)`
-- `DistSSHRun (1.14-pre, ubuntu-latest, x64, integration)`
-- `DistSSHRun (1.14-pre, ubuntu-latest, x64, tty)`
 - `DistSSHRun (1.13, xcode-27, aarch64)`
 - `Registry install (1.13, ubuntu-latest, x64)`
 - `DistSSHBase (1.13, ubuntu-latest, x64)`
-- `DistSSHBase (1.13, xcode-27, aarch64)`
 - `DistSSHUp (1.13, ubuntu-latest, x64)`
-- `DistSSHUp (1.13, xcode-27, aarch64)`
 - `DistSSHShip (1.13, ubuntu-latest, x64)`
-- `DistSSHShip (1.13, xcode-27, aarch64)`
 - `DistSSHHeartbeat (1.13, ubuntu-latest, x64)`
-- `DistSSHHeartbeat (1.13, xcode-27, aarch64)`
 - `JETLS (1.13, ubuntu-latest, x64)`
 - `Aqua (1.13, ubuntu-latest, x64)`
 - `Documenter (1.13, ubuntu-latest, x64)`
@@ -413,7 +402,7 @@ Run only on some pull requests:
 | When | Workflow | What |
 | --- | --- | --- |
 | Daily 04:00 JST, or Run workflow | `E2E weekly` | `ubuntu-latest`, `macos-15-intel`, WSL2 → `ubuntu-26.04`, plus the same three hosts for DistSSHBase and DistSSHUp. Linux job uploads E2E Codecov. Not a PR check. Failure opens (or comments on) Issue `E2E weekly failed`; a later all-green run closes it. A red **Linux** job on a scheduled run adds `cut-hold`, and a later green scheduled Linux removes it. Intel / WSL red does not. |
-| Daily 06:00 JST, or Run workflow | `Test` (schedule) | Downstream DistSSHQueue and DistSSHKit against `main` of those repos (non-blocking), plus macOS 1.14-pre `Pkg.test` (`unit` / `integration` / `tty`). Other heavy Test jobs stay off (`heavy=false`). A red macOS 1.14-pre job fails `gate`; this workflow has no schedule notify issue (unlike `CI weekly`). |
-| Daily 06:00 JST, or Run workflow | `CI weekly` | Same 1.13 jobs as a main push of Test (Run, DistSSHBase, DistSSHUp, DistSSHShip, and DistSSHHeartbeat on Ubuntu, macOS, and WSL2; no coverage). A pull request does not run the WSL2 rows, plus JETLS and Aqua. 1.14-pre and nightly `Pkg.test` run on Ubuntu, macOS, and WSL2. Aqua on macOS and WSL2 runs here only. Not a PR check. Catches 1.13 / Aqua / JETLS `@release` drift when nothing merged that day. Failure of the 1.13 jobs opens Issue `CI weekly failed` (`alert`); 1.14-pre and nightly are omitted from that notify. `cache-gc` keeps one Actions cache per restore-key prefix. |
+| Daily 06:00 JST, or Run workflow | `Test` (schedule) | Downstream DistSSHQueue and DistSSHKit against `main` of those repos (non-blocking). The heavy Test jobs stay off (`heavy=false`). This workflow has no schedule notify issue (unlike `CI weekly`). |
+| Daily 06:00 JST, or Run workflow | `CI weekly` | Same 1.13 jobs as a main push of Test (Run, DistSSHBase, DistSSHUp, DistSSHShip, and DistSSHHeartbeat on Ubuntu, macOS, and WSL2; no coverage). A pull request does not run the WSL2 rows, plus JETLS and Aqua. 1.14-pre and nightly `Pkg.test` run on Ubuntu, macOS, and WSL2 (with the `tty` group on 1.14-pre, not on WSL2). JETLS and Linux SSH E2E on 1.14-pre run here only. Aqua on macOS and WSL2 runs here only. Not a PR check. Catches 1.13 / Aqua / JETLS `@release` drift when nothing merged that day. Failure of the 1.13 jobs, or of `Pkg.test` or Linux SSH E2E on 1.14-pre, opens Issue `CI weekly failed` (`alert`); nightly, and Aqua and JETLS on 1.14-pre, are omitted from that notify. `cache-gc` keeps one Actions cache per restore-key prefix. |
 | Daily 06:00 JST, or Run workflow | `Compile bench` | Measures precompile, load, CLI wall time, `src/**/*.jl` size, and the host OS, arch, and CPU on 1.13, 1.14-pre, and nightly. The charts open on 1.13. A solid line marks a `Project.toml` version change. On the 1.13 slot, a dash-dot line marks a Julia patch change. A second run of the same commit on the same UTC day keeps the first sample. A **main** run appends that sample to the `bench-data` branch. A render job then rebuilds the README, `history/summary.csv`, and `bench.html`, and publishes the page on GitHub Pages. A **main** push of `bench/compile/report.jl` or `bench/compile/charts.jl` rebuilds them and does not measure. A pull request that changes the file renders the history into the job summary and does not push. A command that exits nonzero is not recorded. It flags a host change, a 1.5x jump (and a 200 ms method that is new or doubled) but does not fail the run. Not a PR check. Failure of the 1.13 job opens Issue `Compile bench failed`. 1.14-pre and nightly are omitted from that notify. |
 | 1st 10:00 JST, or Run workflow | `Runic` | `runic --check` on tracked `.jl` (`version: '1'`). The same check on a pull request is the `Runic` job in `Test`, and heavy jobs wait for it. This schedule is not a required PR check. Catches Runic minor drift when nothing formatted that month. Failure opens Issue `Runic monthly failed` (`alert`). |
