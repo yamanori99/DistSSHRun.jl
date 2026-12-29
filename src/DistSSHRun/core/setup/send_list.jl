@@ -158,6 +158,44 @@ function _copy_pulled_rels!(
     return nothing
 end
 
+"""Same key for names that some disk can take for one file (letter case, Unicode form)."""
+function _one_file_key(name::AbstractString)::String
+    isvalid(name) || return String(name)
+    return Unicode.normalize(name; casefold = true, compose = true)
+end
+
+"""True when the disk of `dir` takes `a` and `b` for one file. Asks the disk with a temporary file."""
+function _one_file_on_disk(dir::AbstractString, a::AbstractString, b::AbstractString)::Bool
+    a == b && return true
+    _one_file_key(a) == _one_file_key(b) || return false
+    mkpath(dir)
+    probe = mktempdir(dir; prefix = ".distssh-names-")
+    try
+        mkpath(dirname(joinpath(probe, a)))
+        touch(joinpath(probe, a))
+        return ispath(joinpath(probe, b))
+    finally
+        rm(probe; force = true, recursive = true)
+    end
+end
+
+"""Throw when the disk of `dir` takes two of `names` for one file: the later one would replace the other."""
+function _refuse_one_file_names(names::Vector{String}, host::AbstractString, dir::AbstractString)
+    seen = Dict{String, String}()
+    for name in names
+        first_name = get!(seen, _one_file_key(name), name)
+        first_name == name && continue
+        _one_file_on_disk(dir, first_name, name) || continue
+        throw(
+            ArgumentError(
+                "$(repr(first_name)) and $(repr(name)) on $host are one file on this machine's disk. " *
+                    "Nothing was copied, both are still on $host. Write them under names that differ in more than letter case.",
+            ),
+        )
+    end
+    return nothing
+end
+
 function _extract_remote_tar!(
         host::AbstractString,
         remote_dir::AbstractString,
@@ -190,6 +228,7 @@ function _extract_remote_tar!(
         DistSSHBase.shell_status(proc) == 0 || throw(
             ArgumentError("tar pull failed on $(host): $(strip(String(take!(err))))"),
         )
+        _refuse_one_file_names(String[h.path for h in Tar.list(blob) if h.type !== :directory], host, dest)
         Tar.extract(blob, dest)
         _finish_extracted_tree!(dest; allow_external_symlinks = allow_external_symlinks)
     finally
@@ -220,6 +259,7 @@ function _pull_tar_rels!(
             rels = rels,
             allow_external_symlinks = allow_external_symlinks,
         )
+        _refuse_one_file_names(String.(rels), host, local_root)
         _copy_pulled_rels!(tmp, local_root, rels)
     finally
         rm(tmp; force = true, recursive = true)
@@ -244,6 +284,7 @@ function _pull_tar_tree!(
         )
         drop = Set(String.(drop_rels))
         rels = String[r for r in _extracted_rel_paths(tmp) if !(r in drop)]
+        _refuse_one_file_names(String.(rels), host, local_root)
         _copy_pulled_rels!(tmp, local_root, rels)
     finally
         rm(tmp; force = true, recursive = true)
