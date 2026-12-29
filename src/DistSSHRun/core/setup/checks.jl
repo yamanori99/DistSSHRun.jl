@@ -517,7 +517,7 @@ function check_prerequisites(
                 _fail_host(host, deps_err)
                 if !probe_deps_is_missing_path_message(deps_err)
                     _host_check_detail(
-                        "Fix: julia --project=. -m DistSSHKit setup instantiate $(setup_cli_host_token(host))",
+                        "Fix: $(cli_m_project()) setup instantiate $(setup_cli_host_token(host))",
                     )
                 end
                 all_ok = false

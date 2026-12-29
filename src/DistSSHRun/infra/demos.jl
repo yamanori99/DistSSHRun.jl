@@ -337,7 +337,7 @@ function show_demo_usage(; io::IO = stdout)
     print_help_section("After install"; io = io)
     print_help_lines(
         io,
-        "  $(cli_m_project()) drive parent:2 $DEMO_INSTALL_DIR/with_kit/square_file.jl",
+        "  $(cli_m_project()) drive --head-workers 2 $DEMO_INSTALL_DIR/with_kit/square_file.jl",
         "  julia --project=. $DEMO_INSTALL_DIR/with_kit/pipeline_square.jl",
         "  julia --project=. $DEMO_INSTALL_DIR/without_kit/pipeline_pi.jl",
         "  $(cli_m_project()) go $DEMO_INSTALL_DIR/without_kit/pi_file.jl",
@@ -351,7 +351,7 @@ end
 Install or list bundled demos. See [`(@main)`](@ref).
 
     julia --project=. -m DistSSHKit demo install with_kit
-    julia --project=. -m DistSSHKit drive parent:2 distsshkit_demos/with_kit/square_file.jl
+    julia --project=. -m DistSSHKit drive --head-workers 2 distsshkit_demos/with_kit/square_file.jl
     julia --project=. distsshkit_demos/with_kit/pipeline_square.jl
     julia --project=. distsshkit_demos/without_kit/pipeline_pi.jl
 """
@@ -387,7 +387,7 @@ function demo(args::Vector{String} = copy(ARGS))::Cint
                 println()
                 println("Demos are in ", dest_demos, "; open and edit them, then run for example:")
                 if family == "with_kit"
-                    println("  $(cli_m_project()) drive parent:2 $rel_demos/with_kit/square_file.jl")
+                    println("  $(cli_m_project()) drive --head-workers 2 $rel_demos/with_kit/square_file.jl")
                     println("  julia --project=. $rel_demos/with_kit/pipeline_square.jl")
                 else
                     println("  julia --project=. $rel_demos/without_kit/pipeline_pi.jl")

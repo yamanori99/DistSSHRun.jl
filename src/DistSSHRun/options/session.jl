@@ -19,13 +19,13 @@ end
 
 Build a session for drive APIs. `workers` is a CLI-style host list.
 `setup!` / `pool!` / `sync!` / `collect!` accept a bare list
-(`user@host`). `go!` / `drive!` / `pipeline!` require `:N`
+(`user@host`). `go!` / `drive!` / `pipeline!` require `N*`
 on listed tokens (`1*user@host`). `drive` local workers use
 `head_workers` (`--head-workers`). `go` head runs use `head_slots`
 (`--head-slots`), not placement tokens.
 
 `session.hosts` keeps remote SSH names only (for sync / collect).
-`session.tokens` keeps the original tokens (including `parent:N`).
+`session.tokens` keeps the original tokens (`N*user@host`).
 `remote` is the remote project path (`DISTSSH_REMOTE_PROJECT_ROOT`).
 A value that starts with `~` stays a remote-shell layout (not `expanduser`
 on the kit parent).

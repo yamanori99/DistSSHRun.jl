@@ -22,7 +22,7 @@ using Unicode
 
 # Public surface. Prefer `julia -m DistSSHKit …` for day-to-day CLI.
 #   user — go! / drive! / pool! / setup! / pipeline!
-#   placement — WorkerPlan from explicit parent:N / NAME:N
+#   placement — WorkerPlan from explicit counts (head workers, N*host)
 #   queue — execute!(; detached=true), parsers, paths, help chrome
 #   argv wrappers `go` / `drive` stay unexported (`main` / tests)
 export worker_pmap
@@ -295,7 +295,7 @@ public show_pool_usage
 public resolve_output_dir!
 
 # CLI: load `src/cli/*.jl` into Main and run `*_main`.
-#   julia --project=. -m DistSSHKit drive parent:2 script.jl
+#   julia --project=. -m DistSSHKit drive --head-workers 2 script.jl
 
 const _KIT_CLI_LOADED = Set{String}()
 const _KIT_CLI_SCRIPTS = ("doctor.jl", "drive.jl", "go.jl", "hostinfo.jl", "pool.jl", "setup.jl", "up.jl")
@@ -456,9 +456,9 @@ CLI entry. Prefer Julia 1.13+ and `julia -m DistSSHKit SUBCOMMAND …`:
 
     julia --project=. -m DistSSHKit setup ship-tree host1 host2
     julia --project=. -m DistSSHKit go SCRIPT.jl
-    julia --project=. -m DistSSHKit drive parent:2 script.jl
-    julia --project=. -m DistSSHKit hostinfo parent host1
-    julia --project=. -m DistSSHKit pool parent host1
+    julia --project=. -m DistSSHKit drive --head-workers 2 script.jl
+    julia --project=. -m DistSSHKit hostinfo host1
+    julia --project=. -m DistSSHKit pool host1
     julia --project=. -m DistSSHKit progress DIR
 
 `main` remains for wrappers and tests; prefer `-m` day-to-day.

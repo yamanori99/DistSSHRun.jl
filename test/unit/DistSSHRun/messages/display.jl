@@ -1139,3 +1139,43 @@ using Test
         @test !DistSSHRun._report_manifest_refusal(ArgumentError("unrelated failure"))
     end
 end
+
+@testset "examples that the help prints are accepted" begin
+    parsers = Dict(
+        "doctor" => DistSSHRun.parse_doctor_args,
+        "up" => DistSSHRun.parse_up_args,
+        "go" => DistSSHRun.parse_go_args,
+        "drive" => DistSSHRun.parse_drive_args,
+        "hostinfo" => DistSSHRun.parse_hostinfo_args,
+    )
+    pages = DistSSHRun.with_cli_entry(:DistSSHRun) do
+        sprint(DistSSHRun.print_kit_root_usage) * sprint(io -> DistSSHRun.show_demo_usage(; io))
+    end
+    start = "julia --project=. -m DistSSHRun "
+    tried = String[]
+    for line in eachline(IOBuffer(pages))
+        at = findfirst(start, line)
+        at === nothing && continue #1
+        words = String.(split(line[(last(at) + 1):end]))
+        haskey(parsers, words[1]) || continue #1
+        # A script here must exist only when the command runs.
+        @test parsers[words[1]](words[2:end]) !== nothing
+        push!(tried, words[1])
+    end
+    @test Set(tried) == Set(keys(parsers))
+
+    # The same form in the docstrings and hints. The code that refuses it may name it.
+    root = joinpath(pkgdir(DistSSHRun), "src")
+    old = String[]
+    for (dir, _, files) in walkdir(root), f in filter(endswith(".jl"), files)
+        occursin(r"parent:[0-9N]", read(joinpath(dir, f), String)) && push!(old, f)
+    end
+    @test old == String[]
+
+    # A hint names the package that was started, not another one.
+    hints = DistSSHRun.with_cli_entry(() -> DistSSHRun.cli_m_project(), :DistSSHRun)
+    @test hints == "julia --project=. -m DistSSHRun"
+    for f in ("setup/checks.jl", "drive/workers.jl", "drive/run.jl")
+        @test !occursin("-m DistSSHKit", read(joinpath(root, "DistSSHRun", "core", f), String))
+    end
+end

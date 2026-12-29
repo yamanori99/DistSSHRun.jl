@@ -2265,10 +2265,10 @@ function print_kit_root_usage(io::IO = stderr)
     print_help_lines(
         io,
         "  $(cli_m_project()) doctor --deploy host1",
-        "  $(cli_m_project()) up host1",
+        "  $(cli_m_project()) up status host1",
         "  $(cli_m_project()) go SCRIPT.jl",
-        "  $(cli_m_project()) drive parent:2 SCRIPT.jl",
-        "  $(cli_m_project()) hostinfo parent",
+        "  $(cli_m_project()) drive --head-workers 2 SCRIPT.jl",
+        "  $(cli_m_project()) hostinfo host1",
     )
     print_help_blank(io)
     println(io, "Run `$(cli_m()) help <command>` for flags.")

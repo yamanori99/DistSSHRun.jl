@@ -293,8 +293,8 @@ function add_drive_workers!(
                     end
                     print_progress_err("✗ (remote path not found: $missing)")
                     writeln_both("")
-                    writeln_both("    hint: julia --project=. -m DistSSHKit setup ship-tree $(setup_cli_host_token(host_name))")
-                    writeln_both("          julia --project=. -m DistSSHKit setup instantiate $(setup_cli_host_token(host_name))")
+                    writeln_both("    hint: $(cli_m_project()) setup ship-tree $(setup_cli_host_token(host_name))")
+                    writeln_both("          $(cli_m_project()) setup instantiate $(setup_cli_host_token(host_name))")
                     writeln_both("          then drive --ship-id ID")
                     writeln_both("           or export DISTSSH_REMOTE_PROJECT_ROOT=<abs path on host>")
                     push!(
@@ -363,7 +363,7 @@ function add_drive_workers!(
                     writeln_both("")
                     if !DistSSHRun.probe_deps_is_missing_path_message(deps_err)
                         writeln_both(
-                            "    hint: julia --project=. -m DistSSHKit setup instantiate $(setup_cli_host_token(host_name))",
+                            "    hint: $(cli_m_project()) setup instantiate $(setup_cli_host_token(host_name))",
                         )
                     end
                     push!(

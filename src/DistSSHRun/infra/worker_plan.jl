@@ -1,4 +1,4 @@
-# Explicit placement counts (`parent:N` / `NAME:N`). Not a size estimate.
+# Explicit placement counts (`--head-workers N` / `N*NAME`). Not a size estimate.
 
 """Explicit worker counts per host (`head_workers` + `child_workers`)."""
 struct WorkerPlan

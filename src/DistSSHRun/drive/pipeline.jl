@@ -5,7 +5,7 @@ function _reject_obsolete_pipeline_size_env(env::ProcessEnv)
         haskey(env, name) || continue
         throw(
             ArgumentError(
-                "$name is no longer used by pipeline!; pass explicit parent:N / NAME:N",
+                "$name is no longer used by pipeline!; pass head_workers= and N*host tokens",
             ),
         )
     end
@@ -153,8 +153,8 @@ end
 Run the usual remote workflow: driver, optional collect.
 Does not call [`setup!`](@ref); prepare remotes first.
 
-Worker tokens match the CLI (`parent:2`, `1*user@host`). Listed tokens
-need `:N`. Keyword `args` are passed to the driver; `remote` is the remote
+Worker tokens match the CLI (`2*user@host`). Listed tokens
+need the count. Keyword `args` are passed to the driver; `remote` is the remote
 Confirmations follow CLI flags / `DISTSSH_YES` via `kit_session_from_config`.
 
 ```julia
