@@ -75,6 +75,7 @@ function go_main()::Cint
                 unsafe_all_to_all = get(parsed, :unsafe_all_to_all, missing),
                 repeat = get(kw, :repeat, nothing),
                 ship_id = get(parsed, :ship_id, nothing),
+                forward_env = get(parsed, :forward_env, String[]),
                 remote = get(parsed, :deploy_root, nothing),
                 hint_surface = :cli,
                 original_args = original_args,

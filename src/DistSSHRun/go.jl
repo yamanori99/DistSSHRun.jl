@@ -728,7 +728,7 @@ function _go_run_remote_slot!(
     # Not when a Ctrl-C came while the lines above asked the host for its Julia.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     push!(stop.remote, String(host) => tag)
-    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop)
+    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop, forward_env = _forward_env_pairs())
     # `_go_stop_slots!` clears the host.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     out = isfile(log_path) ? read(log_path, String) : ""
@@ -1166,6 +1166,7 @@ function go!(
         unsafe_expose_port = missing,
         unsafe_all_to_all = missing,
         ship_id::Union{Nothing, AbstractString} = nothing,
+        forward_env::AbstractVector{<:AbstractString} = String[],
         sync::Union{Symbol, Bool, Nothing} = nothing,
         allow_external_symlinks::Bool = false,
         allow_mismatch = nothing,
@@ -1216,28 +1217,30 @@ function go!(
                 env = pe,
             )
             return with_run_unsafe_options!(cfg) do
-                return _drive_frame(; cli = hint_surface === :cli) do
-                    return _go_run!(
-                        script_path,
-                        proj,
-                        workers,
-                        remote,
-                        hosts_file,
-                        hosts_file_tokens_merged,
-                        quiet,
-                        verbosity,
-                        output_dir,
-                        collect_spec,
-                        args,
-                        path_anchor,
-                        julia,
-                        hint_surface,
-                        original_args,
-                        repeat,
-                        inherited_run,
-                        snap_arg,
-                        head_slots,
-                    )
+                return with_forward_env(forward_env) do
+                    return _drive_frame(; cli = hint_surface === :cli) do
+                        return _go_run!(
+                            script_path,
+                            proj,
+                            workers,
+                            remote,
+                            hosts_file,
+                            hosts_file_tokens_merged,
+                            quiet,
+                            verbosity,
+                            output_dir,
+                            collect_spec,
+                            args,
+                            path_anchor,
+                            julia,
+                            hint_surface,
+                            original_args,
+                            repeat,
+                            inherited_run,
+                            snap_arg,
+                            head_slots,
+                        )
+                    end
                 end
             end
         finally
@@ -1428,6 +1431,7 @@ function _go_run!(
                 julia = julia,
             )
             verify_go_hosts_shipped_trees!(child_hosts, run_rr, julia)
+            verify_go_hosts_env!(child_hosts, proj, remote_argv ? nothing : script_path)
 
             n_slots > 0 && _kit_progress_mark!("run")
             slot_run_ok = fill(false, n_slots)

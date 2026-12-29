@@ -100,6 +100,7 @@ end
             _runtest_include("unit/DistSSHRun/infra/seed_golden.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "seed_golden.jl"))
             _runtest_include("unit/DistSSHRun/infra/plan_ranks_item_seeds.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "plan_ranks_item_seeds.jl"))
             _runtest_include("unit/DistSSHRun/infra/topology.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "topology.jl"))
+            _runtest_include("unit/DistSSHRun/infra/host_env.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "host_env.jl"))
             _runtest_include("unit/DistSSHRun/infra/bind_overrides.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "bind_overrides.jl"))
             _runtest_include("unit/DistSSHRun/infra/bind_pre_ssh.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "bind_pre_ssh.jl"))
             _runtest_include("unit/DistSSHRun/infra/bind_contract.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "bind_contract.jl"))

@@ -304,16 +304,18 @@ function run_drive_parsed!(
     return with_kit_invocation_env!(pe) do
         cfg = resolve_run_job_config_from_parsed(parsed; command = :drive)
         return with_run_unsafe_options!(cfg) do
-            return _drive_frame(; cli = false) do
-                return _run_drive_parsed_specialized!(
-                    parsed,
-                    original_args,
-                    resolved_output_dir,
-                    resolved_log_dir,
-                    resolved_hosts,
-                    resolved_run_dir,
-                    project_root,
-                )
+            return DistSSHRun.with_forward_env(get(parsed, :forward_env, String[])) do
+                return _drive_frame(; cli = false) do
+                    return _run_drive_parsed_specialized!(
+                        parsed,
+                        original_args,
+                        resolved_output_dir,
+                        resolved_log_dir,
+                        resolved_hosts,
+                        resolved_run_dir,
+                        project_root,
+                    )
+                end
             end
         end
     end
@@ -824,6 +826,7 @@ function _run_drive_parsed_locked!(
         end
         kit_progress_step!("wait")
         wait_for_worker_connections!(; ssh = !isempty(hosts))
+        DistSSHRun.verify_workers_env!(proj_dir, remote_argv ? nothing : script_path)
 
         kit_progress_step!("init")
         init_drive_workers!(proj_dir, explicit_package, path_anchor, heartbeat_policy)

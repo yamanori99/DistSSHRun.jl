@@ -244,6 +244,7 @@ function read_detached_job_blob(path::AbstractString)
         ship_id = let rid = _blob_optional_string(get(raw, "ship_id", nothing))
             rid === nothing ? nothing : validate_ship_id(rid)
         end,
+        forward_env = _blob_string_vec(get(raw, "forward_env", String[])),
         quiet = _blob_bool(get(raw, "quiet", false), "quiet"),
         verbosity = _blob_optional_string(get(raw, "verbosity", nothing)),
         best_effort = _blob_best_effort(raw),
@@ -348,6 +349,7 @@ function write_detached_job_blob!(
         log_dir = nothing,
         julia = nothing,
         ship_id = nothing,
+        forward_env::AbstractVector{<:AbstractString} = String[],
         quiet::Bool = false,
         verbosity = nothing,
         best_effort::Bool = false,
@@ -392,6 +394,7 @@ function write_detached_job_blob!(
         val = v === nothing ? nothing : strip(String(v))
         val !== nothing && !isempty(val) && push!(pairs, String(k) => val)
     end
+    isempty(forward_env) || push!(pairs, "forward_env" => collect(String, forward_env))
     verbosity !== nothing && push!(pairs, "verbosity" => String(verbosity))
     workers !== nothing && push!(pairs, "workers" => Int(workers))
     repeat !== nothing && push!(pairs, "repeat" => Int(repeat))
@@ -438,6 +441,7 @@ function execute_kwargs_from_job_blob(blob)
     )
     blob.verbosity !== nothing && (kw[:verbosity] = Symbol(blob.verbosity))
     blob.ship_id !== nothing && (kw[:ship_id] = blob.ship_id)
+    isempty(blob.forward_env) || (kw[:forward_env] = blob.forward_env)
     blob.log_dir !== nothing && (kw[:log_dir] = blob.log_dir)
     blob.enable_log == false && (kw[:enable_log] = false)
     blob.package !== nothing && (kw[:package] = blob.package)
@@ -535,6 +539,7 @@ function drive_parsed_from_detached_job_blob(
         dry_run = false,
         ship_id = blob.ship_id,
         deploy_root = blob.remote,
+        forward_env = blob.forward_env,
         isolated = false,
         unsafe_master_silence_exit = blob.unsafe_master_silence_exit,
         job_blob = true,
@@ -574,6 +579,7 @@ function go_parsed_from_detached_job_blob(
         run_opts = run_opts,
         ship_id = blob.ship_id,
         deploy_root = blob.remote,
+        forward_env = blob.forward_env,
     )
 end
 

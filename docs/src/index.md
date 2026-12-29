@@ -336,8 +336,30 @@ SSH workers and `go` slots receive `JULIA_PROJECT`, `JULIA_LOAD_PATH`,
 or job id is set `DISTSSH_JOB_SEED`, `DISTSSH_WORKER_RANK`,
 `DISTSSH_WORKER_SEED`, and `DISTSSH_JOB_ID`. `go` also sets
 `DISTSSH_OUTPUT_DIR` to the slot directory. Other controller
-environment variables are not forwarded. Local `drive` workers may still
-see the controller process environment; do not rely on that.
+environment variables are sent only when you name them: `--env NUM_SAMPLES`,
+once for each name (`forward_env = ["NUM_SAMPLES"]` in the API). The value is the
+one that is set where you start the run. It goes through ssh to the Julia process that runs your
+code, and is not on a command line there. It is set after that process has
+started, so a variable that Julia or a system library reads at its own start,
+such as `LD_LIBRARY_PATH`, has no effect this way.
+
+Code like `get(ENV, "NUM_SAMPLES", "1000")` would use its default on a host that
+does not have the variable. `go` and `drive` therefore stop before the script runs when
+the code reads a variable that is set here and not on a host. A detached run
+stops when the variable would not reach it. Pass `--env NUM_SAMPLES`, or
+`unset NUM_SAMPLES` here when the run must not use it. A variable that is set on both sides with
+different values is not an error, because a host can have its own.
+
+The names are found by reading the code: the script, the `src/` of the project,
+and the files that these include by a literal path. Some reads are not found:
+
+- a name that is computed, such as `ENV[k]`
+- a read in another package
+
+These names are never reported: `LANG`, `LC_*`, `TERM`, `DISPLAY`, `SSH_*`,
+`JULIA_*`, `DISTSSH_*`, and the thread variables that a launch sets. A package
+that reads a variable into a `const` keeps the value from when it was
+precompiled, on every machine. `--env` does not change that.
 
 Results are copied as soon as the script ends. A process that the script started
 and did not wait for can still be writing then, and its file arrives cut off,

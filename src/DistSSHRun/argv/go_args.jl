@@ -40,6 +40,7 @@ function show_go_usage(; io::IO = stdout)
         "                      ~/Parent/RepoName layout from the local env_dir.",
         "  --ship-id ID       use ships/<ID>/src under the deploy root",
         "                      (after setup ship-tree + setup instantiate)",
+        "  --env NAME          send this variable, with its value here, to the hosts",
         "  --julia PATH        remote Julia (ENV or auto)",
         generated_run_option_help(:go)...,
         "  Remote slots cd to the project root and pin the real julia binary.",
@@ -74,7 +75,8 @@ function show_go_usage(; io::IO = stdout)
         "  DISTSSH_QUIET / PROGRESS / VERBOSE / YES",
         "  Slot ENV: JULIA_PROJECT / JULIA_LOAD_PATH / JULIA_NUM_THREADS,",
         "  optional BLAS/OMP, DISTSSH_* seed/rank/job, DISTSSH_OUTPUT_DIR.",
-        "  Other controller ENV is not forwarded.",
+        "  Other controller ENV only with --env NAME. go stops when the code",
+        "  reads a variable that is set here and not on a host.",
     )
     print_help_blank(io)
     return print_help_lines(
@@ -107,6 +109,7 @@ function _go_parsed(;
         run_opts::RunOptionCliState = RunOptionCliState(),
         ship_id = nothing,
         deploy_root = nothing,
+        forward_env = String[],
     )
     base = (
         help = help,
@@ -120,6 +123,7 @@ function _go_parsed(;
         repeat = repeat,
         ship_id = ship_id,
         deploy_root = deploy_root,
+        forward_env = forward_env,
     )
     return merge_run_option_cli!(base, run_opts)
 end
@@ -150,6 +154,7 @@ function parse_go_args(
     run_opts = RunOptionCliState()
     ship_id = nothing
     deploy_root = nothing
+    forward_env = String[]
     repeat_n::Union{Nothing, Int} = nothing
     options_done = false
     c = CliCursor(collect(String, rest))
@@ -182,6 +187,8 @@ function parse_go_args(
             raw = String(strip(cli_take_value!(c, arg)))
             isempty(raw) && throw(ArgumentError("go: --ship-id needs a non-empty id"))
             ship_id = raw
+        elseif arg == "--env"
+            push!(forward_env, cli_take_value!(c, arg))
         elseif _legacy_remote_path_arg(arg)
             _throw_legacy_remote_path("go")
         elseif arg == DEPLOY_ROOT_FLAG
@@ -270,6 +277,7 @@ function parse_go_args(
             head_slots = cli_session.head_slots,
         )
     end
+    forward_env = forward_env_names(forward_env)
     return _go_parsed(;
         help = false,
         show_version = cli_session.show_version,
@@ -283,5 +291,6 @@ function parse_go_args(
         run_opts = run_opts,
         ship_id = ship_id,
         deploy_root = deploy_root,
+        forward_env = forward_env,
     )
 end

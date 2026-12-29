@@ -85,6 +85,7 @@ function parse_drive_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     explicit_package = nothing
     ship_id = nothing
     deploy_root = nothing
+    forward_env = String[]
     isolated = false
     worker_include = false
     require_git = false
@@ -177,6 +178,10 @@ function parse_drive_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
             raw = String(strip(args[i + 1]))
             isempty(raw) && throw(ArgumentError("drive: --ship-id needs a non-empty id"))
             ship_id = raw
+            i += 2
+        elseif arg == "--env"
+            i >= length(args) && throw(ArgumentError("drive: --env needs the name of a variable"))
+            push!(forward_env, String(args[i + 1]))
             i += 2
         elseif _legacy_remote_path_arg(arg)
             _throw_legacy_remote_path("drive")
@@ -418,6 +423,7 @@ function parse_drive_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
             hint_surface = :cli,
             ship_id = ship_id,
             deploy_root = deploy_root,
+            forward_env = forward_env_names(forward_env),
             isolated = isolated,
         ), run_opts
     )
@@ -465,6 +471,7 @@ function show_drive_usage(; io::IO = stdout)
         "  --best-effort       partial worker join and/or collect past skipped hosts",
         "  --output-dir PATH   result root (default: {script}/.distssh/drive/<stem>_<UTC>/; must be missing or empty)",
         "  --isolated          run the driver in a child process (default: this process)",
+        "  --env NAME          send this variable, with its value here, to the hosts",
         "  --julia PATH        remote Julia",
         generated_run_option_help(:drive)...,
         "  SSH workers: project-root cwd, bind 127.0.0.1, tunnel unless DISTSSH_SSH_TUNNEL=0.",
@@ -511,7 +518,8 @@ function show_drive_usage(; io::IO = stdout)
         "  DISTSSH_COLLECT_DIRS extra collect trees (colon-separated)",
         "  SSH workers get JULIA_PROJECT / JULIA_LOAD_PATH / JULIA_NUM_THREADS,",
         "  optional BLAS/OMP thread vars, and DISTSSH_JOB_SEED / WORKER_RANK /",
-        "  WORKER_SEED / JOB_ID when set. Other controller ENV is not forwarded.",
+        "  WORKER_SEED / JOB_ID when set. Other controller ENV only with --env NAME.",
+        "  drive stops when the code reads a variable that is set here and not on a host.",
     )
     print_help_blank(io)
     return print_help_lines(

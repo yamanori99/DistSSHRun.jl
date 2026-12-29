@@ -43,6 +43,9 @@ function drive_api_isolated_argv(parsed)::Vector{String}
     let v = get(parsed, :ship_id, nothing)
         v !== nothing && push!(out, "--ship-id", String(v))
     end
+    for name in get(parsed, :forward_env, String[])
+        push!(out, "--env", String(name))
+    end
     let v = get(parsed, :deploy_root, nothing)
         v !== nothing && push!(out, DEPLOY_ROOT_FLAG, String(v))
     end
@@ -88,6 +91,7 @@ function drive_parsed_from_session(
         unsafe_skip_env_digests = false,
         allow_external_symlinks::Bool = false,
         ship_id::Union{Nothing, AbstractString} = nothing,
+        forward_env::AbstractVector{<:AbstractString} = String[],
         unsafe_master_silence_exit::Union{Nothing, Bool} = nothing,
         unsafe_expose_port::Union{Nothing, Bool} = nothing,
         unsafe_all_to_all::Union{Nothing, Bool} = nothing,
@@ -158,6 +162,7 @@ function drive_parsed_from_session(
         print_config = missing,
         dry_run = missing,
         ship_id = snap,
+        forward_env = forward_env_names(forward_env),
         deploy_root = session.remote,
         isolated = isolated,
         reuse_main = reuse_main,

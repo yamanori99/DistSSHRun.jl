@@ -988,8 +988,8 @@ end
         catch e
             e
         end
-        @test err isa ArgumentError
-        @test occursin("does not accept keyword :plan", sprint(showerror, err))
+        @test err isa MethodError
+        @test occursin("unsupported keyword argument \"plan\"", sprint(showerror, err))
 
         err2 = try
             DistSSHRun.execute!(:go, "job.jl", String[]; head_slots = 1, detached = true, yes = false)
@@ -1033,8 +1033,8 @@ end
         catch e
             e
         end
-        @test err6 isa ArgumentError
-        @test occursin(":spi_check", sprint(showerror, err6))
+        @test err6 isa MethodError
+        @test occursin("unsupported keyword argument \"spi_check\"", sprint(showerror, err6))
 
         err_ship = try
             DistSSHRun.execute!(
@@ -2140,13 +2140,15 @@ end
             write(
                 script,
                 """
+                # Computed names: a literal name that is dropped stops the launch.
+                secret, custom = join(["SECRET", "TOKEN"], "_"), join(["CUSTOM", "JOB_PATH"], "_")
                 open($(repr(marker)), "w") do io
                     println(io, "pwd=", pwd())
                     println(io, "n=", Threads.nthreads())
                     println(io, "ni=", Threads.nthreads(:interactive))
-                    println(io, "secret=", haskey(ENV, "SECRET_TOKEN"))
+                    println(io, "secret=", haskey(ENV, secret))
                     println(io, "home=", haskey(ENV, "HOME"))
-                    println(io, "custom=", get(ENV, "CUSTOM_JOB_PATH", ""))
+                    println(io, "custom=", get(ENV, custom, ""))
                 end
                 """
             )

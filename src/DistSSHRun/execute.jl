@@ -26,6 +26,7 @@ const _EXECUTE_DETACHED_KW = Set{Symbol}(
         :unsafe_all_to_all,
         :allow_external_symlinks,
         :ship_id,
+        :forward_env,
         :head_workers,
         :head_slots,
     )
@@ -231,6 +232,8 @@ function execute_kwargs_from_parsed(parsed; kind::Symbol)::Dict{Symbol, Any}
     end
     snap0 = get(parsed, :ship_id, nothing)
     snap0 === nothing || (kw[:ship_id] = snap0)
+    names0 = get(parsed, :forward_env, String[])
+    isempty(names0) || (kw[:forward_env] = names0)
     dr0 = get(parsed, :deploy_root, nothing)
     dr0 === nothing || (kw[:remote] = dr0)
     if kind === :go
@@ -671,15 +674,36 @@ function _execute_detached!(
         threads::Union{Integer, AbstractString, Symbol} = 1,
         env_allow = nothing,
         env::Union{Nothing, AbstractDict} = nothing,
-        kwargs...,
+        quiet = missing,
+        verbosity = missing,
+        yes = missing,
+        remote = missing,
+        hosts_file = missing,
+        log_dir = missing,
+        enable_log = missing,
+        package = missing,
+        best_effort = missing,
+        skip_hash_check = missing,
+        workers = missing,
+        repeat = missing,
+        stdout = missing,
+        stderr = missing,
+        job_id = missing,
+        worker_include = missing,
+        unsafe_skip_env_digests = missing,
+        unsafe_expose_port = missing,
+        unsafe_all_to_all = missing,
+        allow_external_symlinks = missing,
+        ship_id = missing,
+        forward_env = missing,
+        head_workers = missing,
+        head_slots = missing,
     )::DetachedProcess
-    for k in keys(kwargs)
-        k in _EXECUTE_DETACHED_KW || throw(
-            ArgumentError(
-                "execute!(...; detached=true) does not accept keyword $(repr(k))",
-            )
-        )
-    end
+    # Only the keywords that the caller gave: which ones are allowed depends on `kind`.
+    given = (;
+        quiet, verbosity, yes, remote, hosts_file, log_dir, enable_log, package, best_effort, skip_hash_check, workers, repeat, stdout, stderr, job_id, worker_include, unsafe_skip_env_digests, unsafe_expose_port, unsafe_all_to_all, allow_external_symlinks, ship_id, forward_env, head_workers, head_slots,
+    )
+    kwargs = Dict{Symbol, Any}(k => v for (k, v) in pairs(given) if v !== missing)
     if kind === :go
         haskey(kwargs, :head_workers) && throw(
             ArgumentError(
@@ -752,6 +776,7 @@ function _execute_detached!(
     if ship_id !== nothing
         ship_id = validate_ship_id(ship_id)
     end
+    forward_env = forward_env_names(get(kwargs, :forward_env, String[]))
     head_workers = get(kwargs, :head_workers, nothing)
     head_slots = get(kwargs, :head_slots, nothing)
     if kind === :go
@@ -859,6 +884,7 @@ function _execute_detached!(
         log_dir = resolved_log,
         julia = julia_for_blob,
         ship_id = ship_id,
+        forward_env = forward_env,
         quiet = quiet,
         verbosity = verbosity_sym === nothing ? nothing : String(verbosity_sym),
         best_effort = best_effort,
@@ -905,11 +931,12 @@ function _execute_detached!(
     built = _detached_child_env(
         ENV, extra;
         threads = threads,
-        env_allow = env_allow,
+        env_allow = _detached_allow_with(env_allow, forward_env),
         env = env,
         launch_dir = launch_dir,
         source = source,
     )
+    _reject_dropped_env_reads!(built.dropped, proj, script_path)
     _log_detached_dropped!(built.dropped)
     julia_bin = resolve_controller_julia(julia)
     child_proj = _detached_julia_project(proj)
@@ -2246,6 +2273,39 @@ function _detached_reject_explicit_name!(name::AbstractString; threads_unset::Bo
         )
     end
     return s
+end
+
+"""`env_allow` and the names of `forward_env`: the child needs a value to send it to a host."""
+function _detached_allow_with(env_allow, forward_env::Vector{String})
+    (isempty(forward_env) || env_allow === :all) && return env_allow
+    env_allow === nothing && return forward_env
+    env_allow isa AbstractVector || return env_allow
+    return Any[env_allow..., forward_env...]
+end
+
+"""Stop when the code reads a variable that is set here and that the child does not get."""
+function _reject_dropped_env_reads!(
+        dropped::Vector{String},
+        project::AbstractString,
+        script::AbstractString,
+    )
+    read_at = _env_names_to_check(project, script)
+    names = sort!(filter(in(dropped), collect(keys(read_at))))
+    isempty(names) && return nothing
+    throw(
+        ArgumentError(
+            join(
+                [
+                    "what: the code reads environment variables that are set here, and a detached run does not get them",
+                    "where: " * _env_reads_shown(read_at, names),
+                    "why: the code would use its default, and compute something else than here",
+                    "fix: pass forward_env=$(repr(names)) to send the values from here to the run and its hosts, " *
+                        "or unset them here when this run must not use them",
+                ],
+                "\n",
+            ),
+        ),
+    )
 end
 
 function _detached_normalize_allow(env_allow, threads_unset::Bool)
