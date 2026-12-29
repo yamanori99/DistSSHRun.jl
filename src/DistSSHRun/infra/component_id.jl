@@ -1,10 +1,18 @@
 # Precompile-time component fingerprint.
 
-include("component_src_files.jl")
+const _RUN_PKG_ROOT = joinpath(@__DIR__, "..", "..", "..")
 
-const _RUN_PKG_SRC_ROOT = joinpath(@__DIR__, "..", "..")
+# This package loads the code of these `lib/` packages itself. DistSSHBase has its own digest.
+const _RUN_SRC_DIRS = [
+    "src",
+    "lib/DistSSHHeartbeat/src",
+    "lib/DistSSHShip/src",
+    "lib/DistSSHUp/src",
+]
 
-const _COMPONENT_SRC_DIGEST = DistSSHBase.src_component_digest(_RUN_PKG_SRC_ROOT, _RUN_SRC_FILES)
+const _COMPONENT_SRC_DIGEST = DistSSHBase.src_component_digest(
+    _RUN_PKG_ROOT, DistSSHBase.src_component_files(_RUN_PKG_ROOT, _RUN_SRC_DIRS),
+)
 
 const _COMPONENT_PKG_VERSION = begin
     path = joinpath(@__DIR__, "..", "..", "..", "Project.toml")
