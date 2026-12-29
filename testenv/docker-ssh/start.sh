@@ -19,6 +19,12 @@ if [[ -n "${DISTSSH_HOSTNAME:-}" ]]; then
         || printf '127.0.1.1 %s\n' "${DISTSSH_HOSTNAME}" >> /etc/hosts
 fi
 
+# First line of the file: Ubuntu's .bashrc returns early for `ssh host command`.
+if [[ "${DISTSSH_NOCLOBBER:-}" == "1" ]]; then
+    grep -qx 'set -o noclobber' /home/dev/.bashrc \
+        || sed -i '1i set -o noclobber' /home/dev/.bashrc
+fi
+
 if [[ "${DISTSSH_PASSWORD_ONLY:-}" == "1" ]]; then
     : > "${AUTH_KEYS}"
     echo 'dev:distsshkit-e2e-pw' | chpasswd

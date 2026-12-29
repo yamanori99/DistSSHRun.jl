@@ -408,6 +408,27 @@ let _BASE = DistSSHBase
         end
     end
 
+    @testset "worker script shell options" begin
+        if Sys.which("ssh") === nothing
+            @test_skip "ssh not in PATH"
+        else
+            withenv(
+                "DISTSSH_TEST" => nothing, "DISTSSH_TEST_SSH" => nothing,
+            ) do
+                cmd = _BASE._host_sync_remote_shell_cmd("host.test", "echo a > b")
+                @test last(cmd.exec) == "set +C\necho a > b"
+                # csh stops at `set +C`, so the command that names the shell goes without it.
+                name = _BASE._REMOTE_SHELL_NAME_SCRIPT
+                as_is = _BASE._host_sync_remote_shell_cmd("host.test", name; as_is = true)
+                @test last(as_is.exec) == name
+                csh = Sys.which("csh")
+                if csh !== nothing
+                    @test !isempty(strip(read(Cmd([csh, "-f", "-c", last(as_is.exec)]), String)))
+                end
+            end
+        end
+    end
+
     @testset "fake double child env" begin
         withenv(
             "DISTSSH_TEST_POOL_MEM" => "",

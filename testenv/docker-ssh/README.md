@@ -92,7 +92,7 @@ Network Privacy does not block SSH from the kit parent.
 SSH hosts (written to `.generated/ssh_config`):
 
 - `child-1` → `127.0.0.1:2222` user `dev`
-- `child-2` → `127.0.0.1:2223` user `dev`
+- `child-2` → `127.0.0.1:2223` user `dev`; its login shell sets `noclobber`
 
 ## Local use (macOS, Linux, or WSL2)
 
