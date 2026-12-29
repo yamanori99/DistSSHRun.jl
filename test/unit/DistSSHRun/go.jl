@@ -46,12 +46,12 @@ using Dates
         _with_tempdir() do proj::String
             in_batch = joinpath(proj, "scripts", ".distssh", "go", "job_1")
             in_slot = joinpath(in_batch, "h1-1")
-            @test DistSSHRun._go_remote_slot_rel(proj, in_slot, in_batch, "h1-1") ==
-                joinpath("scripts", ".distssh", "go", "job_1", "h1-1")
+            @test DistSSHRun._go_remote_slot_rel(proj, in_slot, in_batch, "h1-1", "launch-x") ==
+                joinpath("scripts", ".distssh", "go", "job_1", "launch-x", "h1-1")
             _with_tempdir() do out_dir::String
                 out_slot = joinpath(out_dir, "h1-1")
-                rel = DistSSHRun._go_remote_slot_rel(proj, out_slot, out_dir, "h1-1")
-                @test rel == joinpath(".distssh", "go", basename(out_dir), "h1-1")
+                rel = DistSSHRun._go_remote_slot_rel(proj, out_slot, out_dir, "h1-1", "launch-x")
+                @test rel == joinpath(".distssh", "go", basename(out_dir), "launch-x", "h1-1")
                 @test !occursin("..", rel)
             end
         end
@@ -1195,7 +1195,7 @@ using Dates
             rm(batch; recursive = true, force = true)
         end
     end
-    @testset "go! refuses hosts that hold another tree" begin
+    @testset "go! on one host through a stand-in ssh" begin
         ship_id = "20260101T000000Z-aaaaaa"
 
         # The worker is this machine: `ssh` runs the command here and logs it,
@@ -1344,6 +1344,35 @@ using Dates
             r = go_on_child(mine, remote, state)
             @test occursin(refusal, r.err)
             @test !r.slot
+        end
+
+        @testset "results of an earlier run do not come back" begin
+            _with_tempdir() do state
+                remote = joinpath(state, "remote")
+                proj = ship_project!(joinpath(state, "proj"), "mine")
+                write(
+                    joinpath(proj, "job.jl"),
+                    """
+                    out = ENV["DISTSSH_OUTPUT_DIR"]
+                    println(length(filter(endswith(".txt"), readdir(out))))
+                    write(joinpath(out, string(time_ns(), ".txt")), "result")
+                    """,
+                )
+                deploy!(remote, proj)
+                # The same folder again after it was removed here, then another
+                # folder with the same last name, then one inside the project.
+                a = joinpath(state, "a", "out")
+                b = joinpath(state, "b", "out")
+                inside = joinpath(proj, "out")
+                for out in (a, a, b, inside, inside)
+                    rm(out; recursive = true, force = true)
+                    r = go_on_child(proj, remote, state; output_dir = out)
+                    @test r.err == ""
+                    @test r.printed == "0\n"
+                    slot = joinpath(out, "child-1")
+                    @test count(endswith(".txt"), readdir(slot)) == 1
+                end
+            end
         end
     end
     if saved_proj === nothing
