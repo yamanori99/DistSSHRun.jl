@@ -54,7 +54,7 @@ function user_env_table()::Vector{EnvRow}
             "bool",
             "false",
             "—",
-            "skip leftover tagged remote workers after drive",
+            "do not end the workers of an earlier drive that was cut off",
         ),
     )
     append!(

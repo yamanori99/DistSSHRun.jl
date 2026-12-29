@@ -339,6 +339,7 @@ function worker_exeflag_strings(
         project::AbstractString;
         local_cpu::Bool = false,
         job_id::Union{Nothing, AbstractString} = nothing,
+        launch_tag::AbstractString = "",
     )::Vector{String}
     flags = String[
         "--project=$(project)",
@@ -354,9 +355,8 @@ function worker_exeflag_strings(
         cpu = _launch_cpu_target()
         cpu === nothing || push!(flags, "-C$(cpu)")
     end
-    if job_id !== nothing
-        push!(flags, kit_job_eval_arg(String(job_id)))
-    end
+    mark = worker_mark_eval_arg(job_id, launch_tag)
+    mark === nothing || push!(flags, mark)
     return flags
 end
 
@@ -447,8 +447,53 @@ function pin_remote_julia(
     return String(p)
 end
 
-function ssh_worker_exename(julia_path::AbstractString)::Cmd
-    argv = String["env"]
+# Runs next to an SSH worker and ends it when the ssh connection of its launch is
+# gone. Without it a worker that computes without a yield goes on, and its result
+# can land in the next run. The connection is seen by its sshd process on this
+# host: Distributed closes the worker's stdin, and the controller may drop its end
+# of that pipe while the run is healthy. No sshd above the worker (another ssh
+# server): no watch. The command line is compared before a signal, because the pid
+# can belong to another process by then.
+const _DRIVE_WORKER_WATCH_SH = """
+tag=\$1
+shift
+(
+  trap '' INT HUP
+  PATH="\$PATH:/usr/bin:/bin"
+  up=\$PPID
+  while :; do
+    case "\$(ps -o comm= -p "\$up" 2> /dev/null)" in
+      *sshd*) break ;;
+    esac
+    up=\$(ps -o ppid= -p "\$up" 2> /dev/null | tr -d ' ')
+    [ "\${up:-0}" -gt 1 ] || exit 0
+  done
+  kill -0 "\$up" 2> /dev/null || exit 0
+  while kill -0 "\$up" 2> /dev/null; do
+    kill -0 "\$\$" 2> /dev/null || exit 0
+    sleep 1
+  done
+  worker_is_up() {
+    case "\$(ps -ww -o args= -p "\$1" 2> /dev/null)" in
+      *"\$tag"*) return 0 ;;
+    esac
+    return 1
+  }
+  worker_is_up "\$\$" && kill -TERM "\$\$"
+  n=0
+  while worker_is_up "\$\$"; do
+    n=\$((n + 1))
+    [ "\$n" -gt 5 ] && { kill -KILL "\$\$"; break; }
+    sleep 1
+  done
+) < /dev/null > /dev/null 2>&1 &
+exec "\$@"
+"""
+
+"""Command in front of the worker flags. With `launch_tag`, a watcher runs next to the worker."""
+function ssh_worker_exename(julia_path::AbstractString; launch_tag::AbstractString = "")::Cmd
+    argv = isempty(launch_tag) ? String["env"] :
+        String["sh", "-c", _DRIVE_WORKER_WATCH_SH, "distssh-drive-watch", String(launch_tag), "env"]
     for k in _LAUNCH_UNSET_ENV
         push!(argv, "-u", String(k))
     end
@@ -646,7 +691,12 @@ function _add_local_drive_workers!(
         isempty(_PLANNED_RANK_QUEUE) && reset_launch_rank_plan!(collect(1:n))
         reserve_worker_ranks!(n)
     end
-    flags = Cmd(worker_exeflag_strings(project; local_cpu = true, job_id = resolved_kit_job_id()))
+    flags = Cmd(
+        worker_exeflag_strings(
+            project;
+            local_cpu = true, job_id = resolved_kit_job_id(), launch_tag = _DRIVE_LAUNCH_TAG[],
+        )
+    )
     before = Set(workers())
     try
         for (i, rank) in enumerate(rank_list)
@@ -689,8 +739,13 @@ function _add_ssh_drive_workers!(
         isempty(_PLANNED_RANK_QUEUE) && reset_launch_rank_plan!(collect(1:n))
         reserve_worker_ranks!(n)
     end
-    flags = Cmd(worker_exeflag_strings(project; local_cpu = false, job_id = resolved_kit_job_id()))
-    exename = ssh_worker_exename(julia_bin)
+    flags = Cmd(
+        worker_exeflag_strings(
+            project;
+            local_cpu = false, job_id = resolved_kit_job_id(), launch_tag = _DRIVE_LAUNCH_TAG[],
+        )
+    )
+    exename = ssh_worker_exename(julia_bin; launch_tag = _DRIVE_LAUNCH_TAG[])
     before = Set(workers())
     try
         for (i, rank) in enumerate(rank_list)

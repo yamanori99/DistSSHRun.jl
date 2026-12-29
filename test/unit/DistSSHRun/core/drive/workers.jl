@@ -33,7 +33,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
         @testset "register_worker_cleanup! lone master is a no-op" begin
             @test nprocs() == 1
             @test workers() == [1]
-            cleanup = DistSSHRun.register_worker_cleanup!(String[])
+            cleanup = DistSSHRun.register_worker_cleanup!()
             # Must not rmprocs([1]) / warn "process 1 not removed".
             @test cleanup() === nothing
             @test nprocs() == 1
@@ -76,7 +76,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             DistSSHRun._register_drive_host_worker_ids!(DistSSHRun.PARENT_HOST_NAME, owned)
             DistSSHRun.RUNNER_WORKER_PROJECT_DIRS[owned[1]] = tmp
             try
-                cleanup = DistSSHRun.register_worker_cleanup!(String[])
+                cleanup = DistSSHRun.register_worker_cleanup!()
                 cleanup()
                 @test foreign in workers()
                 @test !(owned[1] in workers())
@@ -398,7 +398,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
                 collect(added)
             )
             try
-                cleanup = DistSSHRun.register_worker_cleanup!(String[])
+                cleanup = DistSSHRun.register_worker_cleanup!()
                 cleanup()
                 @test nprocs() == 1
                 @test workers() == [1]
@@ -416,7 +416,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             pre = workers()[end]
             DistSSHRun._register_drive_host_worker_ids!(DistSSHRun.PARENT_HOST_NAME, [pre])
             try
-                cleanup = DistSSHRun.register_worker_cleanup!(String[])
+                cleanup = DistSSHRun.register_worker_cleanup!()
                 cleanup()
                 @test pre ∉ workers()
                 addprocs(1; topology = :master_worker)
@@ -544,43 +544,114 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             end
         end
 
-        @testset "cleanup_stale_workers! skips localhost with no SSH hosts" begin
-            withenv("DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => nothing) do
-                mktemp() do path, io
-                    redirect_stdout(io) do
-                        DistSSHRun.cleanup_stale_workers!(_EMPTY_DRIVE_HOSTS)
-                    end
-                    flush(io)
-                    @test !occursin("Cleaning up stale workers", read(path, String))
+        @testset "a launch ends its own workers and those of dead launches" begin
+            # `ssh HOST CMD` logs both and answers like `pkill` without a match.
+            # The host `gone` does not answer.
+            bindir = mkpath(joinpath(tmp, "bin-launch"))
+            log = joinpath(tmp, "ssh-launch.log")
+            write(
+                joinpath(bindir, "ssh"),
+                """
+                #!/bin/sh
+                for a in "\$@"; do
+                  case "\$a" in lab|gone) host=\$a ;; esac
+                  last=\$a
+                done
+                printf '%s %s\\n' "\$host" "\$last" >> '$log'
+                [ "\$host" = gone ] && exit 255
+                exit 1
+                """,
+            )
+            chmod(joinpath(bindir, "ssh"), 0o755)
+            proj = mkpath(joinpath(tmp, "launch-proj"))
+            launches = joinpath(proj, ".distssh", "launches")
+            killed(host, tag) = isfile(log) &&
+                any(l -> startswith(l, host * " ") && occursin(tag, l) && occursin("pkill", l), readlines(log))
+            # A launch whose controller is gone: its record without a live lock.
+            function dead_launch!(tag, host)
+                dir = mkpath(joinpath(launches, tag))
+                write(joinpath(dir, "hosts"), host * "\n")
+                return dir
+            end
+            withenv(
+                "PATH" => string(bindir, ":", ENV["PATH"]),
+                "DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => nothing,
+                "DISTSSH_JOB_ID" => "shared-id",
+            ) do
+                # A running launch is left alone, and its tag is on the workers.
+                live = DistSSHRun._begin_drive_launch!(proj, ["lab", "lab"])
+                @test live.hosts == ["lab"]
+                @test occursin(live.tag, something(DistSSHRun.worker_mark_eval_arg(), ""))
+                _capture_stdio((_, _) -> DistSSHRun.cleanup_stale_workers!(proj))
+                @test isdir(live.dir)
+                @test !isfile(log)
+
+                # Its end asks every host by the tag, not by the job id, and only once.
+                DistSSHRun._end_drive_launch!(live)
+                @test killed("lab", live.tag)
+                @test !occursin("shared-id", read(log, String))
+                @test !isdir(live.dir)
+                @test DistSSHRun._DRIVE_LAUNCH_TAG[] == ""
+                rm(log)
+                DistSSHRun._end_drive_launch!(live)
+                @test !isfile(log)
+
+                # A host that does not answer keeps the record for the next `drive`.
+                cut = DistSSHRun._begin_drive_launch!(proj, ["lab", "gone"])
+                out, _ = _capture_stdio((_, _) -> DistSSHRun._end_drive_launch!(cut))
+                @test occursin("gone: no answer", out)
+                @test occursin("--job-id $(cut.tag) --hosts gone", out)
+                @test !occursin("lab: no answer", out)
+                @test isdir(cut.dir)
+                rm(cut.dir; recursive = true)
+
+                # The next `drive` ends dead launches. Without an answer the record stays.
+                done = dead_launch!("drive-aaaa", "lab")
+                open_end = dead_launch!("drive-bbbb", "gone")
+                rm(log; force = true)
+                withenv("DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => "1") do
+                    DistSSHRun.cleanup_stale_workers!(proj)
                 end
+                @test !isfile(log)
+                out, _ = with_kit_verbosity(:verbose) do
+                    _capture_stdio((_, _) -> DistSSHRun.cleanup_stale_workers!(proj))
+                end
+                @test killed("lab", "drive-aaaa")
+                @test killed("gone", "drive-bbbb")
+                @test !isdir(done)
+                @test isdir(open_end)
+                @test occursin("gone", out)
+                @test occursin("tried again", out)
             end
         end
 
-        @testset "cleanup_stale_workers! skips untagged remote pkill" begin
-            withenv("DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => nothing, "DISTSSH_JOB_ID" => nothing) do
-                mktemp() do path, io
-                    redirect_stdout(io) do
-                        DistSSHRun.cleanup_stale_workers!(
-                            Tuple{String, Union{Int, Nothing}}[("example.invalid", 1)]
-                        )
-                    end
-                    flush(io)
-                    @test !occursin("Cleaning up stale workers", read(path, String))
-                end
-            end
-        end
-
-        @testset "cleanup_stale_workers! DISTSSH_SKIP_GLOBAL_WORKER_PKILL" begin
-            withenv("DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => "1") do
-                mktemp() do path, io
-                    redirect_stdout(io) do
-                        DistSSHRun.cleanup_stale_workers!(
-                            Tuple{String, Union{Int, Nothing}}[("example.invalid", 1)]
-                        )
-                    end
-                    flush(io)
-                    @test !occursin("Cleaning up stale workers", read(path, String))
-                end
+        @testset "a worker ends with its ssh connection" begin
+            # The shell named `sshd` stands for the sshd process of the connection.
+            sshd = joinpath(tmp, "sshd")
+            symlink("/bin/sh", sshd)
+            pidfile = joinpath(tmp, "watched.pid")
+            tag = "drive-watchtest"
+            # It computes without a yield, so nothing inside Julia could end it.
+            code = "write($(repr(pidfile * ".tmp")), string(getpid())); mv($(repr(pidfile * ".tmp")), $(repr(pidfile))); " *
+                "x = 0.0; while true; global x += 1; end"
+            worker = vcat(
+                DistSSHRun.ssh_worker_exename(joinpath(Sys.BINDIR, Base.julia_exename()); launch_tag = tag).exec,
+                ["--startup-file=no", something(DistSSHRun.worker_mark_eval_arg(nothing, tag), ""), "-e", code],
+            )
+            script = join(DistSSHRun.posix_quote.(worker), ' ') * "; true"
+            conn = run(pipeline(`$sshd -c $script`; stdin = devnull, stdout = devnull, stderr = devnull); wait = false)
+            up(pid) = success(pipeline(`ps -p $pid`; stdout = devnull))
+            pid = ""
+            try
+                @test timedwait(() -> isfile(pidfile), 60.0; pollint = 0.1) === :ok
+                pid = read(pidfile, String)
+                sleep(2.5)
+                @test up(pid)
+                kill(conn, Base.SIGKILL)
+                @test timedwait(() -> !up(pid), 30.0; pollint = 0.1) === :ok
+            finally
+                process_running(conn) && kill(conn, Base.SIGKILL)
+                isempty(pid) || (up(pid) && run(`kill -9 $pid`))
             end
         end
 

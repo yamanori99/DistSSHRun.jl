@@ -464,7 +464,7 @@ end
                         @test !DistSSHRun._skip_global_worker_pkill()
                         withenv("DISTSSH_SKIP_GLOBAL_WORKER_PKILL" => "1") do
                             @test DistSSHRun._skip_global_worker_pkill()
-                            DistSSHRun.cleanup_stale_workers!(Tuple{String, Union{Int, Nothing}}[])
+                            DistSSHRun.cleanup_stale_workers!(tmp)
                         end
                     end
                 end

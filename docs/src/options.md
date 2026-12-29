@@ -67,7 +67,7 @@ Unset uses the default. A present blank value is an error.
 | `DISTSSH_SHIP_WARN_TOTAL_BYTES` | int | `unset` | — | warn when the shipped total exceeds this |
 | `DISTSSH_PROGRESS_BG` | string | `unset` | — | progress accent: light or dark |
 | `DISTSSH_BLAS_THREADS` | int >= 1 | `unset` | — | OpenBLAS/OMP threads on workers |
-| `DISTSSH_SKIP_GLOBAL_WORKER_PKILL` | bool | `false` | — | skip leftover tagged remote workers after drive |
+| `DISTSSH_SKIP_GLOBAL_WORKER_PKILL` | bool | `false` | — | do not end the workers of an earlier drive that was cut off |
 | `DISTSSH_WAIT_SCALE` | float > 0 | `1` | — | scales child_reply, go_job, and drive_job waits |
 | `DISTSSH_WAIT_CHILD_REPLY` | float >= 0 | `caller default` | — | named wait override |
 | `DISTSSH_WAIT_GO_JOB` | float >= 0 | `caller default` | — | named wait override |

@@ -360,8 +360,8 @@ Helpers (via `support.jl`): `_child_julia_env`, `_run_kit_drive` /
   `_tty_expect_script` optional `reply_marker`: keep stdin open until the
   marker appears in the typescript (slow `drive` prompts).
 - `DISTSSH_SKIP_GLOBAL_WORKER_PKILL` (default `1` in test children):
-  skip drive leftover tagged remote `pkill`; each child `rmprocs`es its own
-  local workers. Untagged sweep is `setup cleanup` only.
+  `drive` does not end the workers of an earlier `drive` that was cut off; each
+  child `rmprocs`es its own local workers. Untagged sweep is `setup cleanup` only.
 - Each `runtests.jl` / `parallel.jl` file runs under `_with_leak_guard`: while
   the file loads, `DISTSSH_TEST_LEAK_TAG=<run-id>:<path>` is set on the test
   process and inherited by child `julia` / local workers. After the file
