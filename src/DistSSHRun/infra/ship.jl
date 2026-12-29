@@ -1773,7 +1773,10 @@ function _ship_tree_to_hosts!(
             )
         catch e
             e isa InterruptException && rethrow()
-            # Record is a convenience default; ship itself already succeeded.
+            print_warn(
+                "The ship succeeded, but .distssh/last-ship.toml was not written: " *
+                    "$(sprint(showerror, e))\n",
+            )
         end
         _set_active_selection!(
             SourceSelection(

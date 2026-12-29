@@ -491,7 +491,9 @@ function _run_drive_parsed_specialized!(
                     run_dir = run_dir,
                 )
                 DistSSHRun._write_kit_result_file(result)
-                DistSSHRun.note_controller_shipped_tree_drift!(project_root_abs)
+                DistSSHRun.note_controller_shipped_tree_drift!(
+                    project_root_abs; output_dirs = (out, log),
+                )
                 DistSSHRun.write_kit_run_toml!(
                     run_dir;
                     kind = :drive,
@@ -781,6 +783,7 @@ function _run_drive_parsed_locked!(
                     bind_overrides = bind_map_ref[],
                     launch_plans = ssh_launch_plans_ref[],
                     ship_id = get(parsed, :ship_id, nothing),
+                    output_dirs = (kit_out, kit_log),
                 )
                 launch_report[] = report
                 return hosts_joined

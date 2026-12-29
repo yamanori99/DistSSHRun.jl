@@ -157,6 +157,7 @@ function add_drive_workers!(
         bind_overrides::AbstractDict{<:AbstractString, <:AbstractString} = Dict{String, String}(),
         launch_plans::Union{Nothing, AbstractVector{HostLaunchPlan}} = nothing,
         ship_id::Union{Nothing, AbstractString} = nothing,
+        output_dirs = (),
     )::Tuple{Vector{String}, LaunchReport}
     empty!(RUNNER_WORKER_PROJECT_DIRS)
     empty!(RUNNER_WORKER_SCRIPT_PATHS)
@@ -165,7 +166,7 @@ function add_drive_workers!(
     if snapshot_run
         DistSSHRun.assert_controller_environment_for_shipped_run!(proj_dir)
     else
-        DistSSHRun.assert_controller_environment_for_verify!(proj_dir)
+        DistSSHRun.assert_controller_environment_for_verify!(proj_dir; output_dirs = output_dirs)
     end
     DistSSHRun._require_drive_host_status_idle!()
     DistSSHRun._clear_drive_host_worker_ids!()

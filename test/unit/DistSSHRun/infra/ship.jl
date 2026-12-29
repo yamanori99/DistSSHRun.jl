@@ -1921,6 +1921,66 @@ end
     end
 end
 
+@testset "the check uses the ship that the run selected" begin
+    proj = mktempdir()
+    ship_id = "20260101T000000Z-aaaaaa"
+    try
+        write(joinpath(proj, "Project.toml"), "name = \"Selected\"\n")
+        _sync_test_project_manifest!(proj)
+        write(joinpath(proj, "a.jl"), "1\n")
+        pack = DistSSHRun._pack_project_tree(proj)
+        rm(pack.directory; recursive = true, force = true)
+        select!(hash; rel = "") = DistSSHRun._set_active_selection!(
+            DistSSHRun.SourceSelection(
+                :ship, ship_id, "/srv/app", "/srv/app/ships/$(ship_id)/src$(rel)",
+                hash, ["child-1"],
+            ),
+        )
+        # The record on the hosts names a later ship of other code.
+        DistSSHRun._set_active_deploy_record!(
+            Dict{String, Any}(
+                "mode" => "ship-tree",
+                "ship_id" => "20260102T000000Z-bbbbbb",
+                "content_tree_hash" => "f"^40,
+                "content_file_digests" => Any[Dict{String, Any}("path" => "b.jl", "blob" => "0"^40)],
+            ),
+        )
+        select!(pack.content_tree_hash; rel = "/nested/app")
+        @test DistSSHRun._selected_ship_record()["project_rel"] == "nested/app"
+        select!(pack.content_tree_hash)
+        rec = DistSSHRun._selected_ship_record()
+        @test rec["ship_id"] == ship_id
+        @test rec["content_tree_hash"] == pack.content_tree_hash
+        @test rec["project_rel"] == "."
+        @test !haskey(rec, "content_file_digests")
+        @test DistSSHRun.assert_controller_shipped_tree_current!(proj) === nothing
+        # The project is that ship, so its own list serves the check on the hosts.
+        rec = DistSSHRun._selected_ship_record()
+        @test DistSSHRun._deploy_content_file_digests(rec) == sort(pack.content_file_digests; by = first)
+
+        # Results and logs of this run inside the project are not a change of the code.
+        for d in ("out", "logs")
+            mkpath(joinpath(proj, d))
+            write(joinpath(proj, d, "x.txt"), "new\n")
+        end
+        dirs = (joinpath(proj, "out"), joinpath(proj, "logs"))
+        @test DistSSHRun.assert_controller_shipped_tree_current!(proj; output_dirs = dirs) === nothing
+        @test !DistSSHRun.note_controller_shipped_tree_drift!(proj; output_dirs = (dirs..., nothing))
+        @test_throws "does not match this project" DistSSHRun.assert_controller_shipped_tree_current!(
+            proj; output_dirs = dirs[1:1],
+        )
+        select!("e"^40)
+        @test_throws "does not match this project" DistSSHRun.assert_controller_shipped_tree_current!(
+            proj; output_dirs = dirs,
+        )
+    finally
+        DistSSHRun._clear_active_deploy_record!()
+        DistSSHRun._clear_active_selection!()
+        DistSSHRun._PACKED_SHIP_FILES[] = nothing
+        rm(proj; recursive = true, force = true)
+    end
+end
+
 @testset "controller drift compares project root not path anchor" begin
     parent = mktempdir()
     proj = joinpath(parent, "ships", "rid", "src")
