@@ -1032,7 +1032,8 @@ jobs:
     needs: [detect, runic, jetls, aqua]
     if: needs.detect.outputs.heavy == 'true' && needs.runic.result == 'success' && needs.jetls.result == 'success' && needs.aqua.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Takes 21 to 28 minutes. 30 cut off a run that was still going.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
