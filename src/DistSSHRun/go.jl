@@ -866,6 +866,10 @@ function _go_pull_slot!(
         return true
     catch e
         _rethrow_missing_host_tool(e)
+        lock(_GO_IO_LOCK) do
+            _progress_release_line!()
+            println(stderr, "  ✗ $(basename(slot_dir)): results were not copied: $(sprint(showerror, e))")
+        end
         return false
     end
 end

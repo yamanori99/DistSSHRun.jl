@@ -284,7 +284,11 @@ go!("job.jl")
 
 ## Collect, worker env, and provenance
 
-`drive` collect after `main()` takes files newer than this run's sentinel.
+`drive` collect after `main()` takes files that were written, moved, or copied
+to the collect root after this run's sentinel, also when they kept an old file
+time (`cp -p`, `mv`). Two results whose names are one file on this machine's
+disk (`Result.txt` and `result.txt` on most Macs) are an error: the second one
+stays on its host, and `drive` or `go` fails.
 The default root is `--output-dir`, else
 `{script}/.distssh/drive/<stem>_<UTC>/`. Files written under the project
 (for example `data/sims`) are not collected unless

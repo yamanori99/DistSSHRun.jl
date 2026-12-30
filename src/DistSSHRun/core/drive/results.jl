@@ -228,6 +228,23 @@ function _collect_escape_line(rel::AbstractString, local_abs::AbstractString)::S
     return "Warning: skipping $rel; it would write outside $local_abs."
 end
 
+"""Claim `rel` for `host`, or say which name already has that file on this machine's disk.
+
+The same name from two hosts is not a clash here ([`_collect_dup_warning_lines`](@ref)).
+"""
+function _collect_one_file_clash!(
+        claimed::Dict{Tuple{String, String}, Tuple{String, String}},
+        local_abs::AbstractString,
+        rel::AbstractString,
+        host::AbstractString,
+    )::Union{Nothing, String}
+    key = (String(local_abs), DistSSHRun._one_file_key(rel))
+    first_rel, first_host = get!(claimed, key, (String(rel), String(host)))
+    first_rel == rel && return nothing
+    DistSSHRun._one_file_on_disk(local_abs, first_rel, rel) || return nothing
+    return "$(repr(String(rel))) is one file with $(repr(first_rel)) of $first_host on this machine's disk."
+end
+
 function _collect_dup_warning_lines(
         dup_hosts::Dict{Tuple{String, String}, Vector{String}},
     )::Vector{String}
@@ -292,6 +309,7 @@ function collect_drive_results!(
     dup_lock = ReentrantLock()
     dup_hosts = Dict{Tuple{String, String}, Vector{String}}()
     escape_warns = String[]
+    claimed = Dict{Tuple{String, String}, Tuple{String, String}}()
 
     DistSSHRun.map_host_jobs(hosts_u) do i, host
         DistSSHRun._drive_host_span!(host, "collect", :running)
@@ -327,11 +345,15 @@ function collect_drive_results!(
                         # Exclude every host sentinel for this run (`base_*`), not only
                         # this host's file (shared trees otherwise collect others).
                         nq = DistSSHRun._remote_shell_path_word(sentinel_name * "_*")
+                        # `-cnewer` takes a file that got its old time back (`cp -p`,
+                        # `mv`, `tar x`). A `find` without it takes the write time only.
                         read(
                             pipeline(
                                 DistSSHRun._host_sync_remote_shell_cmd(
                                     host,
-                                    "find $pq -type f -newer $sq ! -name $nq -print0",
+                                    "if find $sq -cnewer $sq >/dev/null 2>&1; then " *
+                                        "find $pq -type f \\( -newer $sq -o -cnewer $sq \\) ! -name $nq -print0; else " *
+                                        "find $pq -type f -newer $sq ! -name $nq -print0; fi",
                                 );
                                 stderr = err_buf,
                             ),
@@ -368,6 +390,15 @@ function collect_drive_results!(
                                     host_err = ErrorException(
                                         "collect path escapes $local_abs: $rel",
                                     )
+                                )
+                                continue
+                            end
+                            clash = lock(dup_lock) do
+                                _collect_one_file_clash!(claimed, local_abs, rel, String(host))
+                            end
+                            if clash !== nothing
+                                host_err === nothing && (
+                                    host_err = ErrorException("$clash It was not copied and is still in $remote_rd_abs")
                                 )
                                 continue
                             end

@@ -482,7 +482,7 @@ function show_drive_usage(; io::IO = stdout)
     print_help_section("Collect"; io = io)
     print_help_lines(
         io,
-        "  After main(): files newer than this run's sentinel.",
+        "  After main(): files written, moved, or copied after this run's sentinel.",
         "  Default root: --output-dir, else {script}/.distssh/drive/<stem>_<UTC>/.",
         "  Extra trees: DISTSSH_COLLECT_DIRS=dir[:dir...] (relative to the project, or absolute).",
         "  Example: ENV[\"DISTSSH_COLLECT_DIRS\"] = \"data/sims\" in the driver.",

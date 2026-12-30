@@ -318,6 +318,128 @@ end
         end
     end
 
+    @testset "no result is lost without a word" begin
+        # `ssh HOST CMD` runs CMD here with HOST's own home, so files are really
+        # listed, packed, and copied.
+        function two_hosts(f)
+            return _with_tempdir() do state
+                bindir = mkpath(joinpath(state, "bin"))
+                for host in ("child-1", "child-2")
+                    mkpath(joinpath(state, host, "proj", "out"))
+                    write(joinpath(state, host, "proj", "Project.toml"), "name = \"CollectHost\"\n")
+                end
+                ssh = joinpath(bindir, "ssh")
+                write(
+                    ssh,
+                    """
+                    #!/bin/sh
+                    host=
+                    for a in "\$@"; do
+                      case "\$a" in child-1|child-2) host=\$a ;; esac
+                      last=\$a
+                    done
+                    HOME='$state'/\$host; export HOME
+                    exec /bin/sh -c "\$last"
+                    """,
+                )
+                chmod(ssh, 0o755)
+                proj = mkpath(joinpath(state, "proj"))
+                write(joinpath(proj, "Project.toml"), "name = \"CollectHost\"\n")
+                out = mkpath(joinpath(proj, "out"))
+                prev = DistSSHRun.active_source_selection()
+                DistSSHRun._clear_active_selection!()
+                DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                try
+                    withenv(
+                        "PATH" => string(bindir, ":", ENV["PATH"]),
+                        "JULIA_DEPOT_PATH" => join(DEPOT_PATH, ":"),
+                        "DISTSSH_PROJECT_ROOT" => proj,
+                        "DISTSSH_REMOTE_PROJECT_ROOT" => "~/proj",
+                        "DISTSSH_OUTPUT_DIR" => out,
+                        "DISTSSH_JOBS" => "1",
+                    ) do
+                        f(state, proj, out)
+                    end
+                finally
+                    DistSSHRun._set_active_selection!(prev)
+                    DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                end
+            end
+        end
+        julia = joinpath(Sys.BINDIR, Base.julia_exename())
+        function collect_after(write_results, proj)
+            hosts = ["child-1", "child-2"]
+            base = DistSSHRun.place_drive_sentinels!(hosts, proj, false, proj)
+            sleep(0.05)
+            write_results()
+            return _capture_stdio() do _, _
+                DistSSHRun.collect_drive_results!(hosts, proj, base, false, proj, proj; julia = julia)
+            end
+        end
+        one_file(dir) = DistSSHRun._one_file_on_disk(dir, "Result.txt", "result.txt")
+
+        @testset "names that differ in letter case" begin
+            two_hosts() do state, proj, out
+                r1 = joinpath(state, "child-1", "proj", "out", "Result.txt")
+                r2 = joinpath(state, "child-2", "proj", "out", "result.txt")
+                _, (ok, hrs) = collect_after(proj) do
+                    write(r1, "one")
+                    write(r2, "two")
+                end
+                @test read(joinpath(out, "Result.txt"), String) == "one"
+                @test read(r2, String) == "two"
+                if one_file(out)
+                    @test !ok
+                    @test hrs[1].ok
+                    @test !hrs[2].ok
+                    msg = something(hrs[2].error, "")
+                    @test occursin("\"Result.txt\" of child-1", msg)
+                    @test occursin("\"result.txt\" is one file", msg)
+                else
+                    @test ok
+                    @test read(joinpath(out, "result.txt"), String) == "two"
+                end
+                @test all(!startswith(".distssh-names-"), readdir(out))
+            end
+        end
+        @testset "an old file time" begin
+            two_hosts() do state, proj, out
+                old = joinpath(state, "old.txt")
+                write(old, "kept time")
+                run(`touch -t 202001010000 $old`)
+                before = joinpath(state, "child-1", "proj", "out", "before.txt")
+                write(before, "from before the run")
+                sleep(0.05)
+                _, (ok, _) = collect_after(proj) do
+                    cp = joinpath(state, "child-1", "proj", "out", "copied.txt")
+                    run(`cp -p $old $cp`)
+                    mv(old, joinpath(state, "child-2", "proj", "out", "moved.txt"))
+                end
+                @test ok
+                @test sort(readdir(out)) == ["copied.txt", "moved.txt"]
+            end
+        end
+        @testset "names from one host" begin
+            _with_tempdir() do dir
+                names = ["a/Result.txt", "a/result.txt"]
+                if one_file(dir)
+                    err = try
+                        DistSSHRun._refuse_one_file_names(names, "child-1", dir)
+                        ""
+                    catch e
+                        sprint(showerror, e)
+                    end
+                    @test all(n -> occursin(repr(n), err), names)
+                    @test occursin("child-1", err)
+                else
+                    @test DistSSHRun._refuse_one_file_names(names, "child-1", dir) === nothing
+                end
+                @test DistSSHRun._refuse_one_file_names(["a", "b", "\xff"], "child-1", dir) === nothing
+                @test isempty(readdir(dir))
+            end
+        end
+    end
+
     @testset "newline paths are skipped" begin
         captured, paths = _capture_stdio() do _, _
             DistSSHRun._find_print0_paths("plain.txt\0has\nline.txt\0")
