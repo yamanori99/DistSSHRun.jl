@@ -23,7 +23,7 @@ session = DistSSHSession(; project = proj, head_workers = 2)
 addprocs(1; topology = :master_worker)
 foreign_before[] = workers()[end]
 try
-    cluster(session) do c
+    DistSSHRun.cluster(session) do c
         owned[] = copy(c.workers)
         addprocs(1; topology = :master_worker)
         user_added[] = workers()[end]
