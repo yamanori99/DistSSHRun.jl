@@ -695,6 +695,32 @@ end
     end
 end
 
+# A worker on another machine has the project at a path that is not here. A
+# relative path and a worker in another directory show the same.
+@testset "worker project precompile looks at the worker's directory" begin
+    function warned(there::Bool)
+        _with_tempdir() do d
+            there && write(joinpath(mkdir(joinpath(d, "only_there")), "Project.toml"), "name = \"Tmp\"\n")
+            added = addprocs(1; dir = d, exeflags = `--startup-file=no --project=only_there`)
+            try
+                mktemp() do err_path, err_io
+                    ok = redirect_stderr(err_io) do
+                        DistSSHRun._precompile_worker_project!(only(added), "only_there")
+                    end
+                    flush(err_io)
+                    @test ok
+                    return occursin("not writable", read(err_path, String))
+                end
+            finally
+                rmprocs(added; waitfor = 30)
+            end
+        end
+    end
+    @test !ispath("only_there")
+    @test !warned(true)
+    @test warned(false)
+end
+
 @testset "worker BLAS threads via addprocs (subprocess)" begin
     julia = joinpath(Sys.BINDIR, Base.julia_exename())
     runproj = if isdefined(@__MODULE__, :TEST_PROJECT)

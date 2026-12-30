@@ -626,9 +626,19 @@ function _warn_worker_project_precompile!(
     return nothing
 end
 
+# Evaluated on the worker: the path is one of its machine, not of this one.
+_dir_is_writable_expr(p::String) =
+    :(isdir($p) && Base.Filesystem.iswritable($p))
+
 function _precompile_worker_project!(wid::Int, project::AbstractString)::Bool
     p = String(project)
-    if !isdir(p) || !Base.Filesystem.iswritable(p)
+    writable = try
+        remotecall_fetch(Core.eval, wid, Main, _dir_is_writable_expr(p))::Bool
+    catch e
+        _warn_worker_project_precompile!(wid, p, "precompile failed"; err = e)
+        return false
+    end
+    if !writable
         _warn_worker_project_precompile!(
             wid,
             p,
