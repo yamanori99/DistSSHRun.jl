@@ -223,7 +223,7 @@ function _parse_slot_block(lines::AbstractVector{String})::LoadedSlotReport
     for line in lines
         eq = findfirst('=', line)
         eq === nothing && continue
-        k = strip(line[1:(eq - 1)])
+        k = strip(line[1:prevind(line, eq)])
         v = strip(line[(eq + 1):end])
         d[k] = v
     end

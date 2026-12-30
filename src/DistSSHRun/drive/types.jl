@@ -272,11 +272,15 @@ Live per-host membership during a `drive` (not the post-run collect outcome).
 `state` is `:joined`, `:alive`, `:left`, or `:collect_pending`.
 `last_seen` is Unix time when this host last appeared in `Distributed.workers()`,
 or `nothing` if it has not been observed since join.
+`workers` is how many workers of this host are in the run, and `lost` how many
+of those that joined are not. A host is `:left` when it has none.
 """
 struct DriveHostStatus
     host::String
     state::Symbol
     last_seen::Union{Nothing, Float64}
+    workers::Int
+    lost::Int
 end
 
 """

@@ -6,8 +6,8 @@
 canonical_local_path(path::AbstractString)::String = String(abspath(expanduser(String(path))))
 
 """Shorten absolute paths by replacing the home directory prefix with `~`."""
-short_path(path::String) = let home = expanduser("~")
-    startswith(path, home) ? "~" * path[(length(home) + 1):end] : path
+short_path(path::String) = let home = String(rstrip(expanduser("~"), '/'))
+    path == home || startswith(path, home * "/") ? "~" * chopprefix(path, home) : path
 end
 
 """

@@ -1566,7 +1566,7 @@ function parse_progress_line(line::AbstractString)
         tok_s = String(tok)
         eq = findfirst(==('='), tok_s)
         eq === nothing && return nothing
-        k = SubString(tok_s, 1, eq - 1)
+        k = SubString(tok_s, 1, prevind(tok_s, eq))
         v = SubString(tok_s, eq + 1)
         if k == "kind"
             isempty(v) && return nothing

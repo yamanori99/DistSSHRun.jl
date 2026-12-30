@@ -118,6 +118,7 @@ end
     @test code == 0
     @test occursin(name_a, out)
     @test read(joinpath(cache, name_a)) == body_a
+    @test filemode(cache) & 0o777 == 0o700
     @test !isdir(stale)
     @test isdir(live)
     @test !any(n -> startswith(n, ".staging-") && n != basename(live), readdir(parent))

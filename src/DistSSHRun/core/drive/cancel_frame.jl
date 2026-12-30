@@ -169,6 +169,18 @@ function _caller_token_cancelled()::Bool
     end
 end
 
+"""True from the moment Ctrl-C reached this run, seen from any task. Ctrl-C ends workers too."""
+function _run_got_sigint()::Bool
+    _MAIN_SIGINT_DELIVERED[] && return true
+    _drive_was_interrupted() && return true
+    if isdefined(Base, :CANCEL_TOKEN) && isdefined(Base, :iscancelled)
+        tok = _FRAME_CANCEL_TOKEN[]
+        return tok isa Base.CancellationToken && Base.iscancelled(tok)
+    else
+        return false
+    end
+end
+
 """True when `e` says that a worker process ended, wrappers opened."""
 function _is_worker_exit(e)::Bool
     e isa Distributed.ProcessExitedException && return true
@@ -368,22 +380,12 @@ function _disarm_second_sigint!()
     return nothing
 end
 
-# `SIG_BLOCK` is 0 on Linux and macOS (`signal.h`).
+# Julia blocks SIGINT on its threads, and a new thread starts with the mask of the one that
+# makes it. libuv makes all threads of its pool at the first call, so one call here, before
+# this thread takes SIGINT, keeps it off all of them, however large the pool is.
 function _block_helper_sigint!()
     _POOL_SIGINT_BLOCKED[] && return nothing
-    set = zeros(UInt8, 128)
-    GC.@preserve set begin
-        ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
-        ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        # One queued call can run on a thread that already blocked it.
-        # Sixteen in parallel covers libuv's pool (default 4).
-        @sync for _ in 1:16
-            @async @threadcall(
-                :pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}),
-                Cint(0), set, C_NULL,
-            )
-        end
-    end
+    @threadcall(:getpid, Cint, ())
     _POOL_SIGINT_BLOCKED[] = true
     return nothing
 end
@@ -394,6 +396,17 @@ end
 # reached workers that were not in the item yet, and its `catch` did not run.
 # Not a public setting.
 const _MAIN_SIGINT_ACCEPT_S = 2.0
+
+"""
+Whether `task` waits for the end of the task that owns `done`. Julia 1.13 and 1.14 keep the
+queue of the wait in the waiting task. Julia 1.15 keeps an entry that names what it waits for.
+"""
+function _waits_for_end(task::Task, done::Base.ThreadSynchronizer)::Bool
+    hasfield(Task, :waiting_on) || return task.queue === done.waitq
+    entry = getfield(task, :waiting_on, :acquire)
+    entry === nothing && return false
+    return any(slot -> slot.owner === done, getglobal(Base, :slots)(entry))
+end
 
 """
 End the wait for items that never come, after `pmap` or `asyncmap` in `main`
@@ -407,12 +420,10 @@ to reach the channel, so this reads the task that `main` waits for. Only that
 `fetch` waits for an item task while the channel is open: a normal end closes it first.
 """
 function _close_interrupted_asyncmap!(main::Task)::Bool
-    waiting_in = main.queue
-    waiting_in === nothing && return false
     for t in ccall(:jl_live_tasks, Any, ())::Vector{Any}
         t isa Task && !istaskdone(t) || continue
         done = t.donenotify
-        done isa Base.ThreadSynchronizer && done.waitq === waiting_in || continue
+        done isa Base.ThreadSynchronizer && _waits_for_end(main, done) || continue
         body = t.code
         parentmodule(typeof(body)) === Base && hasfield(typeof(body), :chnl) || return false
         chnl = getfield(body, :chnl)
@@ -486,26 +497,22 @@ function _deliver_main_sigint(cond)
     return nothing
 end
 
-# `SIG_UNBLOCK` is 1 on Linux and macOS, `SIG_BLOCK` is 0.
-function _unblock_this_thread_sigint!()
+# Linux only. On macOS all threads of Julia keep SIGINT blocked, and its own listener
+# (kqueue) runs the handler. Ctrl-C is missed there when this thread takes the signal.
+function _change_this_thread_sigint!(how::Cint)
+    Sys.isapple() && return nothing
     set = zeros(UInt8, 128)
     GC.@preserve set begin
         ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
         ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), Cint(1), set, C_NULL)
+        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), how, set, C_NULL)
     end
     return nothing
 end
 
-function _block_this_thread_sigint!()
-    set = zeros(UInt8, 128)
-    GC.@preserve set begin
-        ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
-        ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), Cint(0), set, C_NULL)
-    end
-    return nothing
-end
+# `SIG_BLOCK` is 0 and `SIG_UNBLOCK` is 1 on Linux.
+_block_this_thread_sigint!() = _change_this_thread_sigint!(Cint(0))
+_unblock_this_thread_sigint!() = _change_this_thread_sigint!(Cint(1))
 
 function _main_sigint_handler(_signum::Cint)::Cvoid
     # Async-signal-safe: wake the event loop only. `jl_throw` from a signal

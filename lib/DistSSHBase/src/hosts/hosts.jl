@@ -85,8 +85,8 @@ const IPV6_SSH_PLACEMENT_HINT =
 function _ssh_hostpart_strip_remote_path(rest::AbstractString)::String
     r = String(rest)
     colon = findfirst(':', r)
-    if colon !== nothing && colon < length(r) && r[colon + 1] == '/'
-        return r[1:(colon - 1)]
+    if colon !== nothing && colon < lastindex(r) && r[colon + 1] == '/'
+        return r[1:prevind(r, colon)]
     end
     return r
 end
@@ -108,7 +108,7 @@ function _ssh_hostpart_for_ipv6_check(dest::AbstractString)::String
     if colon !== nothing
         port_str = rest[(colon + 1):end]
         if tryparse(Int, port_str) !== nothing && findnext(':', rest, colon + 1) === nothing
-            return rest[1:(colon - 1)]
+            return rest[1:prevind(rest, colon)]
         end
     end
     return rest
@@ -149,7 +149,7 @@ function _ssh_host_label(dest::AbstractString)::String
     at = findlast('@', d)
     rest = at === nothing ? d : d[(at + 1):end]
     colon = findfirst(':', rest)
-    return colon === nothing ? rest : rest[1:(colon - 1)]
+    return colon === nothing ? rest : rest[1:prevind(rest, colon)]
 end
 
 """

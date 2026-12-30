@@ -21,6 +21,16 @@ function _host_watch_note(host::AbstractString, silent::Bool)::String
         "comes back. ssh gives up after $limit s without an answer (DISTSSH_WAIT_PEER_SILENT).\n"
 end
 
+"""
+Print a warning while the script of a `drive` runs. `stdout` belongs to the script then: with a
+log file it is a pipe, and what goes into it is shown after the run, or not at all.
+"""
+function _warn_during_main(msg::AbstractString)
+    _progress_release_line!()
+    print_warn(msg; io = stderr)
+    return nothing
+end
+
 """Test the hosts until `done` is closed. Print a line when a host stops or starts to answer."""
 function _watch_hosts!(hosts::Vector{String}, done::Channel{Nothing})
     pause(seconds) = timedwait(() -> !isopen(done), seconds; pollint = min(1.0, seconds / 4)) === :ok
@@ -37,8 +47,7 @@ function _watch_hosts!(hosts::Vector{String}, done::Channel{Nothing})
             now_silent = host in missed
             now_silent == (host in silent) && continue
             now_silent ? push!(silent, host) : delete!(silent, host)
-            _progress_release_line!()
-            print_warn(_host_watch_note(host, now_silent))
+            _warn_during_main(_host_watch_note(host, now_silent))
         end
     end
     return nothing
@@ -53,7 +62,7 @@ function _with_host_watch(f, hosts::AbstractVector{<:AbstractString})
     @async try
         _watch_hosts!(watched, done)
     catch e
-        print_warn("Hosts are no longer tested for silence: $(sprint(showerror, e))\n")
+        _warn_during_main("Hosts are no longer tested for silence: $(sprint(showerror, e))\n")
     end
     return try
         f()

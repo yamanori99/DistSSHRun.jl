@@ -1208,6 +1208,7 @@ function _clear_drive_host_worker_ids!()
     _forget_worker_placement_ssh_endpoints!(registry_pids)
     empty!(DRIVE_HOST_WORKER_IDS)
     empty!(DRIVE_HOST_LAST_SEEN)
+    empty!(DRIVE_GONE_WORKERS_NAMED)
     return nothing
 end
 
@@ -1371,6 +1372,8 @@ function _write_kit_hosts_status_file(
     for r in rows
         d = Dict{String, Any}("host" => r.host, "state" => String(r.state))
         r.last_seen !== nothing && (d["last_seen"] = r.last_seen)
+        d["workers"] = r.workers
+        d["lost"] = r.lost
         push!(tables, d)
     end
     data = Dict{String, Any}("hosts" => tables)
@@ -1394,9 +1397,33 @@ function _write_joined_drive_host_status!(
         output_dir::AbstractString,
         log_dir::Union{Nothing, AbstractString},
     )
-    rows = DriveHostStatus[DriveHostStatus(String(h), :joined, nothing) for h in unique(hosts)]
+    rows = DriveHostStatus[]
+    for host in unique(hosts)
+        n = length(get(DRIVE_HOST_WORKER_IDS, String(host), Int[]))
+        push!(rows, DriveHostStatus(String(host), :joined, nothing, n, 0))
+    end
     isempty(rows) && return nothing
     _write_kit_hosts_status_file(rows, output_dir, log_dir)
+    return nothing
+end
+
+"""Write the state of each host. A host with a worker in the run has `present`, one without `:left`."""
+function _write_drive_host_states!(
+        present::Symbol,
+        output_dir::AbstractString,
+        log_dir::Union{Nothing, AbstractString},
+        now::Float64,
+    )
+    live = workers()
+    rows = DriveHostStatus[]
+    for host in sort!(collect(keys(DRIVE_HOST_WORKER_IDS)))
+        ids = DRIVE_HOST_WORKER_IDS[host]
+        here = count(in(live), ids)
+        here > 0 && (DRIVE_HOST_LAST_SEEN[host] = now)
+        state = here > 0 ? present : :left
+        push!(rows, DriveHostStatus(host, state, _last_seen_for(host), here, length(ids) - here))
+    end
+    isempty(rows) || _write_kit_hosts_status_file(rows, output_dir, log_dir)
     return nothing
 end
 
@@ -1405,18 +1432,7 @@ function _refresh_drive_host_status_file!(
         log_dir::Union{Nothing, AbstractString};
         now::Float64 = time(),
     )
-    rows = DriveHostStatus[]
-    for host in sort!(collect(keys(DRIVE_HOST_WORKER_IDS)))
-        probe = _probe_drive_host(DRIVE_HOST_WORKER_IDS[host])
-        if probe === :alive
-            DRIVE_HOST_LAST_SEEN[host] = now
-            push!(rows, DriveHostStatus(host, :alive, now))
-        else
-            push!(rows, DriveHostStatus(host, :left, _last_seen_for(host)))
-        end
-    end
-    isempty(rows) || _write_kit_hosts_status_file(rows, output_dir, log_dir)
-    return nothing
+    return _write_drive_host_states!(:alive, output_dir, log_dir, now)
 end
 
 function _mark_drive_hosts_collect_pending!(
@@ -1424,18 +1440,44 @@ function _mark_drive_hosts_collect_pending!(
         log_dir::Union{Nothing, AbstractString};
         now::Float64 = time(),
     )
-    rows = DriveHostStatus[]
-    for host in sort!(collect(keys(DRIVE_HOST_WORKER_IDS)))
-        probe = _probe_drive_host(DRIVE_HOST_WORKER_IDS[host])
-        if probe === :alive
-            DRIVE_HOST_LAST_SEEN[host] = now
-            push!(rows, DriveHostStatus(host, :collect_pending, now))
-        else
-            push!(rows, DriveHostStatus(host, :left, _last_seen_for(host)))
-        end
+    return _write_drive_host_states!(:collect_pending, output_dir, log_dir, now)
+end
+
+"""Workers that this run has already named as gone."""
+const DRIVE_GONE_WORKERS_NAMED = Set{Int}()
+
+"""
+Name each worker that is no longer in the run, once, with its host and the time.
+Distributed prints only `Worker 4 terminated.`, on the terminal and not in the log.
+True when there was a new one. Nothing after Ctrl-C, which ends the workers itself.
+"""
+function _name_gone_workers!()::Bool
+    _run_got_sigint() && return false
+    live = workers()
+    found = false
+    for host in sort!(collect(keys(DRIVE_HOST_WORKER_IDS))), id in DRIVE_HOST_WORKER_IDS[host]
+        (id in live || id in DRIVE_GONE_WORKERS_NAMED) && continue
+        push!(DRIVE_GONE_WORKERS_NAMED, id)
+        found = true
+        at = Dates.format(Dates.now(), Dates.dateformat"yyyy-mm-dd HH:MM:SS")
+        _warn_during_main("Worker $id on $host is no longer in the run: it ended, or its connection closed ($at).\n")
     end
-    isempty(rows) || _write_kit_hosts_status_file(rows, output_dir, log_dir)
-    return nothing
+    return found
+end
+
+"""Run `f`. A worker that went during `f` is named and is in the status file, also when `f` throws."""
+function _naming_gone_workers(f, output_dir::AbstractString, log_dir::Union{Nothing, AbstractString})
+    return try
+        f()
+    catch e
+        # The exception can come before Distributed has taken the worker off its list.
+        ids = _registered_drive_worker_ids()
+        _is_worker_exit(e) && timedwait(() -> !issubset(ids, workers()), 2.0; pollint = 0.05)
+        rethrow()
+    finally
+        _name_gone_workers!()
+        isempty(DRIVE_GONE_WORKERS_NAMED) || _refresh_drive_host_status_file!(output_dir, log_dir)
+    end
 end
 
 function _stop_drive_host_status_monitor!()
@@ -1465,6 +1507,7 @@ function _start_drive_host_status_monitor!(
                     t0 = time()
                     while !DRIVE_HOST_STATUS_STOP[] && (time() - t0) < interval
                         sleep(0.2)
+                        !DRIVE_HOST_STATUS_STOP[] && _name_gone_workers!() && break
                     end
                     DRIVE_HOST_STATUS_STOP[] && return
                     try
@@ -1929,7 +1972,9 @@ function drive_host_status(output_dir::AbstractString)::Vector{DriveHostStatus}
             ) || continue
             ls = get(item, "last_seen", nothing)
             last = ls isa Real ? Float64(ls) : nothing
-            push!(out, DriveHostStatus(String(host), state, last))
+            n, lost = get(item, "workers", 0), get(item, "lost", 0)
+            (n isa Integer && lost isa Integer) || continue
+            push!(out, DriveHostStatus(String(host), state, last, n, lost))
         end
         return out
     catch

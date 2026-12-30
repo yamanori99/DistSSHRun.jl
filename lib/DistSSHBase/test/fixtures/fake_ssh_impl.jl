@@ -1,6 +1,6 @@
 # Shared fake SSH double for `DISTSSH_TEST_SSH`.
 # Include from `fake_setup_ssh.jl` or `fake_arbitrary_dest_ship_ssh.jl`, which
-# must set `const _FAKE_SSH_ARBITRARY_DEST` first. Do not use Tar here;
+# must set `const _FAKE_SSH_ARBITRARY_DEST` first. Do not load Tar at the top;
 # `fake_arbitrary_dest_ship_ssh.jl` loads Tar for the arbitrary-dest branches.
 #
 # Per-host state under DISTSSH_TEST_STATE_ROOT/<slot>/tree represents the
@@ -614,13 +614,16 @@ function main()
         exit(0)
     end
 
-    # Collect / go pull: `Tar.create(..., stdout)`. Exit 0 writes no archive,
-    # matching the rsync double (success without copying bytes).
+    # Collect / go pull: `Tar.create(..., stdout)`. The whole tree is packed.
+    # `DISTSSH_TEST_TAR_PULL_EMPTY=1`: exit 0 with an archive that holds no file.
     if occursin("Tar.create", script)
         if get(ENV, "DISTSSH_TEST_TAR_PULL_FAIL", "") == "1"
             println(stderr, "tar pull failed")
             exit(1)
         end
+        empty = get(ENV, "DISTSSH_TEST_TAR_PULL_EMPTY", "") == "1"
+        # Loaded here only: every other fake command starts faster without it.
+        Base.invokelatest(Base.require(Main, :Tar).create, isdir(tree) && !empty ? tree : mktempdir(), stdout)
         exit(0)
     end
 

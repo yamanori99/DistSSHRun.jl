@@ -43,6 +43,13 @@ using Test
 
         let home = expanduser("~")
             @test DistSSHBase.short_path(joinpath(home, "foo", "bar")) == joinpath("~", "foo", "bar")
+            @test DistSSHBase.short_path(home) == "~"
+            @test DistSSHBase.short_path(home * "x") == home * "x"
+        end
+        let home = "/h/山本é"
+            withenv("HOME" => home) do
+                @test DistSSHBase.short_path(joinpath(home, "結果", "a")) == "~/結果/a"
+            end
         end
 
         _with_tempdir() do tmp

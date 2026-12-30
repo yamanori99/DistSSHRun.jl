@@ -41,6 +41,20 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             @test cleanup() === nothing
         end
 
+        # A helper thread that runs the handler of Ctrl-C can crash.
+        @testset "Ctrl-C stays off the pool of libuv (#592)" begin
+            for size in ("4", "32")
+                proc, out = _run_subprocess(
+                    setenv(
+                        `$(_julia_exe()) --startup-file=no --project=$(_kit_root()) $(_fixture("pool_sigint_child.jl"))`,
+                        _child_julia_env(Dict("UV_THREADPOOL_SIZE" => size)),
+                    ),
+                )
+                @test success(proc)
+                @test occursin("threads $(size) blocked $(size)", out)
+            end
+        end
+
         @testset "_interrupt_drive_workers! (#371)" begin
             @test nprocs() == 1
             @test DistSSHRun._interrupt_drive_workers!() === nothing

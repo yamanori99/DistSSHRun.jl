@@ -53,7 +53,7 @@ function _looks_like_up_host(arg::AbstractString)::Bool
     findfirst('*', s) !== nothing && return true
     colon = findfirst(':', s)
     if colon !== nothing
-        base = strip(s[1:(colon - 1)])
+        base = strip(s[1:prevind(s, colon)])
         is_parent_host_name(base) && return true
     end
     try
@@ -75,7 +75,7 @@ function _up_absorb_host!(hosts::Vector{String}, arg::AbstractString)
     end
     colon = findfirst(':', s)
     if colon !== nothing
-        base = strip(s[1:(colon - 1)])
+        base = strip(s[1:prevind(s, colon)])
         is_parent_host_name(base) && throw(
             ArgumentError(
                 join_explained_message(

@@ -63,7 +63,7 @@ When `job_id` is set it is appended after the stamp (same charset as
 
 If that parent tree is not writable (read-only `pkgdir` / Registry
 install), the same leaf is created under `{project}/.distssh/runs/…`,
-then under `tempdir()/distssh-runs/…`.
+then in a new folder `tempdir()/distssh-run-…` that only this user can open.
 """
 function allocate_run_dir(
         kind::Symbol,
@@ -86,25 +86,15 @@ function allocate_run_dir(
     script_path = isabspath(raw) ? raw : joinpath(proj, raw)
     script_dir = dirname(canonical_local_path(script_path))
     rel = DistSSHBase.local_state_relpath("runs", String(kind), leaf)
-    candidates = (
-        joinpath(script_dir, rel),
-        joinpath(proj, rel),
-        joinpath(tempdir(), "distssh-runs", String(kind), leaf),
-    )
-    last = nothing
-    seen = Set{String}()
-    for dir in candidates
-        dir in seen && continue
-        push!(seen, dir)
+    for dir in unique((joinpath(script_dir, rel), joinpath(proj, rel)))
         try
             return _mkdir_unique!(dir)
         catch e
             _is_permission_denied(e) || rethrow()
-            last = e
         end
     end
-    last === nothing && error("allocate_run_dir: no candidate path")
-    throw(last)
+    # The temporary folder can belong to every user of the machine. A fixed name there could already be another user's.
+    return _mkdir_unique!(joinpath(mktempdir(; prefix = "distssh-run-", cleanup = false), String(kind), leaf))
 end
 
 const _RUN_DIR_LOCKS = Dict{String, NamedTuple{(:release, :depth), Tuple{Function, Int}}}()

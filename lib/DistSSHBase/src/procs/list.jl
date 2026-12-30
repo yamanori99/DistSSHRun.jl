@@ -13,7 +13,7 @@ function _env_pair_matches(
     )::Bool
     prefix_key = string(key, "=")
     startswith(pair, prefix_key) || return false
-    val = pair[(length(prefix_key) + 1):end]
+    val = chopprefix(pair, prefix_key)
     return prefix ? startswith(val, value) : val == value
 end
 

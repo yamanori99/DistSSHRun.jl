@@ -10,6 +10,7 @@ using Test
     @test "without_kit/pi_file" in demos
     @test "without_kit/pipeline_pi" in demos
     @test DistSSHRun.demo_script("no_such_demo") === nothing
+    @test DistSSHRun.demo_script("図.jl") === nothing
 
     _with_tempdir() do tmp
         missing_kit = joinpath(tmp, "demos", "with_kit", "square_file.jl")

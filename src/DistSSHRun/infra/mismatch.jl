@@ -840,7 +840,7 @@ function _parse_identity_kv_lines(out::AbstractString)::Dict{String, String}
         startswith(s, "#") && continue
         eq = findfirst('=', s)
         eq === nothing && continue
-        k = strip(s[1:(eq - 1)])
+        k = strip(s[1:prevind(s, eq)])
         v = strip(s[(eq + 1):end])
         isempty(k) || (d[k] = v)
     end

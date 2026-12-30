@@ -1,7 +1,7 @@
 using Test
 
 # Oracle: `collect!` skip / empty / tar-pull wiring via setup SSH fakes.
-# Fake `Tar.create` exits 0 and writes no archive (or 1 when
+# Fake `Tar.create` packs the fake tree (exits 1 when
 # `DISTSSH_TEST_TAR_PULL_FAIL=1`). Real collect of remote files is ssh-e2e.
 
 # File scope: a local inside `@testset` is captured by `_capture_stdio` and boxed.
@@ -168,10 +168,34 @@ end
                 end
                 @test result.ok
                 @test occursin("1 file", captured)
-                # Parents may be mkdir'd; fake tar pull does not write the file.
-                @test !isfile(joinpath(out_dir, "data", "a.txt"))
+                @test isfile(joinpath(out_dir, "data", "a.txt"))
             end
         end
+    end
+
+    @testset "a listed file that does not arrive is not a success" begin
+        for merge in (false, true)
+            _with_collect(; extra_env = Dict("DISTSSH_TEST_TAR_PULL_EMPTY" => "1")) do state_dir, proj
+                _seed_tree!(state_dir, "host1", joinpath("data", "a.txt"))
+                out_dir = joinpath(proj, "out")
+                mkpath(out_dir)
+                _, result = _capture_stdio() do _, _
+                    _collect!(proj, out_dir, ["host1"]; merge = merge)
+                end
+                @test !result.ok
+                said = only(result.skipped).second
+                @test occursin("1 of 1 file(s)", said)
+                @test occursin("did not arrive", said)
+                @test occursin(repr(joinpath("data", "a.txt")), said)
+            end
+        end
+    end
+
+    @testset "the path below a folder" begin
+        for root in ("/h/結果", "/h/é/", "/h/plain", "/")
+            @test DistSSHRun._rel_below(root, rstrip(root, '/') * "/図/a.txt") == "図/a.txt"
+        end
+        @test_throws ArgumentError DistSSHRun._rel_below("/h/a", "/h/ab/c")
     end
 
     @testset "collect-missing skips existing" begin
@@ -202,7 +226,7 @@ end
                 end
                 @test result.ok
                 @test occursin("synced", captured)
-                @test !isfile(joinpath(out_dir, "a.txt"))
+                @test isfile(joinpath(out_dir, "a.txt"))
             end
         end
     end
@@ -322,12 +346,12 @@ end
     @testset "no result is lost without a word" begin
         # `ssh HOST CMD` runs CMD here with HOST's own home, so files are really
         # listed, packed, and copied.
-        function two_hosts(f)
+        function two_hosts(f; folder = "proj")
             return _with_tempdir() do state
                 bindir = mkpath(joinpath(state, "bin"))
                 for host in ("child-1", "child-2")
-                    mkpath(joinpath(state, host, "proj", "out"))
-                    write(joinpath(state, host, "proj", "Project.toml"), "name = \"CollectHost\"\n")
+                    mkpath(joinpath(state, host, folder, "out"))
+                    write(joinpath(state, host, folder, "Project.toml"), "name = \"CollectHost\"\n")
                 end
                 ssh = joinpath(bindir, "ssh")
                 write(
@@ -369,7 +393,7 @@ end
                         "PATH" => string(bindir, ":", ENV["PATH"]),
                         "JULIA_DEPOT_PATH" => join(DEPOT_PATH, ":"),
                         "DISTSSH_PROJECT_ROOT" => proj,
-                        "DISTSSH_REMOTE_PROJECT_ROOT" => "~/proj",
+                        "DISTSSH_REMOTE_PROJECT_ROOT" => "~/$folder",
                         "DISTSSH_OUTPUT_DIR" => out,
                         "DISTSSH_JOBS" => "1",
                     ) do
@@ -586,6 +610,47 @@ end
                 end
                 @test ok
                 @test sort(readdir(out)) == ["copied.txt", "moved.txt"]
+            end
+        end
+        @testset "a deploy folder with a name that is not ASCII" begin
+            two_hosts(; folder = "結果") do state, proj, out
+                _, (ok, _) = collect_after(proj) do
+                    for host in ("child-1", "child-2")
+                        write(joinpath(state, host, "結果", "out", "$host.txt"), host)
+                    end
+                    write(joinpath(state, "child-1", "結果", "out", "図é.txt"), "figure")
+                end
+                @test ok
+                @test sort(readdir(out)) == ["child-1.txt", "child-2.txt", "図é.txt"]
+                rm(joinpath(out, "図é.txt"))
+                session = DistSSHRun.DistSSHSession(
+                    project = proj, workers = ["child-1"], remote = "~/結果",
+                )
+                _, result = _capture_stdio() do _, _
+                    DistSSHRun.collect!(session, out)
+                end
+                @test result.ok
+                @test read(joinpath(out, "図é.txt"), String) == "figure"
+            end
+        end
+        @testset "a results folder with a name that is not ASCII" begin
+            # "が" as one character and as two.
+            for name in ("結果", "\u304c", "\u304b\u3099", "é")
+                two_hosts() do state, proj, out
+                    here = joinpath(proj, name)
+                    withenv("DISTSSH_OUTPUT_DIR" => here) do
+                        for host in ("child-1", "child-2")
+                            mkpath(joinpath(state, host, "proj", name))
+                        end
+                        _, (ok, _) = collect_after(proj) do
+                            for host in ("child-1", "child-2")
+                                write(joinpath(state, host, "proj", name, "$host.txt"), host)
+                            end
+                        end
+                        @test ok
+                        @test isdir(here) && sort(readdir(here)) == ["child-1.txt", "child-2.txt"]
+                    end
+                end
             end
         end
         @testset "names from one host" begin

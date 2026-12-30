@@ -185,7 +185,8 @@ function _prepare_dest_script(dest::AbstractString)::String
         printf 'dest parent does not exist: %s\\n' $pq >&2
         exit 2
       fi
-      mkdir $q || exit 1
+      # The files in it can be read by everyone who gets into this folder.
+      mkdir -m 700 $q || exit 1
     fi
     """
 end
