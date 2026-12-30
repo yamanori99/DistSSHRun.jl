@@ -926,6 +926,21 @@ end
         end
     end
 
+    @testset "which task another task waits for" begin
+        gate = Channel{Nothing}(0)
+        target = @async take!(gate)
+        other = @async take!(gate)
+        waiter = @async wait(target)
+        yield()
+        waits_for(t) = DistSSHRun._waits_for_end(waiter, t.donenotify)
+        @test waits_for(target)
+        @test !waits_for(other)
+        @test !DistSSHRun._waits_for_end(target, other.donenotify)
+        close(gate)
+        @test timedwait(() -> istaskdone(waiter), 10.0; pollint = 0.01) === :ok
+        @test !waits_for(target)
+    end
+
     @testset "an interrupted asyncmap ends once its channel is closed" begin
         close_channel = DistSSHRun._close_interrupted_asyncmap!
         ended = Ref{Any}(nothing)
