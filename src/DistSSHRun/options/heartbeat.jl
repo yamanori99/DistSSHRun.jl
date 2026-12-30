@@ -97,8 +97,7 @@ function write_heartbeat_startup_summary!(policy)
         deadline === nothing &&
             throw(ArgumentError("heartbeat policy self_exit requires a positive deadline"))
         line = _heartbeat_unsafe_summary_line(policy.interval, deadline)
-        @warn line
-        writeln_both(line)
+        print_warn(line * "\n")
     else
         writeln_both(HEARTBEAT_SELF_EXIT_OFF_LINE)
     end

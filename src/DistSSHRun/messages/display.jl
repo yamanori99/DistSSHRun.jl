@@ -692,7 +692,7 @@ function write_both(msg::String; color::Symbol = :normal, bold::Bool = false)
         if color == :normal && !bold
             print(msg)
         else
-            printstyled(msg; color = color, bold = bold)
+            _print_colored(stdout, msg, color, bold)
         end
     end
     _kit_log_write(msg)
@@ -704,7 +704,7 @@ function writeln_both(msg::String = ""; color::Symbol = :normal, bold::Bool = fa
         if color == :normal && !bold
             println(msg)
         else
-            printstyled(msg * "\n"; color = color, bold = bold)
+            _print_colored(stdout, msg * "\n", color, bold)
         end
     end
     _kit_log_writeln(msg)
