@@ -21,6 +21,31 @@ function drive_sentinel_for_host(base::AbstractString, host::AbstractString)::St
     return string(base, "_", String(take!(buf)))
 end
 
+"""
+Shell command that writes the sentinel and waits until a new file is newer than it.
+
+File times have steps: whole seconds on some disks, milliseconds on others. A result written in
+the same step as the sentinel would not be newer, so it would not be collected. Exit code 75:
+no newer file in about 10 seconds.
+"""
+function _place_sentinel_sh(sentinel::AbstractString)::String
+    file = DistSSHRun._remote_shell_path_word(sentinel)
+    # Collect leaves out every name that starts with the sentinel's.
+    probe = DistSSHRun._remote_shell_path_word(string(sentinel, ".probe"))
+    return """
+    touch $file || exit 1
+    tries=0
+    while [ "\$tries" -lt 100 ]; do
+      touch $probe || exit 1
+      if [ -n "\$(find $probe -newer $file)" ]; then rm -f $probe; exit 0; fi
+      tries=\$((tries + 1))
+      sleep 0.1
+    done
+    rm -f $probe
+    exit 75
+    """
+end
+
 function place_drive_sentinels!(
         successful_hosts::Vector{String},
         script_dir::String,
@@ -56,19 +81,30 @@ function place_drive_sentinels!(
                 remote_early_abs = remote_early_abs::String
                 pq = DistSSHRun._remote_shell_path_word(remote_early_abs)
                 host_sentinel = drive_sentinel_for_host(sentinel_name, host)
-                sn = DistSSHRun._remote_shell_path_word(joinpath(remote_early_abs, host_sentinel))
                 run(
                     pipeline(
                         DistSSHRun._host_sync_remote_shell_cmd(host, "mkdir -p $pq"),
                         stdout = devnull, stderr = devnull
                     )
                 )
-                run(
+                placed = run(
                     pipeline(
-                        DistSSHRun._host_sync_remote_shell_cmd(host, "touch $sn"),
+                        ignorestatus(
+                            DistSSHRun._host_sync_remote_shell_cmd(
+                                host, _place_sentinel_sh(joinpath(remote_early_abs, host_sentinel)),
+                            )
+                        ),
                         stdout = devnull, stderr = devnull
                     )
                 )
+                if placed.exitcode == 75
+                    print_warn(
+                        "File times on $host do not move forward in $remote_early_abs. " *
+                            "Results of this run may not be found and copied.\n",
+                    )
+                elseif !success(placed)
+                    throw(ProcessFailedException(placed))
+                end
             catch e
                 DistSSHRun._rethrow_missing_host_tool(e)
                 print_warn("sentinel on $host: $(sprint(showerror, e))\n")
