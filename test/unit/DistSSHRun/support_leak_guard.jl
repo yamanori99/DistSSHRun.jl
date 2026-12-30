@@ -15,8 +15,9 @@ end
 
 function _spawn_tagged_orphan(tag::AbstractString, token::AbstractString)
     julia = joinpath(Sys.BINDIR, Base.julia_exename())
+    # Not `nohup`: on macOS it fails when the tests run from a background service.
     script = string(
-        "nohup ",
+        "trap '' HUP; ",
         Base.shell_escape(julia),
         " --startup-file=no -e 'sleep(120)' -- ",
         Base.shell_escape(token),
