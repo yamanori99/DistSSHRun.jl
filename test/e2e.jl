@@ -1284,7 +1284,8 @@ end
                         _run_kit_drive(;
                             script = script, host_root = job, head_workers = 0,
                             child_hosts = ["1*$(host)"], script_args = [mode],
-                            drive_flags = ["-y"], extra_env = env,
+                            drive_flags = ["-y"],
+                            extra_env = merge(env, Dict("DISTSSH_COLLECT_DIRS" => "output")),
                         )
                     end
                     found = String[]
@@ -1294,6 +1295,7 @@ end
                     size = isempty(found) ? -1 : filesize(only(found))
                     println("full disk, ", kind, " ", mode, ": exit ", proc.exitcode, ", copied ", size)
                     foreach(println, filter(contains(r"^(DISK|what:|where:|why:|\d+ of|A result)"), split(out, '\n')))
+                    proc.exitcode == 0 || println(last(out, 3000))
                     return proc.exitcode, out, size
                 end
                 clean() = on_host("find /small/job \\( -name result.bin -o -name .fill \\) -delete")

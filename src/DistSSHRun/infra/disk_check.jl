@@ -83,14 +83,14 @@ function _write_problems(
     return problems
 end
 
-function _write_problem_error(problems::Vector{Pair{String, String}}; at_end::Bool)::String
+function _write_problem_error(problems::Vector{Pair{String, String}}; at_end::Bool, copied::Bool = true)::String
     where_line = "where: " * join(("$(place) ($(why))" for (place, why) in problems), "; ")
     return join(
         at_end ? [
                 "what: results of this run may be missing or cut off",
                 where_line,
                 "why: when the script ended, there was no space for them. Julia does not report a full disk to the script",
-                "fix: what was there is copied. Free space there and run again",
+                "fix: " * (copied ? "what was there is copied. " : "") * "Free space there and run again",
             ] : [
                 "what: results cannot be written, so the script did not start",
                 where_line,

@@ -631,7 +631,8 @@ _go_slot_tag(exit_nonce::AbstractString)::String = "go-" * String(exit_nonce)
 `go.exitcode` gets two lines: Julia's exit code, then `exit_nonce`. The file of
 an earlier launch in the same slot is removed under the output lock. The
 controller accepts the code only with this launch's nonce
-([`_go_slot_exitcode`](@ref)).
+([`_go_slot_exitcode`](@ref)). Its place on the disk is taken before the script
+starts, so that a script that fills the disk still gets its own exit code.
 """
 function _go_remote_slot_shell_inner(
         remote_root::AbstractString,
@@ -682,6 +683,10 @@ function _go_remote_slot_shell_inner(
     # Quoted heredoc: the slot has no DistSSHRun, so the snapshot source travels in the command.
     write_loader = "cat > $loader_q << 'DISTSSH_INTERNAL_PROVENANCE_SLOT'\n$(_GO_SLOT_LOADER_SRC)\nDISTSSH_INTERNAL_PROVENANCE_SLOT\n"
     write_hs = "cat > $hs_q << 'DISTSSH_INTERNAL_GO_HS'\nconst __distssh_own_group = true\n$(_GO_HANDSHAKE_LOADER_SRC)\nDISTSSH_INTERNAL_GO_HS\n"
+    held_q = _remote_shell_path_word(joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR, "go.exitcode"))
+    hold_exit = "printf '%256s\\n' '' > $held_q\n"
+    # `<>` writes over the blanks and does not cut the file first.
+    write_exit = "printf '%s\\n%s\\n' \$? $nonce_q 1<> $held_q && mv -f $held_q $exit_q"
     prov_load = " -L $loader_q -L $hs_q"
     job_for_lock = job_id === nothing ? "" : job_id
     hold_lock = output_lock_hold_shell(slot_q, job_for_lock)
@@ -697,7 +702,8 @@ function _go_remote_slot_shell_inner(
         job_mark,
         write_loader,
         write_hs,
-        "{ $jb_launch$job_load$prov_load $rel_q$args_s 2>&1; echo \$? > $exit_q; echo $nonce_q >> $exit_q; } | tee $log_q; ",
+        hold_exit,
+        "{ $jb_launch$job_load$prov_load $rel_q$args_s 2>&1; $write_exit; } | tee $log_q; ",
         "ec=\$(sed -n '1p' $exit_q 2>/dev/null); ",
         "case \"\$ec\" in ''|*[!0-9]*) ec=127;; esac; exit \$ec",
     )
@@ -1640,7 +1646,7 @@ function _go_run!(
             end
             _note_go_empty_results(batch_dir, slots, free)
             isempty(unwritable) ||
-                push!(_END_NOTES, (:error, _write_problem_error(unwritable; at_end = true)))
+                push!(_END_NOTES, (:error, _write_problem_error(unwritable; at_end = true, copied = !any_run_fail[])))
             if any_run_fail[]
                 completed = true
                 return _go_complete!(

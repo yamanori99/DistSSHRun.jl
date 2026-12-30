@@ -449,7 +449,6 @@ using Dates
         @test occursin("tee $log_q", inner) || occursin("tee " * log_q, inner)
         @test occursin("go-handshake.jl", inner)
         @test occursin("go.exitcode", inner)
-        @test occursin("echo \$? >", inner)
         @test !occursin("echo \\\$? >", inner)
         @test occursin("{ ", inner)
         @test !occursin("PIPESTATUS", inner)
@@ -579,7 +578,7 @@ using Dates
             write(joinpath(root, "job.jl"), "nothing\n")
             exitf = joinpath(slot, "go.exitcode")
             julia = joinpath(d, "julia")
-            write(julia, "#!/bin/sh\nif [ -e slot/go.exitcode ]; then echo stale; else echo clean; fi\nexit 7\n")
+            write(julia, "#!/bin/sh\nif [ -e slot/go.exitcode ]; then echo stale; else echo clean; fi\nwc -c < slot/.distssh/go.exitcode | tr -d ' '\nexit 7\n")
             chmod(julia, 0o755)
             write(exitf, "0\n")
             inner = withenv("DISTSSH_JOB_ID" => nothing) do
@@ -589,8 +588,10 @@ using Dates
             end
             proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = devnull, stderr = devnull)))
             @test proc.exitcode == 7
-            @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n"
-            @test read(exitf, String) == "7\nn1\n"
+            # The script can fill the disk. The place of the exit code is taken before it starts.
+            @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n257\n"
+            @test DistSSHRun._go_exit_file_is_from(exitf, "n1")
+            @test DistSSHRun._go_slot_exitcode(0, exitf, "n1"; scp_failed = false) == 7
         end
     end
 
