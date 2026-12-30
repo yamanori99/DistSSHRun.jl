@@ -148,11 +148,18 @@ using Test
             @test DistSSHRun._drive_child_status(0, 0xFFFFFFFF) == 1
             @test DistSSHRun._drive_child_status(0, typemax(UInt64)) == 1
             @test DistSSHRun._drive_child_status(0, 128) == 1
+            up = Pipe()
             sleeper = run(
-                ignorestatus(`$(Base.julia_cmd()) --startup-file=no -e "sleep(30)"`);
+                pipeline(
+                    ignorestatus(`$(Base.julia_cmd()) --startup-file=no -e 'println("up"); sleep(30)'`);
+                    stdout = up,
+                );
                 wait = false
             )
+            close(up.in)
             try
+                # Julia can lose a SIGINT that comes while it starts.
+                @test readline(up) == "up"
                 DistSSHRun._forward_isolated_interrupt!(sleeper)
                 @test process_exited(sleeper)
                 @test DistSSHRun._drive_child_status(sleeper.exitcode, sleeper.termsignal) != 0
