@@ -543,6 +543,28 @@ end
                 chmod(ro, 0o755)
             end
         end
+
+        # Neither the script's folder nor the project can be written to.
+        _with_tempdir() do base
+            project = mkpath(joinpath(base, "project"))
+            script = joinpath(project, "job.jl")
+            write(script, "")
+            tmp = mkpath(joinpath(base, "tmp"))
+            taken = mkpath(joinpath(tmp, "distssh-runs", "go"))
+            chmod(project, 0o555)
+            try
+                dirs = withenv("TMPDIR" => tmp) do
+                    [DistSSHRun.allocate_run_dir(:go, script; project) for _ in 1:2]
+                end
+                tops = [first(splitpath(relpath(d, realpath(tmp)))) for d in realpath.(dirs)]
+                @test allunique(tops)
+                @test all(top -> filemode(joinpath(tmp, top)) & 0o777 == 0o700, tops)
+                @test all(d -> startswith(basename(d), "job_") && basename(dirname(d)) == "go", dirs)
+                @test isempty(readdir(taken))
+            finally
+                chmod(project, 0o755)
+            end
+        end
     end
 
     @testset "_execute_detached_dirs drive unique" begin
