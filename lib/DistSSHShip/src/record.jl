@@ -186,12 +186,14 @@ function _shipment_record_atomic_install_script(record_path::AbstractString, tmp
     return "mv -f $tmp_q $final_q"
 end
 
-function _shipment_record_mkdir_script(extract_dest::AbstractString)::String
-    record = shipment_record_logical_path(extract_dest)
-    parent = dirname(record)
-    pq = DistSSHBase._remote_shell_path_word(parent)
-    return "mkdir -p $pq && chmod 755 $pq"
+"""Shell that makes the directory of a record. The `umask` of the host decides who may read it."""
+function _record_mkdir_script(dir::AbstractString)::String
+    q = DistSSHBase._remote_shell_path_word(dir)
+    return "mkdir -p $q && chmod go-w $q"
 end
+
+_shipment_record_mkdir_script(extract_dest::AbstractString)::String =
+    _record_mkdir_script(dirname(shipment_record_logical_path(extract_dest)))
 
 """
 Write `data` to `<extract_dest>/.distssh/shipment.toml` on `host` (atomic tmp + mv).

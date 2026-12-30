@@ -55,9 +55,9 @@ its own. A job id does not take part in this, so two projects can use the same
 one.
 
 `cancel!` reaps the workers tagged with the run's own job id, here and on the
-hosts listed in `kit.hosts`. A machine-wide sweep remains
-`setup cleanup` (kills every `julia.*--worker` on listed hosts; not
-run-scoped).
+hosts listed in `kit.hosts`. `setup cleanup --job-id ID` does the same for
+that job id on the listed hosts. Nothing here ends the workers of every run on
+a host.
 
 DistSSHKit does not install a terminal command. When that package is
 installed, `julia -m DistSSHKit` is the same entry.

@@ -28,6 +28,21 @@ Local capacity is **not** a placement token. `drive`: `--head-workers N`
 `head: <hostname>, 1 slot (no hosts given)`; `--head-slots 0` with no hosts
 is a usage error.
 
+## Host keys and SSH options
+
+The first connection to a new host stores its key without a question
+(`StrictHostKeyChecking=accept-new`). A key that differs from the stored one is
+refused. So the first contact is trusted. When that is not good enough, add the
+key to `~/.ssh/known_hosts` yourself before the first run, for example after
+comparing its fingerprint on the host (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`),
+and set `DISTSSH_SSH_OPTS="-o StrictHostKeyChecking=yes"`, which refuses unknown
+hosts.
+
+`DISTSSH_SSH_OPTS` is added to the defaults and wins over them, option by
+option. The others stay: `BatchMode=yes`, `ExitOnForwardFailure=yes`, the
+timeouts, and `RequestTTY=no`. Options that would make `ssh` ask a question or
+open a terminal are an error.
+
 ## Host list sources
 
 Exactly one source applies:

@@ -84,14 +84,14 @@ end
     sync_driver_to_workers!(script_path; worker_include = false)
 
 Publish driver code onto workers after the project package has been loaded.
-Default: definitions / `using` / `import` / `include` (not top-level work).
+Default: definitions / `using` / `import` / `include`, and what a top-level
+`@everywhere` holds (not other top-level work).
 `worker_include=true` re-`include`s the full file (opt-in side effects on every
 process). Definitions on the master are compiled in the post-package-load
 world (Julia 1.12+ world age).
 
 Bare top-level `include(...)` is published; wrapping it in `if` / `||` /
-`&&` is dropped with a warning. `@everywhere include(...)` is already
-evaluated on workers and is not warned. Prefer `@__DIR__` for per-worker sibling
+`&&` is dropped with a warning. Prefer `@__DIR__` for per-worker sibling
 paths. See [Publishing to workers](@ref Manual-drive-publish).
 
 `init_output_dir!` is invoked separately on the master before workers start.
