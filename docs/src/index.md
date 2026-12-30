@@ -400,6 +400,42 @@ machine or in a `drive`.
 script to read those values. A git walk from the deploy path can report
 some other repository.
 
+## Continue a stopped `drive`
+
+`drive` does not take up a run that stopped, and it refuses an `--output-dir` that
+has files: old results could be taken for new ones. The script can keep its finished
+parts itself, one file for each item, in a folder outside of the project and of
+`--output-dir`:
+
+```julia
+using Distributed, Serialization
+
+@everywhere compute(i) = i^2    # the long calculation of one item
+
+function main()
+    parts = ENV["PARTS"]        # an absolute path on this machine
+    mkpath(parts)
+    file(i) = joinpath(parts, "$i.jls")
+    todo = filter(i -> !isfile(file(i)), 1:1000)
+    asyncmap(todo; ntasks = nworkers()) do i
+        result = remotecall_fetch(compute, default_worker_pool(), i)
+        serialize(file(i) * ".tmp", result)
+        mv(file(i) * ".tmp", file(i))    # a file with the final name is whole
+    end
+    all_results = [deserialize(file(i)) for i in 1:1000]
+    write(joinpath(ENV["DISTSSH_OUTPUT_DIR"], "sum.txt"), string(sum(all_results)))
+end
+```
+
+```bash
+PARTS=/data/parts julia -m DistSSHRun drive --env PARTS --output-dir out/1 '2*host1' job.jl
+# It stopped. The same command with a new output folder does the items that are missing:
+PARTS=/data/parts julia -m DistSSHRun drive --env PARTS --output-dir out/2 '2*host1' job.jl
+```
+
+Use a new parts folder after a change of the code or of an input. `drive` does not
+compare the parts with either.
+
 ## Delete and prune
 
 `setup delete` and `setup prune` remove a remote tree only when
