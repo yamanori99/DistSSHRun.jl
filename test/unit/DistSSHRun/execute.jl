@@ -1678,6 +1678,7 @@ end
         margin = 10.0
         @test DistSSHRun._INTERRUPT_GRACE_DEFAULT_S >=
             Float64(DistSSHRun.DistSSHBase._SSH_CONNECT_TIMEOUT_S) +
+            DistSSHRun._INTERRUPT_ASK_S +
             DistSSHRun._INTERRUPT_SETTLE_S +
             DistSSHRun._HEARTBEAT_STOP_S +
             DistSSHRun._RMPROCS_WAITFOR_S +

@@ -628,9 +628,64 @@ function _interrupt_ssh_phase!(
     return nothing
 end
 
+# How long a worker may take to say that it interrupted its items. Not a public setting.
+const _INTERRUPT_ASK_S = 1.0
+
+# Runs on a worker. Its items are tasks of Distributed that call a function for another process.
+# A worker that was busy runs this after SIGINT: `wanted` is empty then, and an item that is
+# saving its state is left alone.
+const _INTERRUPT_ITEMS = """
+function (wanted)
+    isready(wanted) || return 0
+    distributed = parentmodule(typeof(wanted))
+    count = 0
+    for task in ccall(:jl_live_tasks, Any, ())::Vector{Any}
+        task isa Task && task !== current_task() && !istaskdone(task) && isdefined(task, :code) || continue
+        body = task.code
+        parentmodule(typeof(body)) === distributed || continue
+        hasfield(typeof(body), :thunk) ||
+            hasfield(typeof(body), :msg) && !(getfield(body, :msg) isa distributed.CallWaitMsg) || continue
+        schedule(task, InterruptException(); error = true)
+        count += 1
+    end
+    return count
+end
 """
-Send SIGINT to `pids`, one SSH connection per host, then wait
-[`_INTERRUPT_SETTLE_S`](@ref).
+
+"""
+Ask the workers `pids` to interrupt their items, and return those that did.
+
+Julia gives SIGINT to the task that runs, or that was the last to wait. When an item waits,
+for a program or in `sleep`, that can be a task of Distributed or the heartbeat. Then the
+`catch` of the item does not run, and the worker may end. A worker whose item computes does
+not answer, and there SIGINT reaches the item.
+"""
+function _interrupt_waiting_items(pids)::Vector{Int}
+    did = Int[]
+    # Julia with task cancellation has its own way.
+    isdefined(Base, :CANCEL_TOKEN) && return did
+    wanted = RemoteChannel(() -> Channel{Bool}(1))
+    put!(wanted, true)
+    call = Expr(:call, Meta.parse(_INTERRUPT_ITEMS), wanted)
+    asked = Task[]
+    for pid in pids
+        push!(
+            asked, @async try
+                remotecall_fetch(Core.eval, pid, Main, call) > 0 && push!(did, pid)
+            catch e
+                # It ended, or was removed before it answered.
+                e isa Union{Distributed.ProcessExitedException, RemoteException} || rethrow()
+            end
+        )
+    end
+    timedwait(() -> all(istaskdone, asked), _INTERRUPT_ASK_S; pollint = 0.02)
+    take!(wanted)
+    return copy(did)
+end
+
+"""
+Interrupt the items on `pids`, then wait [`_INTERRUPT_SETTLE_S`](@ref). Workers that do not
+answer [`_interrupt_waiting_items`](@ref) get SIGINT, over one SSH connection per host.
 
 Local workers and any worker whose OS pid is not known use
 `Distributed.interrupt`. SSH workers on one host share one `kill -INT`.
@@ -638,7 +693,8 @@ That ssh is bounded by [`_INTERRUPT_SSH_PHASE_S`](@ref) and capped at
 `_SSH_PHASE_CONCURRENCY` so a slow host cannot hold the rest open.
 """
 function _interrupt_workers_grouped(pids)
-    rows = [(Int(pid), _interrupt_endpoint(pid)) for pid in pids]
+    answered = _interrupt_waiting_items(pids)
+    rows = [(Int(pid), _interrupt_endpoint(pid)) for pid in pids if !(pid in answered)]
     groups = _group_interrupt_targets(rows)
     local_tasks = Task[]
     if !isempty(groups.local_pids)
