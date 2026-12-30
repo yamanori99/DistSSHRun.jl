@@ -817,7 +817,8 @@ end
             @test !occursin("only_here", esrc)
             @test !occursin("println", esrc)
             worker = Module(:PublishedDriver)
-            Core.eval(worker, :(include(p) = Base.include($worker, p)))
+            # Julia 1.14 and later give a new `Module` its own `include`.
+            isdefined(worker, :include) || Core.eval(worker, :(include(p) = Base.include($worker, p)))
             include_string(worker, esrc, ev)
             @test Core.eval(worker, :(g(1))) == 12
         end
