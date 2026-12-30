@@ -1345,6 +1345,15 @@ using Dates
             @test r.err == ""
             @test r.printed == "other\n"
 
+            # A process that the script left running is named. The run does not wait for it.
+            write(joinpath(mine, "job.jl"), "p = run(`sleep 64`; wait = false)\nprintln(getpid(p))\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test occursin("child-1: started by the script and still running when it ended:\n    PID $(strip(r.printed)): sleep 64", r.said)
+            run(ignorestatus(`kill $(strip(r.printed))`))
+            write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
+
             # Its own tree passes, also with new results inside the project.
             deploy!(remote, mine)
             r = go_on_child(mine, remote, state)

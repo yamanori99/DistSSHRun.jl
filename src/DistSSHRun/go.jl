@@ -679,7 +679,7 @@ function _go_remote_slot_shell_inner(
     hs_q = _remote_shell_path_word(joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR, _GO_HANDSHAKE_LOADER_NAME))
     # Quoted heredoc: the slot has no DistSSHRun, so the snapshot source travels in the command.
     write_loader = "cat > $loader_q << 'DISTSSH_INTERNAL_PROVENANCE_SLOT'\n$(_GO_SLOT_LOADER_SRC)\nDISTSSH_INTERNAL_PROVENANCE_SLOT\n"
-    write_hs = "cat > $hs_q << 'DISTSSH_INTERNAL_GO_HS'\n$(_GO_HANDSHAKE_LOADER_SRC)\nDISTSSH_INTERNAL_GO_HS\n"
+    write_hs = "cat > $hs_q << 'DISTSSH_INTERNAL_GO_HS'\nconst __distssh_own_group = true\n$(_GO_HANDSHAKE_LOADER_SRC)\nDISTSSH_INTERNAL_GO_HS\n"
     prov_load = " -L $loader_q -L $hs_q"
     job_for_lock = job_id === nothing ? "" : job_id
     hold_lock = output_lock_hold_shell(slot_q, job_for_lock)
@@ -1589,6 +1589,9 @@ function _go_run!(
                 slot_dir = joinpath(batch_dir, slot.label)
                 slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
                 _go_fetch_slot_provenance!(host, run_rr, slot_rel, slot_dir)
+            end
+            for slot in slots
+                _warn_go_slot_left_running(slot.label, joinpath(batch_dir, slot.label))
             end
             if any_run_fail[]
                 completed = true

@@ -493,7 +493,7 @@ exec "\$@"
 """Command in front of the worker flags. With `launch_tag`, a watcher runs next to the worker."""
 function ssh_worker_exename(julia_path::AbstractString; launch_tag::AbstractString = "")::Cmd
     argv = isempty(launch_tag) ? String["env"] :
-        String["sh", "-c", _DRIVE_WORKER_WATCH_SH, "distssh-drive-watch", String(launch_tag), "env"]
+        String["sh", "-c", _DRIVE_WORKER_WATCH_SH, _DRIVE_WATCH_NAME, String(launch_tag), "env"]
     for k in _LAUNCH_UNSET_ENV
         push!(argv, "-u", String(k))
     end

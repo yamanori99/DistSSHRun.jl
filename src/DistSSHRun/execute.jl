@@ -1144,6 +1144,9 @@ function _remove_kit_hosts_file(
 end
 
 const DRIVE_HOST_WORKER_IDS = Dict{String, Vector{Int}}()
+
+"""Ids of the workers of this `drive` that are still there, on this machine too."""
+_drive_worker_ids()::Vector{Int} = sort!(Int[w for w in workers() if w != 1])
 const DRIVE_HOST_LAST_SEEN = Dict{String, Float64}()
 const DRIVE_HOST_STATUS_STOP = Ref(true)
 const DRIVE_HOST_STATUS_TASK = Ref{Union{Nothing, Task}}(nothing)

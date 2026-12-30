@@ -862,6 +862,8 @@ function _run_drive_parsed_locked!(
             end
         end
 
+        skip_collect || DistSSHRun.warn_workers_left_running(DistSSHRun._drive_worker_ids())
+
         kit_progress_step!("collect")
         DistSSHRun._stop_drive_host_status_monitor!()
         DistSSHRun._mark_drive_hosts_collect_pending!(kit_out, kit_log)
