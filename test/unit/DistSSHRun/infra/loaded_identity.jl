@@ -41,12 +41,36 @@ end
         @test !Base.isexported(DistSSHRun.DistSSHBase, :src_component_digest)
         _component_id_matches_project!(DistSSHRun, joinpath(root, "Project.toml"))
         _component_id_matches_project!(DistSSHRun.DistSSHBase, joinpath(root, "lib", "DistSSHBase", "Project.toml"))
-        run_root = joinpath(root, "src")
-        @test DistSSHRun.COMPONENT_ID.digest ==
-            DistSSHRun.DistSSHBase.src_component_digest(run_root, DistSSHRun._RUN_SRC_FILES)
-        base_root = joinpath(root, "lib", "DistSSHBase", "src")
-        @test DistSSHRun.DistSSHBase.COMPONENT_ID.digest ==
-            DistSSHRun.DistSSHBase.src_component_digest(base_root, DistSSHRun.DistSSHBase._SRC_FILES)
+    end
+
+    # A worker with other code in any file must not pass for the same code.
+    @testset "the digest covers every source file" begin
+        base = DistSSHRun.DistSSHBase
+        mktempdir() do d
+            for top in ("src", "lib")
+                cp(joinpath(root, top), joinpath(d, top))
+            end
+            run_digest() = base.src_component_digest(d, base.src_component_files(d, DistSSHRun._RUN_SRC_DIRS))
+            base_root = joinpath(d, "lib", "DistSSHBase", "src")
+            base_digest() = base.src_component_digest(base_root, base.src_component_files(base_root, ["."]))
+            @test run_digest() == DistSSHRun.COMPONENT_ID.digest
+            @test base_digest() == base.COMPONENT_ID.digest
+            loaded = String[
+                joinpath(dir, f) for top in ("src", "lib") for (dir, _, fs) in walkdir(joinpath(d, top))
+                    for f in fs if endswith(f, ".jl") && !occursin("/test/", joinpath(dir, f))
+            ]
+            @test length(loaded) > 100
+            unseen = filter(loaded) do path
+                before = (run_digest(), base_digest())
+                old = read(path)
+                chmod(path, 0o644)
+                write(path, old, "# changed\n")
+                same = (run_digest(), base_digest()) == before
+                write(path, old)
+                return same
+            end
+            @test unseen == String[]
+        end
     end
 
     @testset "wire encode/decode" begin
