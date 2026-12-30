@@ -32,7 +32,9 @@ end
 const _CACHE_BATCH = 32
 
 # Remote `-e` strings. No single quotes: `posix_quote` wraps the expression.
+# A file whose bytes do not match its name is not listed, so it is sent again.
 const _CACHE_LIST_EXPR = """
+using SHA
 function _cache_list_main()
     # distssh-cache-list
     dir = ARGS[1]
@@ -48,7 +50,14 @@ function _cache_list_main()
     end
     sort!(names)
     for n in names
-        println(n, " ", filesize(joinpath(dir, n)))
+        p = joinpath(dir, n)
+        hex = try
+            SHA.bytes2hex(open(SHA.sha256, p))
+        catch e
+            e isa Union{SystemError, Base.IOError} || rethrow()
+            continue
+        end
+        hex == n && println(n, " ", filesize(p))
     end
     return nothing
 end
@@ -134,13 +143,7 @@ function _cache_extract_main()
             hex = SHA.bytes2hex(SHA.digest!(ctx))
             hex == name || (println(stderr, "digest mismatch"); exit(1))
             dest = joinpath(cache, name)
-            if islink(dest)
-                mv(tmp, dest; force = true)
-            elseif isfile(dest) && filesize(dest) == hdr.size
-                rm(tmp)
-            else
-                mv(tmp, dest; force = true)
-            end
+            mv(tmp, dest; force = true)
             println(name)
         end
     finally
