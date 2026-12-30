@@ -794,8 +794,32 @@ end
                 end
                 """
             )
-            _, ewarns = DistSSHRun._drive_publish_extract(ev)
+            esrc, ewarns = DistSSHRun._drive_publish_extract(ev)
             @test isempty(ewarns)
+            @test occursin("include(\"model.jl\")", esrc)
+
+            # `@everywhere` at the top level runs before the workers join.
+            write(
+                ev, """
+                using Distributed
+                @everywhere f(x) = x + SHIFT
+                @everywhere begin
+                    using Dates
+                    SHIFT = 10
+                    g(x) = f(x) + Dates.value(Day(1))
+                end
+                @everywhere [1] only_here() = 1
+                println("not on the workers")
+                main() = pmap(g, 1:2)
+                """
+            )
+            esrc, _ = DistSSHRun._drive_publish_extract(ev)
+            @test !occursin("only_here", esrc)
+            @test !occursin("println", esrc)
+            worker = Module(:PublishedDriver)
+            Core.eval(worker, :(include(p) = Base.include($worker, p)))
+            include_string(worker, esrc, ev)
+            @test Core.eval(worker, :(g(1))) == 12
         end
     end
 
