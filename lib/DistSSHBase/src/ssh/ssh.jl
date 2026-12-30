@@ -107,8 +107,11 @@ Build SSH options. `DISTSSH_SSH_OPTS` tokens come first; kit defaults for
 each `-o` name follow only when that name is absent (OpenSSH uses the first
 value on the command line). Forbidden overrides in ENV still throw.
 A leftover `DISTRIBUTED_SSH_OPTS` is an error.
+
+With `host`, what the ssh config says about unknown host keys of that host
+stays: the default for `StrictHostKeyChecking` is left out then.
 """
-function build_ssh_opts(; request_tty::Bool = false)
+function build_ssh_opts(; request_tty::Bool = false, host::Union{Nothing, AbstractString} = nothing)
     throw_if_legacy_env!(ENV)
     custom = strip(get(ENV, "DISTSSH_SSH_OPTS", ""))
     extra = isempty(custom) ? String[] : _split_ssh_opts(custom)
@@ -118,10 +121,97 @@ function build_ssh_opts(; request_tty::Bool = false)
     for kv in _default_ssh_o_values(; request_tty = request_tty)
         key = lowercase(split(kv, '=', limit = 2)[1])
         key in user_keys && continue
+        key == "stricthostkeychecking" && host !== nothing && _config_sets_host_key_check(host) && continue
         push!(defaults, "-o", kv)
     end
     return vcat(extra, defaults)
 end
+
+# What the ssh config says does not change within a run, and every command to a host asks for it.
+const _CONFIG_HOST_KEY_CHECK = Dict{String, Bool}()
+const _CONFIG_HOST_KEY_CHECK_LOCK = ReentrantLock()
+
+"""
+True when the ssh config sets `StrictHostKeyChecking` for `host`.
+
+An option on the command line wins over the config, so the default must not be
+passed then. `ssh -G` shows `ask` both for a config that says so and for one
+that says nothing. A second look tells them apart: the same config files, and
+after them another value, which only counts when nothing is set before it.
+"""
+function _config_sets_host_key_check(host::AbstractString)::Bool
+    dest, port = parse_ssh_endpoint(host)
+    custom = strip(get(ENV, "DISTSSH_SSH_OPTS", ""))
+    # `-v` last: the names of the config files are needed also with `-q`.
+    argv = vcat(
+        String["-n"],
+        port === nothing ? _split_ssh_opts(custom) : _ssh_ssh_argv_without_port_flags(_split_ssh_opts(custom)),
+        _ssh_explicit_port_args(port),
+        String["-G", "-vvv"],
+    )
+    target = _ssh_host_openssh_args(ssh_openssh_dest(dest))
+    key = join(vcat(argv, target), '\0')
+    return lock(_CONFIG_HOST_KEY_CHECK_LOCK) do
+        get!(_CONFIG_HOST_KEY_CHECK, key) do
+            _ask_config_host_key_check(argv, target)
+        end
+    end
+end
+
+function _ask_config_host_key_check(argv::Vector{String}, target::Vector{String})::Bool
+    shown, said = _ssh_g_output(vcat(argv, target))
+    value = _shown_host_key_check(shown)
+    # Without an answer the connection itself fails too, or this is not OpenSSH.
+    value === nothing && return false
+    value == "ask" || return true
+    files = _ssh_config_files(said)
+    isempty(files) && return false
+    return mktempdir() do dir
+        both = joinpath(dir, "config")
+        write(
+            both,
+            join(("Include \"$(_ssh_include_path(file))\"\n" for file in files)),
+            # `final`: a `Match final` block of the user is read before this line too.
+            "Match final all\n  StrictHostKeyChecking accept-new\n",
+        )
+        again, _ = _ssh_g_output(vcat(argv, String["-F", both], target))
+        return _shown_host_key_check(again) == "ask"
+    end
+end
+
+function _ssh_g_output(argv::Vector{String})::Tuple{String, String}
+    out = IOBuffer()
+    err = IOBuffer()
+    run(pipeline(ignorestatus(_ssh_cmd(argv)); stdin = devnull, stdout = out, stderr = err))
+    return String(take!(out)), String(take!(err))
+end
+
+function _shown_host_key_check(shown::AbstractString)::Union{Nothing, String}
+    m = match(r"^stricthostkeychecking (\S+)$"m, shown)
+    return m === nothing ? nothing : String(something(m.captures[1]))
+end
+
+"""Config files that `ssh -vvv` says it read by itself, in order. Files that these include are not listed."""
+function _ssh_config_files(said::AbstractString)::Vector{String}
+    files = String[]
+    included = ""
+    for line in eachsplit(said, '\n')
+        m = match(r": Including file (.+) depth \d+\r?$", line)
+        if m !== nothing
+            included = String(something(m.captures[1]))
+            continue
+        end
+        m = match(r"^debug1: Reading configuration data (.+?)\r?$", line)
+        m === nothing && continue
+        file = String(something(m.captures[1]))
+        file == included || push!(files, abspath(file))
+        included = ""
+    end
+    return unique!(files)
+end
+
+"""`path` for an `Include` line, where `*`, `?`, and `[` would be a pattern."""
+_ssh_include_path(path::AbstractString)::String = replace(path, r"[*?\[\]\\\"]" => s"\\\0")
 
 """Argv prefix for every `ssh` invocation (BatchMode and askpass lock)."""
 function ssh_noninteractive_env()::Dict{String, String}
@@ -142,7 +232,7 @@ function _split_ssh_opts(custom::AbstractString)::Vector{String}
 end
 
 """
-    ssh_opts(; request_tty=false) -> Vector{String}
+    ssh_opts(; request_tty=false, host=nothing) -> Vector{String}
 
 SSH argv flags for `ssh` / `scp`.
 
@@ -159,9 +249,12 @@ unmatched quote throws `ArgumentError`.
 `-o RequestTTY=no`,
 not `ssh -T`: these flags are also passed to `scp` (`scp -T` is unrelated).
 Does not insert `-t` (that flag is `ssh`-only).
+
+Pass the `host` that the flags are for. Then `StrictHostKeyChecking` in the ssh
+config of that host stays in force.
 """
-function ssh_opts(; request_tty::Bool = false)::Vector{String}
-    return String[String(x) for x in build_ssh_opts(; request_tty = request_tty)]
+function ssh_opts(; request_tty::Bool = false, host::Union{Nothing, AbstractString} = nothing)::Vector{String}
+    return String[String(x) for x in build_ssh_opts(; request_tty = request_tty, host = host)]
 end
 
 """`ssh` / `scp` / `git` on `PATH`, or throw `ArgumentError`."""
@@ -212,6 +305,7 @@ Forced `-o` tokens are placed before forwarded user opts so they win over
 `DISTSSH_SSH_OPTS` (OpenSSH uses the first value per option name).
 """
 function ssh_phase_argv(;
+        host::Union{Nothing, AbstractString} = nothing,
         request_tty::Bool = false,
         explicit_port::Union{Nothing, Int} = nothing,
     )::Vector{String}
@@ -224,7 +318,7 @@ function ssh_phase_argv(;
     ]
     return vcat(
         forced,
-        ssh_forwarded_opts(; explicit_port = explicit_port, request_tty = request_tty),
+        ssh_forwarded_opts(; host = host, explicit_port = explicit_port, request_tty = request_tty),
     )
 end
 
@@ -431,10 +525,11 @@ end
 `ssh_opts()` with conflicting port flags removed when `explicit_port` is set.
 """
 function ssh_forwarded_opts(;
+        host::Union{Nothing, AbstractString},
         explicit_port::Union{Nothing, Int} = nothing,
         request_tty::Bool = false,
     )::Vector{String}
-    base = String.(ssh_opts(; request_tty = request_tty))
+    base = String.(ssh_opts(; request_tty = request_tty, host = host))
     explicit_port === nothing && return base
     return _ssh_ssh_argv_without_port_flags(base)
 end
@@ -443,10 +538,11 @@ end
 `ssh_opts()` with scp port flags removed when `explicit_port` is set.
 """
 function scp_forwarded_opts(;
+        host::Union{Nothing, AbstractString},
         explicit_port::Union{Nothing, Int} = nothing,
         request_tty::Bool = false,
     )::Vector{String}
-    base = String.(ssh_opts(; request_tty = request_tty))
+    base = String.(ssh_opts(; request_tty = request_tty, host = host))
     explicit_port === nothing && return base
     return _scp_argv_without_port_flags(base)
 end
@@ -460,14 +556,14 @@ end
 """`ssh` / `Distributed.addprocs` flags: forwarded opts plus explicit `-p` when set."""
 function ssh_connection_ssh_opts(host::AbstractString)::Vector{String}
     _, port = parse_ssh_endpoint(host)
-    return vcat(ssh_forwarded_opts(explicit_port = port), _ssh_explicit_port_args(port))
+    return vcat(ssh_forwarded_opts(; host = host, explicit_port = port), _ssh_explicit_port_args(port))
 end
 
 """Forwarded `ssh_opts` plus `-p` and `-- dest …` for one connection."""
 function _ssh_remote_session_argv(host::AbstractString, args::AbstractString...)::Vector{String}
     _, port = parse_ssh_endpoint(host)
     return vcat(
-        ssh_forwarded_opts(explicit_port = port),
+        ssh_forwarded_opts(; host = host, explicit_port = port),
         _ssh_host_connection_args(host, args...),
     )
 end
@@ -522,7 +618,7 @@ end
 """`scp` argv prefix: forwarded opts plus explicit `-P` when the endpoint names a port."""
 function scp_connection_argv(host::AbstractString)::Vector{String}
     _, port = parse_ssh_endpoint(host)
-    return vcat(scp_forwarded_opts(explicit_port = port), _scp_explicit_port_args(port))
+    return vcat(scp_forwarded_opts(; host = host, explicit_port = port), _scp_explicit_port_args(port))
 end
 
 """
@@ -542,7 +638,7 @@ function ssh_config_user(host::AbstractString)::Union{Nothing, String}
         out = _read_ssh(
             vcat(
                 String["-n"],
-                ssh_forwarded_opts(explicit_port = port)...,
+                ssh_forwarded_opts(; host = host, explicit_port = port)...,
                 _ssh_explicit_port_args(port)...,
                 String["-G"],
                 _ssh_host_openssh_args(open_dest)...,
@@ -894,7 +990,7 @@ function run_on_host(
     _ensure_posix_login_shell!(h)
     inner = _run_on_host_remote_sh(argv; julia = julia, detect = detect)
     _, port = parse_ssh_endpoint(h)
-    args = ssh_forwarded_opts(explicit_port = port, request_tty = tty)
+    args = ssh_forwarded_opts(; host = h, explicit_port = port, request_tty = tty)
     tty && push!(args, "-t")
     append!(args, _ssh_host_connection_args(h, inner))
     cmd = ignorestatus(_ssh_cmd(args))
