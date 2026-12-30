@@ -134,10 +134,41 @@ function _sent_though_git_ignores(pack::DistSSHShip.Shipment)::Vector{Pair{Strin
     return sort!(found)
 end
 
-"""Name the files that git ignores and the ship carries all the same. Called before they are sent."""
+"""Whether files with this name usually hold a password or a private key."""
+function _is_secret_name(name::AbstractString)::Bool
+    low = lowercase(name)
+    low in (".env", ".netrc", ".pgpass", ".git-credentials") && return true
+    startswith(low, ".env.") && return !any(end_ -> endswith(low, end_), (".example", ".sample", ".template"))
+    any(ext -> endswith(low, ext), (".pem", ".key", ".p12", ".pfx")) && return true
+    # What `ssh-keygen` writes. `id_rsa.pub` is public, and `id_map.jl` is no key.
+    return occursin(r"^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$", low)
+end
+
+"""Files of `pack` with such a name, as paths in the project."""
+function _secret_names_sent(pack::DistSSHShip.Shipment)::Vector{String}
+    rels = String[rel for (rel, _) in pack.content_file_digests if _is_secret_name(basename(rel))]
+    return sort!(String[relpath(rel, pack.project_rel) for rel in rels])
+end
+
+"""Name the files of `pack` that look like a password or a private key. Called before they are sent."""
+function warn_secret_names_sent(pack::DistSSHShip.Shipment)
+    rels = _secret_names_sent(pack)
+    isempty(rels) && return nothing
+    print_warn(
+        "This ship carries files whose names are usual for passwords or private keys: $(_paths_shown(rels)). " *
+            "To keep a file from the hosts, name it in the .gitignore of the project. " *
+            "A script gets a single value with `--env NAME`.\n",
+    )
+    return nothing
+end
+
+"""
+Name the files that git ignores and the ship carries all the same. Called before they are sent.
+[`warn_secret_names_sent`](@ref) has named some of them already.
+"""
 function warn_sent_though_git_ignores(pack::DistSSHShip.Shipment)
     found = try
-        _sent_though_git_ignores(pack)
+        filter(p -> !_is_secret_name(basename(first(p))), _sent_though_git_ignores(pack))
     catch e
         _interruptish(e) && rethrow()
         print_warn("Could not ask git which files of the ship it ignores: $(sprint(showerror, e))\n")
