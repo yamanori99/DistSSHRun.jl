@@ -1258,6 +1258,9 @@ end
             has_disk || @test_skip "no small disk on $(host)"
             has_disk && _with_tempdir() do job
                 _write_host_project!(job, "FullDisk")
+                _develop_kit!(job)
+                # Outside the project: `go` refuses a project that changed after the ship.
+                outside = mktempdir()
                 script = joinpath(job, "full_disk.jl")
                 cp(_fixture("full_disk.jl"), script)
                 _ssh_e2e_ensure_remote_root!([host], small)
@@ -1270,7 +1273,7 @@ end
                 end
                 # Exit code, output, and the size of the result that was copied.
                 function attempt(kind, mode)
-                    results = joinpath(job, kind === :go ? "go-$(mode)" : "output")
+                    results = kind === :go ? tempname(outside) : joinpath(job, "output")
                     proc, out = if kind === :go
                         _run_kit_go(;
                             script = script, hosts = ["1*$(host)"], script_args = [mode, "go"],
