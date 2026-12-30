@@ -368,22 +368,12 @@ function _disarm_second_sigint!()
     return nothing
 end
 
-# `SIG_BLOCK` is 0 on Linux and macOS (`signal.h`).
+# Julia blocks SIGINT on its threads, and a new thread starts with the mask of the one that
+# makes it. libuv makes all threads of its pool at the first call, so one call here, before
+# this thread takes SIGINT, keeps it off all of them, however large the pool is.
 function _block_helper_sigint!()
     _POOL_SIGINT_BLOCKED[] && return nothing
-    set = zeros(UInt8, 128)
-    GC.@preserve set begin
-        ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
-        ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        # One queued call can run on a thread that already blocked it.
-        # Sixteen in parallel covers libuv's pool (default 4).
-        @sync for _ in 1:16
-            @async @threadcall(
-                :pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}),
-                Cint(0), set, C_NULL,
-            )
-        end
-    end
+    @threadcall(:getpid, Cint, ())
     _POOL_SIGINT_BLOCKED[] = true
     return nothing
 end
@@ -495,26 +485,22 @@ function _deliver_main_sigint(cond)
     return nothing
 end
 
-# `SIG_UNBLOCK` is 1 on Linux and macOS, `SIG_BLOCK` is 0.
-function _unblock_this_thread_sigint!()
+# Linux only. On macOS all threads of Julia keep SIGINT blocked, and its own listener
+# (kqueue) runs the handler. Ctrl-C is missed there when this thread takes the signal.
+function _change_this_thread_sigint!(how::Cint)
+    Sys.isapple() && return nothing
     set = zeros(UInt8, 128)
     GC.@preserve set begin
         ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
         ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), Cint(1), set, C_NULL)
+        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), how, set, C_NULL)
     end
     return nothing
 end
 
-function _block_this_thread_sigint!()
-    set = zeros(UInt8, 128)
-    GC.@preserve set begin
-        ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
-        ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), Cint(0), set, C_NULL)
-    end
-    return nothing
-end
+# `SIG_BLOCK` is 0 and `SIG_UNBLOCK` is 1 on Linux.
+_block_this_thread_sigint!() = _change_this_thread_sigint!(Cint(0))
+_unblock_this_thread_sigint!() = _change_this_thread_sigint!(Cint(1))
 
 function _main_sigint_handler(_signum::Cint)::Cvoid
     # Async-signal-safe: wake the event loop only. `jl_throw` from a signal
