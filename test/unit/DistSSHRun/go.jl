@@ -592,6 +592,18 @@ using Dates
             @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n257\n"
             @test DistSSHRun._go_exit_file_is_from(exitf, "n1")
             @test DistSSHRun._go_slot_exitcode(0, exitf, "n1"; scp_failed = false) == 7
+
+            # Without a place for the exit code, the script does not start.
+            started = joinpath(d, "started")
+            write(julia, "#!/bin/sh\n: > '$started'\n")
+            mkpath(joinpath(slot, ".distssh", "go.exitcode"))
+            said = IOBuffer()
+            proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = said, stderr = said)))
+            @test proc.exitcode == 1
+            @test !ispath(started)
+            log = joinpath(slot, "julia.stdout.log")
+            text = String(take!(said)) * (isfile(log) ? read(log, String) : "")
+            @test occursin("the file for its exit code could not be written", text)
         end
     end
 
@@ -1259,6 +1271,7 @@ using Dates
                 refused=0
                 [ ! -f '$bindir/gone' ] || refused=1
                 case "\$last" in *write-check*) [ ! -f '$bindir/refused' ] || refused=1 ;; esac
+                case "\$last" in *Tar.create*) [ ! -f '$bindir/nocopy' ] || refused=1 ;; esac
                 if [ "\$refused" = 1 ]; then
                   echo "ssh: connect to host child-1 port 22: Connection refused" >&2
                   exit 255
@@ -1552,6 +1565,20 @@ using Dates
             @test occursin("1 of 2 result file(s) are empty (0 bytes): child-1/empty.txt", r.said)
             # What was there is copied.
             @test r.printed == "mine\n"
+            @test occursin("what was there is copied", r.said)
+            # It is not when the copy fails, or when nothing is to be copied.
+            rm(full)
+            nocopy = joinpath(state, "bin", "nocopy")
+            write(nocopy, "")
+            r = go_on_child(mine, remote, state)
+            rm(nocopy)
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test !occursin("what was there is copied", r.said)
+            rm(full)
+            r = go_on_child(mine, remote, state; collect_spec = false)
+            @test r.err == "failed: disk"
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test !occursin("what was there is copied", r.said)
 
             # The host does not answer the test at the end. The results still come back.
             rm(full)

@@ -1652,7 +1652,9 @@ function _go_run!(
                 _warn_go_slot_left_running(slot.label, joinpath(batch_dir, slot.label))
             end
             _note_go_empty_results(batch_dir, slots, free)
-            disk_fail = _note_write_problems!(unwritable; copied = !any_run_fail[])
+            on_hosts = findall(slot -> slot.kind === :child, slots)
+            copied = !isempty(on_hosts) && all(slot_collect_ok[on_hosts])
+            disk_fail = _note_write_problems!(unwritable; copied = copied)
             if any_run_fail[]
                 completed = true
                 return _go_complete!(

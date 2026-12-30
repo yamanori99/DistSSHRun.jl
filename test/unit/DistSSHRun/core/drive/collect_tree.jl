@@ -459,12 +459,61 @@ end
                 @test occursin("child-2:", captured)
                 @test occursin("No space left on device", captured)
                 @test occursin("1 of 2 result file(s) are empty (0 bytes): out/cut.txt", captured)
+                @test occursin("what was there is copied", captured)
                 @test read(joinpath(out, "good.txt"), String) == "data"
                 captured, placed = _capture_stdio() do _, _
                     DistSSHRun.place_drive_sentinels!(["child-1"], proj, false, proj)
                 end
                 @test placed === nothing
                 @test occursin("the script did not start", captured)
+            end
+        end
+
+        @testset "a full disk, and a host whose results are not copied" begin
+            two_hosts() do state, proj, out
+                _, (ok, hrs) = collect_after(proj) do
+                    write(joinpath(state, "child-1", "proj", "out", "good.txt"), "data")
+                    write(joinpath(state, "full"), "")
+                    write(joinpath(state, "child-2.gone"), "")
+                end
+                notes = join(last.(splice!(DistSSHRun._END_NOTES, eachindex(DistSSHRun._END_NOTES))), "\n")
+                @test !ok
+                @test [h.ok for h in hrs] == [true, false]
+                @test occursin("results of this run may be missing or cut off", notes)
+                @test !occursin("copied", notes)
+            end
+        end
+
+        @testset "the disk test opens few connections at once" begin
+            _with_tempdir() do dir
+                bin = mkpath(joinpath(dir, "bin"))
+                open_now = mkpath(joinpath(dir, "open"))
+                seen = joinpath(dir, "seen")
+                ssh = joinpath(bin, "ssh")
+                write(
+                    ssh,
+                    """
+                    #!/bin/sh
+                    : > '$open_now'/\$\$
+                    ls '$open_now' | wc -l >> '$seen'
+                    sleep 0.3
+                    rm -f '$open_now'/\$\$
+                    for last in "\$@"; do :; done
+                    exec /bin/sh -c "\$last"
+                    """,
+                )
+                chmod(ssh, 0o755)
+                places = Tuple{Union{Nothing, String}, String}[("child-1", joinpath(dir, "r$i")) for i in 1:20]
+                problems = withenv("PATH" => string(bin, ":", ENV["PATH"])) do
+                    try
+                        DistSSHRun._write_problems(places; at_end = false)
+                    finally
+                        DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                    end
+                end
+                @test isempty(problems)
+                most = maximum(parse.(Int, strip.(readlines(seen))))
+                @test 1 < most <= DistSSHRun._SSH_PHASE_CONCURRENCY
             end
         end
 

@@ -535,6 +535,6 @@ function collect_drive_results!(
     writeln_field("Results", coll_disp)
     _print_kept_files(guards, path_anchor)
     _note_drive_empty_results(guards, free)
-    DistSSHRun._note_write_problems!(unwritable) && (collect_ok = false)
+    DistSSHRun._note_write_problems!(unwritable; copied = collect_ok) && (collect_ok = false)
     return collect_ok, host_results
 end

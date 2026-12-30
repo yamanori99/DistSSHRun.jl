@@ -100,7 +100,10 @@ function _write_problems(
         free::Dict{String, Int} = Dict{String, Int}(),
     )::Vector{_WriteProblem}
     names = String[something(host, "this machine") for (host, _) in places]
-    found = asyncmap((name, p) -> _write_problem(name, p...; at_end = at_end), names, places)
+    found = asyncmap(
+        (name, p) -> _write_problem(name, p...; at_end = at_end), names, places;
+        ntasks = _SSH_PHASE_CONCURRENCY,
+    )
     problems = _WriteProblem[]
     for (name, (problem, kib)) in zip(names, found)
         kib === nothing || (free[name] = min(kib, get(free, name, kib)))
@@ -109,7 +112,7 @@ function _write_problems(
     return problems
 end
 
-function _write_problem_error(problems::Vector{_WriteProblem}; at_end::Bool, copied::Bool = true)::String
+function _write_problem_error(problems::Vector{_WriteProblem}; at_end::Bool, copied::Bool = false)::String
     failed = filter(p -> p.kind !== :unknown, problems)
     # Only before the script. At the end, `_note_write_problems!` names these places.
     isempty(failed) && return join(
@@ -141,8 +144,11 @@ function _write_problem_error(problems::Vector{_WriteProblem}; at_end::Bool, cop
     )
 end
 
-"""Name the places at the end of the output. True when the run fails for them."""
-function _note_write_problems!(problems::Vector{_WriteProblem}; copied::Bool = true)::Bool
+"""
+Name the places at the end of the output. True when the run fails for them.
+`copied`: the results of all hosts are on this machine.
+"""
+function _note_write_problems!(problems::Vector{_WriteProblem}; copied::Bool)::Bool
     unknown = filter(p -> p.kind === :unknown, problems)
     isempty(unknown) || push!(
         _END_NOTES,
