@@ -1255,7 +1255,12 @@ end
             env = _ssh_e2e_env(; remote_project = small, extra = Dict("DISTSSH_QUIET" => "0"))
             on_host(cmd) = _ssh_e2e_ssh(host, cmd)
             has_disk = first(on_host("mountpoint -q /small")).exitcode == 0
-            has_disk || @test_skip "no small disk on $(host)"
+            # Only `docker-ssh` makes this disk, and says so. Without it there, the test fails.
+            if get(ENV, "DISTSSH_E2E_SMALL_DISK", "0") == "1"
+                @test has_disk
+            else
+                @test_skip "this environment has no small disk"
+            end
             has_disk && _with_tempdir() do job
                 _stage_ssh_e2e_remote_host!(job)
                 # Outside the project: `go` refuses a project that changed after the ship.

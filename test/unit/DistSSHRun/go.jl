@@ -1256,6 +1256,13 @@ using Dates
                 printf '%s\\n' "\$last" >> '$log'
                 last=\$(printf '%s' "\$last" | sed "s|JULIA_LOAD_PATH='@:@stdlib'|JULIA_LOAD_PATH='@:@stdlib:$env'|")
                 [ ! -f '$bindir/lacks' ] || unset \$(cat '$bindir/lacks')
+                refused=0
+                [ ! -f '$bindir/gone' ] || refused=1
+                case "\$last" in *write-check*) [ ! -f '$bindir/refused' ] || refused=1 ;; esac
+                if [ "\$refused" = 1 ]; then
+                  echo "ssh: connect to host child-1 port 22: Connection refused" >&2
+                  exit 255
+                fi
                 exec /bin/sh -c "\$last"
                 """,
             )
@@ -1521,7 +1528,7 @@ using Dates
 
             # A PATH without the system tools does not stop the check on this machine.
             withenv("PATH" => state) do
-                @test DistSSHRun._write_problem(nothing, state; at_end = false) == (nothing, nothing)
+                @test DistSSHRun._write_problem("here", nothing, state; at_end = false) == (nothing, nothing)
             end
 
             # The disk fills up while the script runs. Julia does not tell the script.
@@ -1546,7 +1553,35 @@ using Dates
             # What was there is copied.
             @test r.printed == "mine\n"
 
+            # The host does not answer the test at the end. The results still come back.
+            rm(full)
+            refused = joinpath(state, "bin", "refused")
+            write(joinpath(mine, "job.jl"), "write($(repr(refused)), \"\")\nprintln(\"mine\")\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            @test occursin("Could not test whether the results of this run fit on the disk: child-1:", r.said)
+            @test occursin("could not connect", r.said)
+            @test !occursin("there was no space", r.said)
+            # Before the run it stops, and does not name the disk as the cause.
+            r = go_on_child(mine, remote, state)
+            @test occursin("cannot tell whether results can be written, so the script did not start", r.err)
+            @test occursin("could not connect", r.err)
+            @test !occursin("free space", r.err)
+            @test !r.slot
+            rm(refused)
+            # No answer to anything any longer: the run ends in its normal way.
+            gone = joinpath(state, "bin", "gone")
+            write(joinpath(mine, "job.jl"), "write($(repr(gone)), \"\")\nprintln(\"mine\")\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err in ("failed: run", "failed: collect")
+            @test occursin("Could not test whether the results of this run fit on the disk: child-1:", r.said)
+            rm(gone)
+
             # Still full: the next run does not start.
+            write(full, "")
             r = go_on_child(mine, remote, state)
             @test occursin("results cannot be written, so the script did not start", r.err)
             @test !r.slot

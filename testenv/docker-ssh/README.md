@@ -53,6 +53,10 @@ path it also resolves each channel's current release from `versions.json`
 (`JULIA_DEFAULT_RELEASE` / `JULIA_ALT_RELEASE`). That string is the image
 cache key, so a new patch, or a prerelease becoming stable, rebuilds the
 juliaup layer. The image build checks `julia --version` against it.
+`up.sh --e2e` also exports `DISTSSH_E2E_SMALL_DISK=1`: `child-1` has a disk of 32 MB at
+`/small`, and the test that fills it fails when the disk is missing. `apple-container-ssh`
+has no such disk, so the test is skipped there.
+
 By default, `doctor --deploy` requires matching patch and prerelease versions
 but ignores build suffixes. `go` and `drive` require matching `string(VERSION)`
 and Julia commit always; DistSSH* versions must match. Manifest and Project

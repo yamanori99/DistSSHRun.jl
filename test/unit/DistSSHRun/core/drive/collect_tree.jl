@@ -363,6 +363,10 @@ end
                       case "\$a" in child-1|child-2) host=\$a ;; esac
                       last=\$a
                     done
+                    if [ -f '$state'/"\$host.gone" ]; then
+                      echo "ssh: connect to host \$host port 22: Connection refused" >&2
+                      exit 255
+                    fi
                     HOME='$state'/\$host; export HOME
                     exec /bin/sh -c "\$last"
                     """,
@@ -463,6 +467,38 @@ end
                 @test placed === nothing
                 @test occursin("the script did not start", captured)
             end
+        end
+
+        @testset "a host that is gone when the script has ended" begin
+            two_hosts() do state, proj, out
+                captured, (ok, hrs) = collect_after(proj) do
+                    write(joinpath(state, "child-1", "proj", "out", "good.txt"), "data")
+                    write(joinpath(state, "child-2.gone"), "")
+                end
+                notes = join(last.(splice!(DistSSHRun._END_NOTES, eachindex(DistSSHRun._END_NOTES))), "\n")
+                # The results of the other host are not lost with it.
+                @test read(joinpath(out, "good.txt"), String) == "data"
+                @test !ok
+                @test [h.ok for h in hrs] == [true, false]
+                @test occursin("Could not test whether the results of this run fit on the disk: child-2:", notes)
+                @test !occursin("child-1:", notes)
+                @test !occursin("there was no space", notes)
+            end
+        end
+
+        @testset "why results cannot be written" begin
+            P = DistSSHRun._WriteProblem
+            full = P("child-1:/r", "No space left on device", :space)
+            denied = P("child-2:/r", "Permission denied", :write)
+            said(problems...; at_end) = DistSSHRun._write_problem_error(P[problems...]; at_end = at_end)
+            @test occursin("there was no space for them", said(full; at_end = true))
+            for text in (said(denied; at_end = true), said(full, denied; at_end = true))
+                @test occursin("child-2:/r (Permission denied)", text)
+                @test !occursin("there was no space", text)
+                @test occursin("make the folder writable", text)
+            end
+            @test DistSSHRun._write_problem_kind("Disc quota exceeded") === :space
+            @test DistSSHRun._write_problem_kind("Read-only file system") === :write
         end
 
         @testset "an empty result that alone does not fail the run" begin

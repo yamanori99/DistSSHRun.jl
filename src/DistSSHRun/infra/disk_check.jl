@@ -35,14 +35,37 @@ function _write_check_reason(text::AbstractString)::String
 end
 
 """
-Why results cannot be written to `dir` on `host` (`nothing`: this machine), or `nothing`.
+A place that took no test file, and why. `kind` is `:space` (no space), `:write` (another reason),
+or `:unknown` (the test did not run, so nothing is known about the place).
+"""
+struct _WriteProblem
+    place::String
+    why::String
+    kind::Symbol
+end
+
+_write_problem_kind(reason::AbstractString)::Symbol =
+    occursin(r"no space left|quota exceeded"i, reason) ? :space : :write
+
+_places_line(problems::Vector{_WriteProblem})::String = join(("$(p.place) ($(p.why))" for p in problems), "; ")
+
+"""For a `catch`: `ssh` itself failed. The other hosts may have results, so the run goes on."""
+function _no_answer_problem(place::AbstractString, e)::_WriteProblem
+    e isa ArgumentError || rethrow()
+    return _WriteProblem(place, first(split(e.msg, '\n')), :unknown)
+end
+
+"""
+The problem of writing results to `dir` on `host` (`nothing`: this machine), or `nothing`.
 Also the free KiB there when it holds an empty result.
 """
 function _write_problem(
+        name::AbstractString,
         host::Union{Nothing, String},
         dir::AbstractString;
         at_end::Bool,
-    )::Tuple{Union{Nothing, String}, Union{Nothing, Int}}
+    )::Tuple{Union{Nothing, _WriteProblem}, Union{Nothing, Int}}
+    place = "$(name):$(dir)"
     if host === nothing
         out = IOBuffer()
         err = IOBuffer()
@@ -54,51 +77,80 @@ function _write_problem(
         )
         code, answer, why = proc.exitcode, String(take!(out)), String(take!(err))
     else
-        code, answer, why = _remote_shell_status_parts(
-            host, _write_check_sh(_remote_shell_path_word(dir); at_end = at_end),
-        )
+        code, answer, why = try
+            _remote_shell_status_parts(host, _write_check_sh(_remote_shell_path_word(dir); at_end = at_end))
+        catch e
+            return _no_answer_problem(place, e), nothing
+        end
     end
     free = startswith(answer, "free ") ? tryparse(Int, strip(chopprefix(answer, "free "))) : nothing
     code == 0 && return nothing, free
     reason = _write_check_reason(why)
-    return (code == 3 ? reason : "could not check: $(reason) (exit $(code))"), free
+    code == 3 && return _WriteProblem(place, reason, _write_problem_kind(reason)), free
+    return _WriteProblem(place, "exit $(code): $(reason)", :unknown), free
 end
 
 """
-`host => reason` for each place that takes no test file. `nothing` is this machine.
+The places that take no test file. `nothing` as host is this machine.
 `free` gets the free KiB of each place with an empty result.
 """
 function _write_problems(
         places::AbstractVector{<:Tuple{Union{Nothing, String}, String}};
         at_end::Bool,
         free::Dict{String, Int} = Dict{String, Int}(),
-    )::Vector{Pair{String, String}}
-    found = asyncmap(p -> _write_problem(p...; at_end = at_end), places)
-    problems = Pair{String, String}[]
-    for ((host, dir), (why, kib)) in zip(places, found)
-        name = something(host, "this machine")
+    )::Vector{_WriteProblem}
+    names = String[something(host, "this machine") for (host, _) in places]
+    found = asyncmap((name, p) -> _write_problem(name, p...; at_end = at_end), names, places)
+    problems = _WriteProblem[]
+    for (name, (problem, kib)) in zip(names, found)
         kib === nothing || (free[name] = min(kib, get(free, name, kib)))
-        why === nothing || push!(problems, "$(name):$(dir)" => why)
+        problem === nothing || push!(problems, problem)
     end
     return problems
 end
 
-function _write_problem_error(problems::Vector{Pair{String, String}}; at_end::Bool, copied::Bool = true)::String
-    where_line = "where: " * join(("$(place) ($(why))" for (place, why) in problems), "; ")
+function _write_problem_error(problems::Vector{_WriteProblem}; at_end::Bool, copied::Bool = true)::String
+    failed = filter(p -> p.kind !== :unknown, problems)
+    # Only before the script. At the end, `_note_write_problems!` names these places.
+    isempty(failed) && return join(
+        [
+            "what: cannot tell whether results can be written, so the script did not start",
+            "where: " * _places_line(problems),
+            "why: the test did not run there",
+            "fix: make sure that the host answers, then run again",
+        ],
+        "\n",
+    )
+    full = all(p -> p.kind === :space, failed)
     return join(
         at_end ? [
                 "what: results of this run may be missing or cut off",
-                where_line,
-                "why: when the script ended, there was no space for them. Julia does not report a full disk to the script",
-                "fix: " * (copied ? "what was there is copied. " : "") * "Free space there and run again",
+                "where: " * _places_line(failed),
+                "why: when the script ended, " *
+                (full ? "there was no space for them" : "a test file could not be written there") *
+                ". Julia does not report a failed write to the script",
+                "fix: " * (copied ? "what was there is copied. " : "") *
+                (full ? "Free space there" : "Free space there or make the folder writable") * " and run again",
             ] : [
                 "what: results cannot be written, so the script did not start",
-                where_line,
+                "where: " * _places_line(problems),
                 "why: a test file could not be written there",
-                "fix: free space there or make the directory writable, then run again",
+                "fix: free space there or make the folder writable, then run again",
             ],
         "\n",
     )
+end
+
+"""Name the places at the end of the output. True when the run fails for them."""
+function _note_write_problems!(problems::Vector{_WriteProblem}; copied::Bool = true)::Bool
+    unknown = filter(p -> p.kind === :unknown, problems)
+    isempty(unknown) || push!(
+        _END_NOTES,
+        (:warn, "Could not test whether the results of this run fit on the disk: $(_places_line(unknown)). Check the results from there."),
+    )
+    length(unknown) == length(problems) && return false
+    push!(_END_NOTES, (:error, _write_problem_error(problems; at_end = true, copied = copied)))
+    return true
 end
 
 # Printed after the progress table, where the end of a run is read.

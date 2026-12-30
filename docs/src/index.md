@@ -350,7 +350,10 @@ Julia does not tell a script that a disk is full: `write` returns, and the file
 is empty or cut. `go` and `drive` therefore write a test file of 1 MiB where the
 results go, on each host and here, before the script starts and after it ends.
 When it fails before, the script does not start. When it fails after, the results
-are copied and the run fails.
+are copied and the run fails (`failed_step` of `go` is `"disk"` when nothing else
+failed). `drive --best-effort` names the place and ends with exit code 0, as it does
+when results could not be copied. When a host does not answer the test after the
+script, the run says so, and the results of the other hosts are copied.
 
 A large file that does not fit can leave the space free, so the test at the end
 passes. Results with 0 bytes are therefore named at the end of the output, with

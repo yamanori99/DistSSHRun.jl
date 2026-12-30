@@ -159,6 +159,8 @@ echo "One-shot: ${ROOT}/scripts/with-env.sh julia --project=. -m DistSSHRun …"
 if [[ "$RUN_E2E" -eq 1 ]]; then
   export DISTSSH_SSH_E2E=1
   export DISTSSH_YES=1
+  # `/small` of child-1 (compose.yml). `test/e2e.jl` then fails when it is not there.
+  export DISTSSH_E2E_SMALL_DISK=1
   # Parent --juliaup E2E needs local juliaup (CI setup-julia alone has none).
   "${ROOT}/scripts/ensure-kit-parent-juliaup.sh"
   cd "${KIT_ROOT}"

@@ -684,7 +684,8 @@ function _go_remote_slot_shell_inner(
     write_loader = "cat > $loader_q << 'DISTSSH_INTERNAL_PROVENANCE_SLOT'\n$(_GO_SLOT_LOADER_SRC)\nDISTSSH_INTERNAL_PROVENANCE_SLOT\n"
     write_hs = "cat > $hs_q << 'DISTSSH_INTERNAL_GO_HS'\nconst __distssh_own_group = true\n$(_GO_HANDSHAKE_LOADER_SRC)\nDISTSSH_INTERNAL_GO_HS\n"
     held_q = _remote_shell_path_word(joinpath(slot_rel, DistSSHBase.LOCAL_STATE_DIR, "go.exitcode"))
-    hold_exit = "printf '%256s\\n' '' > $held_q\n"
+    hold_exit = "printf '%256s\\n' '' > $held_q || " *
+        "{ echo 'the script did not start: the file for its exit code could not be written' >&2; exit 1; }\n"
     # `<>` writes over the blanks and does not cut the file first.
     write_exit = "printf '%s\\n%s\\n' \$? $nonce_q 1<> $held_q && mv -f $held_q $exit_q"
     prov_load = " -L $loader_q -L $hs_q"
@@ -1645,8 +1646,7 @@ function _go_run!(
                 _warn_go_slot_left_running(slot.label, joinpath(batch_dir, slot.label))
             end
             _note_go_empty_results(batch_dir, slots, free)
-            isempty(unwritable) ||
-                push!(_END_NOTES, (:error, _write_problem_error(unwritable; at_end = true, copied = !any_run_fail[])))
+            disk_fail = _note_write_problems!(unwritable; copied = !any_run_fail[])
             if any_run_fail[]
                 completed = true
                 return _go_complete!(
@@ -1688,7 +1688,7 @@ function _go_run!(
                 )
             end
 
-            if !isempty(unwritable)
+            if disk_fail
                 completed = true
                 return _go_complete!(
                     GoResult(
