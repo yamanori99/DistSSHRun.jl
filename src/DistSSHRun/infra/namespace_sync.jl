@@ -94,9 +94,10 @@ function _cache_extract_main()
             rm(p; force = true, recursive = true)
         end
     end
-    mkpath(cache)
+    mkpath(parent)
+    mkpath(cache; mode = 0o700)
     stage = joinpath(parent, string(".staging-", getpid(), "-", time_ns()))
-    mkdir(stage)
+    mkdir(stage; mode = 0o700)
     try
         function take_block(io)
             buf = Vector{UInt8}(undef, 512)
