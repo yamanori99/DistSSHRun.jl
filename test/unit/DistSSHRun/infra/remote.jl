@@ -258,9 +258,17 @@ end
                 write(joinpath(leaf, "run.toml"), DistSSHRun._ship_run_leaf_stamp_toml())
                 return path
             end
+            # `find` lists a directory in the order of the disk. Try both orders.
+            order = Ref("cat")
+            bin = mkpath(joinpath(d, "bin"))
+            write(joinpath(bin, "find"), "#!/bin/sh\nPATH=/usr/bin:/bin\nfind \"\$@\" | \$FIND_ORDER\n")
+            chmod(joinpath(bin, "find"), 0o755)
             function delete_run(target, deploy = target)
                 err = IOBuffer()
-                proc = _run_sh_script(DistSSHRun._remote_delete_shell(target, deploy); stderr = err)
+                path = bin * ":" * get(ENV, "PATH", "")
+                proc = withenv("PATH" => path, "FIND_ORDER" => order[]) do
+                    _run_sh_script(DistSSHRun._remote_delete_shell(target, deploy); stderr = err)
+                end
                 return (code = proc.exitcode, err = String(take!(err)))
             end
             function refused(target, why, deploy = target)
@@ -294,7 +302,11 @@ end
             @testset "another deploy root inside" begin
                 outer = mkroot(joinpath(d, "outer"))
                 inner = mkroot(joinpath(outer, "it's \$(inner)"))
-                refused(outer, "another deploy root")
+                for by in ("sort", "sort -r")
+                    order[] = by
+                    refused(outer, "another deploy root")
+                end
+                order[] = "cat"
                 deleted(inner)
                 # The shipped project may have a directory named `ships`.
                 mkroot(joinpath(outer, "ships", "20260101T000000Z-abcd", "src"))

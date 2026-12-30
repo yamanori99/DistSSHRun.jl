@@ -290,18 +290,21 @@ function _remote_delete_refusals_sh()::String
       _own=
       _other=
       while IFS= read -r _f; do
+        # `find` has no fixed order, so the own marks can come after a foreign one.
         case "$_f" in
           '') continue ;;
           "$_deploy"/ships/*|"$_deploy"/.distssh/deploy.toml|"$_deploy"/.distsshkit/deploy.toml)
             _own=1
             continue
             ;;
+        esac
+        [ -z "$_other" ] || continue
+        case "$_f" in
           */run.toml)
             grep -q '^writer = "DistSSH' "$_f" 2>/dev/null || continue
             ;;
         esac
         _other=$_f
-        break
       done << DSK_MARKS
     $_marks
     DSK_MARKS
