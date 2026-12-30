@@ -516,7 +516,10 @@ using Pkg
                     )
                 )
                 try
-                    @test_throws ArgumentError DistSSHRun._require_manifest_for_instantiate!(ignored_ship)
+                    # The ship carries the Manifest although `.gitignore` names it.
+                    paths = DistSSHRun.DistSSHShip.pack_entry_paths(ignored_ship)
+                    @test "Manifest.toml" in paths
+                    @test DistSSHRun._require_manifest_for_instantiate!(ignored_ship) === nothing
                 finally
                     DistSSHRun._clear_active_selection!()
                 end
