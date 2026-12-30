@@ -1,3 +1,4 @@
+using Base.CoreLogging: ConsoleLogger, with_logger
 using Test
 using DistSSHRun
 
@@ -15,6 +16,28 @@ const _EMPTY_HEARTBEAT_ENV = DistSSHRun.ProcessEnv(Dict{String, String}())
                 self_exit = parsed.unsafe_master_silence_exit
             )
         end
+    end
+
+    @testset "the warning about master silence is printed once" begin
+        function said(policy)
+            return mktemp() do path, io
+                with_kit_verbosity(:verbose) do
+                    redirect_stdio(; stdout = io, stderr = io) do
+                        with_logger(ConsoleLogger(io)) do
+                            DistSSHRun.write_heartbeat_startup_summary!(policy)
+                        end
+                    end
+                end
+                flush(io)
+                return read(path, String)
+            end
+        end
+        on = DistSSHRun.resolve_drive_heartbeat_policy(
+            env = DistSSHRun.ProcessEnv(Dict("DISTSSH_HEARTBEAT_DEADLINE_SEC" => "11")),
+            self_exit = true
+        )
+        line = DistSSHRun._heartbeat_unsafe_summary_line(on.interval, on.deadline)
+        @test count(line, said(on)) == 1
     end
 
     @testset "provenance heartbeat table" begin
