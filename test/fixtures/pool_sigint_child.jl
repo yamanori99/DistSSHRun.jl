@@ -26,8 +26,7 @@ function ended(::Cint)::Cvoid
     return nothing
 end
 
-DistSSHRun._block_helper_sigint!()
-DistSSHRun._unblock_this_thread_sigint!()
+DistSSHRun._install_main_task_sigint!()
 # `@threadcall` never runs more than 4 calls at once, so this calls what is below it.
 for i in 1:SIZE
     ccall(
