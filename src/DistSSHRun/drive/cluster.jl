@@ -36,19 +36,18 @@ function _cluster_placement(
     return head_workers, hosts
 end
 
-"""
-    cluster(f, session::DistSSHSession; plan=nothing, best_effort=false)
-
-Launch workers from `session` (or `plan`), run `f(c)` with a [`Cluster`](@ref) handle, then
-tear down every worker DistSSH started on every exit path (normal return, error, Ctrl-C).
-
-User-added workers (for example `addprocs` inside `f`) stay connected; DistSSH logs a
-one-line `@warn` when teardown skips them. The launch [`LaunchReport`](@ref) is recorded
-under provenance `launch`.
-
-Does not run a driver script, collect, heartbeat, or host-status monitoring.
-Cannot nest inside an active [`drive!`](@ref) frame.
-"""
+#     cluster(f, session::DistSSHSession; plan=nothing, best_effort=false)
+#
+# Launch workers from `session` (or `plan`), run `f(c)` with a `Cluster` handle, then
+# tear down every worker DistSSH started on every exit path (normal return, error, Ctrl-C).
+#
+# User-added workers (for example `addprocs` inside `f`) stay connected; DistSSH logs a
+# one-line `@warn` when teardown skips them. The launch `LaunchReport` is recorded
+# under provenance `launch`.
+#
+# Does not run a driver script, collect, heartbeat, or host-status monitoring.
+# Cannot nest inside an active `drive!` frame.
+# jetls: expect-next=binding/unused/global -- not public yet, only tests use it
 function cluster(
         f::Function,
         session::DistSSHSession;

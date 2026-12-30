@@ -7,7 +7,6 @@ using Test
 
 const _KNOWN_RUN_EXPORTS = Set(
     (
-        :Cluster,
         :CollectResult,
         :DetachedProcess,
         :DistSSHJobResult,
@@ -38,7 +37,6 @@ const _KNOWN_RUN_EXPORTS = Set(
         :cache_remote_dir,
         :cancel!,
         :canonical_local_path,
-        :cluster,
         :collect!,
         :current_project_file,
         :detached_launch,

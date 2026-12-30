@@ -74,12 +74,6 @@ Partial worker launch is fail-closed unless you pass `best_effort=true` or CLI
 `--best-effort` ([`DriveJobOptions`](@ref) `best_effort`). That replaces legacy
 `--require-all-hosts` spellings.
 
-[`cluster`](@ref) runs `cluster(session) do c … end`: it launches workers from a
-[`DistSSHSession`](@ref) (or `plan=`), runs the block, then removes DistSSH-started
-workers on every exit path (normal return, error, Ctrl-C). User `addprocs` workers
-stay up; DistSSH logs when teardown skips them. The block's [`LaunchReport`](@ref)
-is stored under provenance `launch` ([#464](https://github.com/yamanori99/DistSSHRun.jl/issues/464)).
-
 ```@docs
 LaunchReport
 launch_report_planned
@@ -95,8 +89,6 @@ seed_mix
 worker_seed
 job_item_seed
 worker_pmap
-Cluster
-cluster
 RunJobConfig
 BoolConfigField
 StringConfigField
@@ -268,7 +260,6 @@ Filter = function (x)
         :result_content_tree_hash,         :result_ship_id,
         :WorkerPlan, :pool!, :ResourcePool, :HostInventory, :print_pool, :print_hostinfo,
         :LaunchReport, :launch_report_planned, :launch_report_joined, :launch_report_failures,
-        :Cluster, :cluster,
         :launch_report_usable, :LaunchIncompleteError, :WorkerLaunchOutcome, :HostLaunchFailure,
         :launch_rank, :SEED_SCHEME, :seed_mix, :job_item_seed,
         :RunJobConfig, :BoolConfigField, :StringConfigField, :ConfigSource,

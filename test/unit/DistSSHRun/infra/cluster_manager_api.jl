@@ -17,8 +17,6 @@ const _CLUSTER_MANAGER_EXPORTS = (
     :job_item_seed,
     :worker_pmap,
     :WorkerPlan,
-    :Cluster,
-    :cluster,
 )
 
 const _CLUSTER_MANAGER_PUBLIC_UNEXPORTED = (
@@ -80,7 +78,9 @@ const _RUN_OPTION_TABLE_KEYS = Set{Symbol}(
         @test !Base.isexported(DistSSHRun, sym)
         @test Base.ispublic(DistSSHRun, sym)
     end
-    @test fieldnames(DistSSHRun.Cluster) === (:report, :workers)
+    # Not public: the form is looked at again first.
+    @test !Base.ispublic(DistSSHRun, :cluster)
+    @test !Base.ispublic(DistSSHRun, :Cluster)
 
     @test fieldnames(DistSSHRun.WorkerPlan) === (:head_workers, :child_workers)
     @test fieldnames(DistSSHRun.HostLaunchFailure) ===

@@ -26,7 +26,7 @@ end
             try
                 ENV["DISTSSH_REMOTE_PROJECT_ROOT"] = keep
                 redirect_stdout(devnull) do
-                    cluster(session) do c
+                    DistSSHRun.cluster(session) do c
                         @test length(c.workers) == 1
                         seen = get(ENV, "DISTSSH_REMOTE_PROJECT_ROOT", "")
                         @test seen == DistSSHRun.remote_env_project_root(remote)
@@ -51,7 +51,7 @@ end
             _cluster_host!(proj)
             session = _cluster_session(proj)
             out = redirect_stdout(devnull) do
-                cluster(session) do c
+                DistSSHRun.cluster(session) do c
                     @test length(c.workers) == 2
                     @test launch_report_joined(c.report) == 2
                     return :done
@@ -75,7 +75,7 @@ end
             try
                 try
                     redirect_stdout(devnull) do
-                        cluster(session) do c
+                        DistSSHRun.cluster(session) do c
                             owned = copy(c.workers)
                             addprocs(1; topology = :master_worker)
                             user = workers()[end]
@@ -110,7 +110,7 @@ end
             caught = false
             try
                 redirect_stdout(devnull) do
-                    cluster(session) do c
+                    DistSSHRun.cluster(session) do c
                         owned = copy(c.workers)
                         throw(InterruptException())
                     end
@@ -133,7 +133,7 @@ end
             session = _cluster_session(proj; head = 1)
             try
                 redirect_stdout(devnull) do
-                    cluster(session) do c
+                    DistSSHRun.cluster(session) do c
                         prov = DistSSHRun.assemble_provenance(proj)
                         launch = prov["launch"]
                         @test launch["planned"] == launch_report_planned(c.report)
@@ -158,7 +158,7 @@ end
             foreign = workers()[end]
             try
                 @test_logs (:warn, r"skipped worker removal") redirect_stdout(devnull) do
-                    cluster(session) do c
+                    DistSSHRun.cluster(session) do c
                         return c.workers
                     end
                 end
