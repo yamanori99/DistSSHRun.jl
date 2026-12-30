@@ -296,6 +296,9 @@ function collect_drive_results!(
     dup_lock = ReentrantLock()
     guard_of = Dict(g.root => g for g in guards)
     escape_warns = String[]
+    say_left_out(host, rels) = isempty(rels) || lock(dup_lock) do
+        push!(escape_warns, DistSSHRun._git_left_out_line(host, rels))
+    end
     claimed = Dict{Tuple{String, String}, Tuple{String, String}}()
 
     DistSSHRun.map_host_jobs(hosts_u) do i, host
@@ -325,6 +328,7 @@ function collect_drive_results!(
                 host_sentinel = drive_sentinel_for_host(sentinel_name, host)
                 remote_sentinel = joinpath(remote_rd_abs, host_sentinel)
                 err_buf = IOBuffer()
+                left_out = String[]
                 try
                     remote_find_raw = try
                         pq = DistSSHRun._remote_shell_path_word(remote_rd_abs)
@@ -355,9 +359,11 @@ function collect_drive_results!(
                         rel = DistSSHRun._rel_below(remote_rd_abs, lp)
                         isempty(rel) && continue
                         startswith(rel, "..") && continue
-                        # `find -newer` still lists `.git/` when the collect root
-                        # contains the project. `drive_collect_tree` already skips it.
-                        _collect_rel_is_git(rel) && continue
+                        git = DistSSHRun._git_part_of_rel(rel)
+                        if git !== nothing
+                            push!(left_out, git)
+                            continue
+                        end
                         push!(rel_lines, rel)
                     end
 
@@ -389,16 +395,17 @@ function collect_drive_results!(
                         if isempty(uniq)
                             continue
                         end
-                        DistSSHRun._pull_tar_rels!(
+                        total_for_host += DistSSHRun._pull_tar_rels!(
                             host, remote_rd_abs, local_abs, uniq;
                             julia_bin = DistSSHRun._pull_remote_julia(host, julia),
                             place = (src, rel) -> _place_result!(guard_of[local_abs], host, src, rel),
+                            left_out = left_out,
                         )
-                        total_for_host += length(uniq)
                     end
                 catch e
                     host_err === nothing && (host_err = e)
                 finally
+                    say_left_out(host, left_out)
                     try
                         rq = DistSSHRun._remote_shell_path_word(remote_sentinel)
                         run(

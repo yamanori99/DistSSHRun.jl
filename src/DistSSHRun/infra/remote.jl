@@ -462,12 +462,6 @@ function _rel_below(root::AbstractString, path::AbstractString)::String
     return String(lstrip(chopprefix(path, sep), '/'))
 end
 
-"""True when `rel` is `.git` or a file under it."""
-function _collect_rel_is_git(rel::AbstractString)::Bool
-    r = replace(String(rel), '\\' => '/')
-    return r == ".git" || startswith(r, ".git/")
-end
-
 """
 Sentence when `collect_root` is `project_root` or an ancestor of it.
 
@@ -565,8 +559,14 @@ List all files under `remote_root` on `host` recursively via SSH `find`, returni
 Tilde roots (`~/…`) are expanded **on the remote** before `find`. Matching must
 not use local `relpath`/`abspath` against a tilde base (that expands `~` to the
 kit parent home and yields bogus `../…` relatives).
+
+Files of a git repository are not listed. Their folders are added to `left_out`.
 """
-function collect_tree_remote_files_ssh(host::AbstractString, remote_root::AbstractString)::Vector{Tuple{String, String}}
+function collect_tree_remote_files_ssh(
+        host::AbstractString,
+        remote_root::AbstractString;
+        left_out::Vector{String} = String[],
+    )::Vector{Tuple{String, String}}
     hp = String(host)
     rr = ensure_remote_abs_path(hp, remote_root)
     rr === nothing && return Tuple{String, String}[]
@@ -587,7 +587,11 @@ function collect_tree_remote_files_ssh(host::AbstractString, remote_root::Abstra
         rel = _rel_below(rr, p)
         isempty(rel) && continue
         startswith(rel, "..") && continue
-        _collect_rel_is_git(rel) && continue
+        git = _git_part_of_rel(rel)
+        if git !== nothing
+            push!(left_out, git)
+            continue
+        end
         push!(pairs, (p, rel))
     end
     return pairs

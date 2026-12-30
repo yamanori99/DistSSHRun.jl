@@ -583,6 +583,63 @@ end
                 end
             end
         end
+        @testset "a git repository stays on the host" begin
+            # A folder with HEAD and the rest is a repository without the name `.git`.
+            repository = ("HEAD" => "ref: refs/heads/main\n", "config" => "[core]\n", "objects/a" => "", "refs/a" => "")
+            function fill!(dir)
+                put(rel, text) = (mkpath(dirname(joinpath(dir, rel))); write(joinpath(dir, rel), text))
+                put("r.txt", "result")
+                put("sub/r.txt", "result")
+                put("tree/.git", "gitdir: ../sub/.git")
+                for (rel, text) in repository
+                    put("sub/.git/$rel", text)
+                    put("bare/$rel", text)
+                end
+            end
+            function check(dir, said)
+                @test read(joinpath(dir, "r.txt"), String) == "result"
+                @test read(joinpath(dir, "sub", "r.txt"), String) == "result"
+                for (root, _, files) in walkdir(dir), name in files
+                    @test !(".git" in splitpath(relpath(joinpath(root, name), dir)))
+                    @test name != "HEAD"
+                end
+                for name in ("sub/.git", "tree/.git", "bare/HEAD")
+                    @test occursin(repr(name), said)
+                end
+                Sys.which("git") === nothing && return
+                for inner in ("sub", "bare")
+                    git = `git -C $(joinpath(dir, inner)) rev-parse --git-dir`
+                    @test !success(pipeline(setenv(git, "GIT_CEILING_DIRECTORIES" => dirname(realpath(dir)), "PATH" => ENV["PATH"]); stderr = devnull))
+                end
+            end
+            two_hosts() do state, proj, out
+                there = joinpath(state, "child-1", "proj", "out")
+                said, (ok, _) = collect_after(() -> fill!(there), proj)
+                @test ok
+                check(out, said)
+            end
+            for merge in (false, true)
+                two_hosts() do state, proj, out
+                    fill!(joinpath(state, "child-1", "proj", "out"))
+                    session = DistSSHRun.DistSSHSession(project = proj, workers = ["child-1"], remote = "~/proj")
+                    said, result = _capture_stdio() do _, _
+                        DistSSHRun.collect!(session, out; merge = merge, julia = julia)
+                    end
+                    @test result.skipped == []
+                    @test result.ok
+                    check(out, said)
+                end
+            end
+            two_hosts() do state, proj, out
+                fill!(joinpath(state, "child-1", "proj", "slot"))
+                slot = joinpath(state, "slot")
+                said, copied = _capture_stdio() do _, _
+                    DistSSHRun._go_pull_slot!("child-1", joinpath(state, "child-1", "proj"), "slot", slot; julia = julia)
+                end
+                @test copied
+                check(slot, said)
+            end
+        end
         @testset "names from one host" begin
             _with_tempdir() do dir
                 names = ["a/Result.txt", "a/result.txt"]
