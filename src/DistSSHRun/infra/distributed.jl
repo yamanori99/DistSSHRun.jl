@@ -42,6 +42,17 @@ end
 
 const _OUTPUT_DIR_COMMANDS = (:go, :drive)
 
+"""What to do instead, for a `drive` that stopped before its end and is started again."""
+function _continue_drive_hint(surface::Symbol)::String
+    new_dir = _normalize_hint_surface(surface) === :cli ? "a new --output-dir" : "a new output_dir"
+    return """
+    drive starts with an empty folder, so that old results are not taken for new ones.
+    To go on after a stopped run, the script has to keep its finished parts in a folder of its own,
+    outside the results folder, and leave out the parts that are there. Then run it again with $new_dir.
+    See "Continue a stopped drive" in the documentation.
+    """
+end
+
 function _output_dir_command!(command::Symbol)::Symbol
     command in _OUTPUT_DIR_COMMANDS || throw(
         ArgumentError(
@@ -77,7 +88,9 @@ function _output_dir_refusal(
         end
         join(lines, '\n')
     end
-    return join_explained_message(head, _output_dir_hint(command, surface))
+    hint = _output_dir_hint(command, surface)
+    kind === :nonempty && command === :drive && (hint = _continue_drive_hint(surface) * hint)
+    return join_explained_message(head, hint)
 end
 
 # Parent `execute!(detached=true)` writes these into the output directory after

@@ -74,6 +74,7 @@ function drive_collect_tree(
     hosts_ok = 0
     for host in host_names
         write_both("  $host: ")
+        left_out = String[]
         try
             remote_root = DistSSHRun._remote_work_layout_path(
                 local_root, repo_root, String[String(host)];
@@ -102,7 +103,7 @@ function drive_collect_tree(
                 continue
             end
 
-            remote_files = collect_tree_remote_files_ssh(host, host_remote)
+            remote_files = collect_tree_remote_files_ssh(host, host_remote; left_out = left_out)
             if isempty(remote_files)
                 writeln_both("(remote root empty or no files found)")
                 hosts_ok += 1
@@ -112,14 +113,14 @@ function drive_collect_tree(
             julia_bin = DistSSHRun._pull_remote_julia(host, julia)
             if merge
                 copied = DistSSHRun._pull_tar_tree!(
-                    host, host_remote, local_root; julia_bin = julia_bin,
+                    host, host_remote, local_root; julia_bin = julia_bin, left_out = left_out,
                 )
                 _remember_collected!(repo_root, local_root, copied)
-                listed = String[rel for (_, rel) in remote_files]
+                listed = DistSSHRun._without_removed([rel for (_, rel) in remote_files], left_out)
                 DistSSHRun._require_arrived(
                     listed, DistSSHRun._missing_rels(local_root, listed), host, host_remote,
                 )
-                n = length(remote_files)
+                n = length(listed)
                 print_ok("✓ (synced $n remote file$(n == 1 ? "" : "s"))")
                 writeln_both("")
                 hosts_ok += 1
@@ -157,11 +158,10 @@ function drive_collect_tree(
                     continue
                 end
                 need = safe
-                DistSSHRun._pull_tar_rels!(
-                    host, host_remote, local_root, need; julia_bin = julia_bin,
+                n = DistSSHRun._pull_tar_rels!(
+                    host, host_remote, local_root, need; julia_bin = julia_bin, left_out = left_out,
                 )
-                _remember_collected!(repo_root, local_root, need)
-                n = length(need)
+                _remember_collected!(repo_root, local_root, DistSSHRun._without_removed(need, left_out))
                 print_ok("✓ ($n file$(n == 1 ? "" : "s"))")
                 writeln_both("")
                 hosts_ok += 1
@@ -172,6 +172,8 @@ function drive_collect_tree(
             print_progress_err("✗ $reason")
             writeln_both("")
             continue
+        finally
+            isempty(left_out) || print_warn("    " * DistSSHRun._git_left_out_line(host, left_out) * "\n")
         end
     end
     writeln_both("")

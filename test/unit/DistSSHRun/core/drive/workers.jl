@@ -55,6 +55,27 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             end
         end
 
+        # Where a signal can land, and what comes after it in `cancel!`. With `CANCEL_TOKEN`,
+        # Julia has its own handler.
+        isdefined(Base, :CANCEL_TOKEN) || @testset "the handler of Ctrl-C does not wait for Julia" begin
+            for (fixture, said) in (
+                    "sigint_gc_child.jl" => "InterruptException",
+                    "sigint_then_term_child.jl" => "InterruptException\natexit ran",
+                )
+                cmd = setenv(
+                    `$(_julia_exe()) --startup-file=no --project=$(_kit_root()) $(_fixture(fixture))`,
+                    _child_julia_env(Dict{String, String}()),
+                )
+                out = IOBuffer()
+                proc = run(pipeline(ignorestatus(cmd); stdout = out, stderr = devnull); wait = false)
+                ended = timedwait(() -> process_exited(proc), 120.0; pollint = 0.1)
+                ended === :ok || kill(proc, Base.SIGKILL)
+                wait(proc)
+                @test ended === :ok
+                @test occursin(said, String(take!(out)))
+            end
+        end
+
         @testset "_interrupt_drive_workers! (#371)" begin
             @test nprocs() == 1
             @test DistSSHRun._interrupt_drive_workers!() === nothing
