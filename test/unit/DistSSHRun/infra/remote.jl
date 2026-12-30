@@ -80,6 +80,12 @@ end
         if Sys.which("git") === nothing
             @test_skip "git not in PATH"
         else
+            mktempdir() do fresh
+                # A repository without a commit has no hash, in the short form too.
+                run(pipeline(`git -C $fresh init -q`; stdout = devnull, stderr = devnull))
+                @test DistSSHRun.get_local_git_hash(fresh) === nothing
+                @test DistSSHRun.get_local_git_hash(fresh; short = 8) === nothing
+            end
             run(Cmd(["git", "-C", d, "init", "-q"]))
             run(Cmd(["git", "-C", d, "config", "user.email", "test@example.com"]))
             run(Cmd(["git", "-C", d, "config", "user.name", "Test"]))
