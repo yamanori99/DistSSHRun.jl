@@ -373,7 +373,10 @@ precompiled, on every machine. `--env` does not change that.
 Results are copied as soon as the script ends. A process that the script started
 and did not wait for can still be writing then, and its file arrives cut off,
 without an error. Wait for such a process before the script ends (`wait(proc)`,
-or `run` without `wait = false`).
+or `run` without `wait = false`). `go` and `drive` do not wait for it. They warn
+and name the processes that are left. Not seen are a process that made its own
+session (`detach`, a daemon), and one that a shell left in the background on this
+machine or in a `drive`.
 
 `.git` is not shipped. After `setup ship-tree`, the remote
 `ships/<ship_id>/run.toml` (one directory above `src/`) records `ship_id` and

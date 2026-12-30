@@ -144,7 +144,7 @@ const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
         redirect_stderr(stdout)
         run(
             pipeline(
-                Cmd(["/bin/sh", "-c", $(repr(_GO_SLOT_WATCH_SH)), "distssh-go-slot-watch", string(getpid())]);
+                Cmd(["/bin/sh", "-c", $(repr(_GO_SLOT_WATCH_SH)), "$(_GO_SLOT_WATCH_NAME)", string(getpid())]);
                 stdin = stdin, stdout = devnull, stderr = devnull,
             );
             wait = false,
@@ -152,6 +152,7 @@ const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
         return nothing
     end
     __distssh_go_handshake!()
+    $(_LEFT_RUNNING_LOADER_SRC)
     """
 end
 
