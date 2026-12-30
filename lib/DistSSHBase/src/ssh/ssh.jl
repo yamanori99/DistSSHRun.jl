@@ -1857,7 +1857,9 @@ end
 
 function _git_missing_head(detail::AbstractString)::Bool
     ld = lowercase(String(detail))
-    return occursin("unknown revision", ld) || occursin("ambiguous argument 'head'", ld)
+    # The last one is the answer to `rev-parse --short` and `--verify`.
+    return occursin("unknown revision", ld) || occursin("ambiguous argument 'head'", ld) ||
+        occursin("needed a single revision", ld)
 end
 
 """Run `git -C resolved` with `args`. On success returns `(stdout, 0, stderr)`. On failure `(nothing, code, stderr)`."""
