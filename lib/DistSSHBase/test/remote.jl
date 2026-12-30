@@ -228,6 +228,53 @@ using Test
         end
     end
 
+    @testset "the ssh config decides about unknown host keys" begin
+        check(argv) = [v for (k, v) in DistSSHBase._parse_ssh_opts(argv).options if k == "stricthostkeychecking"]
+        Sys.which("ssh") === nothing || _with_tempdir() do tmp
+            dir = mkpath(joinpath(tmp, "my [ssh] files"))
+            write(joinpath(dir, "more"), "Host included\n  StrictHostKeyChecking ask\n")
+            config = joinpath(dir, "config")
+            write(
+                config,
+                """
+                Include "$(joinpath(tmp, "my *", "more"))"
+                Host says-yes
+                  StrictHostKeyChecking yes
+                Host says-ask
+                  StrictHostKeyChecking ask
+                Host says-no
+                  StrictHostKeyChecking no
+                Host with-port
+                  Port 2222
+                Match final host final-yes
+                  StrictHostKeyChecking yes
+                Match final host final-ask
+                  StrictHostKeyChecking ask
+                """,
+            )
+            for more in ("", " -q", " -o LogLevel=QUIET")
+                withenv("DISTSSH_SSH_OPTS" => "-F '$config'$more") do
+                    for host in ("says-yes", "says-ask", "says-no", "included", "final-yes", "final-ask")
+                        for named in (host, "me@$host", "$host:2200")
+                            @test isempty(check(DistSSHBase.ssh_connection_ssh_opts(named)))
+                            @test isempty(check(DistSSHBase.scp_connection_argv(named)))
+                            @test isempty(check(DistSSHBase.ssh_phase_argv(; host = named)))
+                        end
+                    end
+                    for host in ("says-nothing", "with-port", "me@says-nothing:2200")
+                        @test check(DistSSHBase.ssh_connection_ssh_opts(host)) == ["accept-new"]
+                    end
+                end
+            end
+            # The option of the user wins over the config, and `-F none` reads no config.
+            for opts in ("-F '$config' -o StrictHostKeyChecking=accept-new", "-F none")
+                withenv("DISTSSH_SSH_OPTS" => opts) do
+                    @test check(DistSSHBase.ssh_connection_ssh_opts("says-yes")) == ["accept-new"]
+                end
+            end
+        end
+    end
+
     @testset "git_work_tree" begin
         _with_tempdir() do tmp
             @test DistSSHBase.git_work_tree(tmp) === nothing

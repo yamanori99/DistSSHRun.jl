@@ -35,8 +35,10 @@ The first connection to a new host stores its key without a question
 refused. So the first contact is trusted. When that is not good enough, add the
 key to `~/.ssh/known_hosts` yourself before the first run, for example after
 comparing its fingerprint on the host (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`),
-and set `DISTSSH_SSH_OPTS="-o StrictHostKeyChecking=yes"`, which refuses unknown
-hosts.
+and set `StrictHostKeyChecking yes` for it in `~/.ssh/config`, which refuses
+unknown hosts. What your ssh config says about `StrictHostKeyChecking` is kept;
+the default above is only for hosts where it says nothing. With `ask`, an unknown
+host is refused too, because no question can be shown.
 
 `DISTSSH_SSH_OPTS` is added to the defaults and wins over them, option by
 option. The others stay: `BatchMode=yes`, `ExitOnForwardFailure=yes`, the
