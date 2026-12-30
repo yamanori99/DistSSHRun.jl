@@ -628,9 +628,83 @@ function _interrupt_ssh_phase!(
     return nothing
 end
 
+# How long a worker may take to answer at all, and to interrupt its items once it has answered.
+# The first call of a function is compiled, which takes seconds on a slow host. Not public settings.
+const _WORKER_ANSWER_S = 1.0
+const _INTERRUPT_ITEMS_S = 5.0
+
+# Runs on a worker. Its items are tasks of Distributed that call a function for another process.
+# A worker that was busy runs this after SIGINT: `wanted` is empty then, and an item that is
+# saving its state is left alone.
+const _INTERRUPT_ITEMS = """
+function (wanted)
+    isready(wanted) || return 0
+    distributed = parentmodule(typeof(wanted))
+    count = 0
+    for task in ccall(:jl_live_tasks, Any, ())::Vector{Any}
+        task isa Task && task !== current_task() && !istaskdone(task) && isdefined(task, :code) || continue
+        body = task.code
+        parentmodule(typeof(body)) === distributed || continue
+        hasfield(typeof(body), :thunk) ||
+            hasfield(typeof(body), :msg) && !(getfield(body, :msg) isa distributed.CallWaitMsg) || continue
+        schedule(task, InterruptException(); error = true)
+        count += 1
+    end
+    return count
+end
 """
-Send SIGINT to `pids`, one SSH connection per host, then wait
-[`_INTERRUPT_SETTLE_S`](@ref).
+
+"""Start `remotecall_fetch(f, pid, args...)`. The task has `nothing` when the worker ended before it answered."""
+function _ask_worker(f, pid::Int, args...)::Task
+    return @async try
+        remotecall_fetch(f, pid, args...)
+    catch e
+        e isa Union{Distributed.ProcessExitedException, RemoteException} || rethrow()
+        nothing
+    end
+end
+
+"""
+Ask the workers `pids` to interrupt their items. Returns those that need SIGINT, and the calls
+that the others still run.
+
+Julia gives SIGINT to the task that runs, or that was the last to wait. When an item waits,
+for a program or in `sleep`, that can be a task of Distributed or the heartbeat. Then the
+`catch` of the item does not run, and the worker may end. A worker whose item computes does
+not answer, and there SIGINT reaches the item. One that answers must not get SIGINT, also when
+it is slow: the call that it has just taken makes a task of Distributed the last to wait.
+"""
+function _interrupt_waiting_items(pids)
+    # Julia with task cancellation has its own way.
+    isdefined(Base, :CANCEL_TOKEN) && return (signal = Int[Int(pid) for pid in pids], calls = Task[])
+    items = Meta.parse(_INTERRUPT_ITEMS)
+    rows = map(collect(Int, pids)) do pid
+        wanted = RemoteChannel(() -> Channel{Bool}(1))
+        put!(wanted, true)
+        answer = _ask_worker(myid, pid)
+        return (; pid, wanted, answer, call = _ask_worker(Core.eval, pid, Main, Expr(:call, items, wanted)))
+    end
+    # Send all of it, so that the time to compile this side does not count.
+    yield()
+    timedwait(() -> all(row -> istaskdone(row.answer), rows), _WORKER_ANSWER_S; pollint = 0.02)
+    # Most workers are done by now. One that found no item is idle, or Distributed has changed.
+    timedwait(() -> all(row -> istaskdone(row.call) || !istaskdone(row.answer), rows), 0.5; pollint = 0.02)
+    signal = Int[]
+    calls = Task[]
+    for row in rows
+        if istaskdone(row.answer) && !(istaskdone(row.call) && fetch(row.call) === 0)
+            push!(calls, row.call)
+        else
+            take!(row.wanted)
+            push!(signal, row.pid)
+        end
+    end
+    return (; signal, calls)
+end
+
+"""
+Interrupt the items on `pids`, then wait [`_INTERRUPT_SETTLE_S`](@ref). Workers that do not
+answer [`_interrupt_waiting_items`](@ref) get SIGINT, over one SSH connection per host.
 
 Local workers and any worker whose OS pid is not known use
 `Distributed.interrupt`. SSH workers on one host share one `kill -INT`.
@@ -638,7 +712,9 @@ That ssh is bounded by [`_INTERRUPT_SSH_PHASE_S`](@ref) and capped at
 `_SSH_PHASE_CONCURRENCY` so a slow host cannot hold the rest open.
 """
 function _interrupt_workers_grouped(pids)
-    rows = [(Int(pid), _interrupt_endpoint(pid)) for pid in pids]
+    start = time()
+    asked = _interrupt_waiting_items(pids)
+    rows = [(pid, _interrupt_endpoint(pid)) for pid in asked.signal]
     groups = _group_interrupt_targets(rows)
     local_tasks = Task[]
     if !isempty(groups.local_pids)
@@ -662,6 +738,7 @@ function _interrupt_workers_grouped(pids)
     _interrupt_ssh_phase!(groups.ssh)
     isempty(local_tasks) ||
         timedwait(() -> all(istaskdone, local_tasks), 1.0; pollint = 0.05)
+    timedwait(() -> all(istaskdone, asked.calls), max(0.0, start + _INTERRUPT_ITEMS_S - time()); pollint = 0.02)
     isempty(pids) || sleep(_INTERRUPT_SETTLE_S)
     return nothing
 end

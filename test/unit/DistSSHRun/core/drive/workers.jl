@@ -102,6 +102,62 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
             @test nprocs() == 1
         end
 
+        # With `CANCEL_TOKEN`, Julia has its own way.
+        isdefined(Base, :CANCEL_TOKEN) || @testset "Ctrl-C reaches an item that waits" begin
+            waits, computes = addprocs(2; topology = :master_worker)
+            _with_tempdir() do dir
+                item(name, body) = quote
+                    try
+                        write($(joinpath(dir, name)), "started")
+                        $body
+                    catch e
+                        # A state that takes a moment to save.
+                        sleep(0.5)
+                        write($(joinpath(dir, name)), string(typeof(e)))
+                    end
+                    nothing
+                end
+                said(name) = isfile(joinpath(dir, name)) ? read(joinpath(dir, name), String) : ""
+                try
+                    # A call that waits (`remotecall`) and one inside `pmap` (`remotecall_fetch`).
+                    remote_do(Core.eval, waits, Main, item("sleep", :(sleep(100))))
+                    remotecall(Core.eval, waits, Main, item("program", :(run(`sleep 100`))))
+                    fetched = @async remotecall_fetch(Core.eval, waits, Main, item("fetch", :(sleep(100))))
+                    # `GC.safepoint` is where SIGINT arrives, and nothing here lets another task run.
+                    remotecall(
+                        Core.eval, computes, Main,
+                        item(
+                            "compute", :(
+                                let t = time_ns()
+                                    while time_ns() - t < 100 * 10^9
+                                        GC.safepoint()
+                                    end
+                                end
+                            )
+                        ),
+                    )
+                    names = ("sleep", "program", "fetch", "compute")
+                    @test timedwait(() -> all(n -> said(n) == "started", names), 60.0; pollint = 0.05) === :ok
+                    sleep(0.5)
+                    asked = DistSSHRun._interrupt_waiting_items([waits, computes])
+                    @test asked.signal == [computes]
+                    @test timedwait(() -> all(istaskdone, asked.calls), 60.0; pollint = 0.05) === :ok
+                    @test fetch(only(asked.calls)) == 3
+                    @test timedwait(() -> istaskdone(fetched), 10.0; pollint = 0.05) === :ok
+                    @test timedwait(5.0; pollint = 0.05) do
+                        return all(n -> said(n) == "InterruptException", names[1:3])
+                    end === :ok
+                    @test said("compute") == "started"
+                    # The question is still there when SIGINT ends the loop. It comes too late.
+                    interrupt([computes])
+                    @test timedwait(() -> said("compute") == "InterruptException", 10.0; pollint = 0.05) === :ok
+                    @test issubset([waits, computes], workers())
+                finally
+                    rmprocs(waits, computes; waitfor = 10)
+                end
+            end
+        end
+
         @testset "foreign worker survives owned worker teardown" begin
             addprocs(1; topology = :master_worker)
             foreign = workers()[end]

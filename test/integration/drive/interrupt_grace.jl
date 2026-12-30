@@ -107,8 +107,8 @@ end
             using Distributed
             function main()
                 pmap(1:nworkers()) do _
-                    write($(repr(ready)), "1")
                     try
+                        write($(repr(ready)), "1")
                         t0 = time()
                         while time() - t0 < 120
                             GC.safepoint()

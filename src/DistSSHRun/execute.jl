@@ -1744,7 +1744,7 @@ end
 const _SIGNAL_KILL_WAIT_S = 1.0
 
 # Fixed default for `interrupt_grace`. Not computed at runtime.
-# It covers SSH connect, `_INTERRUPT_SETTLE_S`, `_HEARTBEAT_STOP_S`,
+# It covers SSH connect, `_WORKER_ANSWER_S`, `_INTERRUPT_SETTLE_S`, `_HEARTBEAT_STOP_S`,
 # and `_RMPROCS_WAITFOR_S`, plus margin for a slow disk. A unit test
 # checks that this constant still does.
 const _INTERRUPT_GRACE_DEFAULT_S = 30.0
@@ -2610,9 +2610,11 @@ an error. The 30 second default is a constant, chosen from the internal
 stop budgets, not computed when [`cancel!`](@ref) runs.
 
 A positive value sends SIGINT once and waits that many seconds. There is
-no retry. A `drive` child runs its Ctrl-C path: one `kill -INT` per SSH
+no retry. A `drive` child runs its Ctrl-C path. It asks each worker to
+interrupt its items. Workers that do not answer within one second compute,
+and get one `kill -INT` per SSH
 host, aimed at the worker julia pid (`WorkerConfig.ospid`, the worker's
-`getpid()`), then a fixed 3 second settle, then `rmprocs`. That ssh is
+`getpid()`). Then a fixed 3 second settle, then `rmprocs`. That ssh is
 bounded by the SSH connect timeout and uses `ServerAliveInterval=5` and
 `ServerAliveCountMax=1`. A write during the settle window is best-effort
 and should be small. Checkpoint large state during the run, to a temporary
