@@ -300,12 +300,13 @@ function _write_deploy_record_via_scp!(
         parent = record_abs
         i = findlast(==('/'), parent)
         i !== nothing && (parent = parent[1:prevind(parent, i)])
+        pq_parent = _remote_shell_path_word(parent)
         proc_mk = run_ssh(
             pipeline(
                 ignorestatus(
                     _host_sync_remote_shell_cmd(
                         String(host),
-                        DistSSHShip._record_mkdir_script(parent),
+                        "mkdir -p $pq_parent && chmod 755 $pq_parent",
                     ),
                 );
                 stdout = devnull,

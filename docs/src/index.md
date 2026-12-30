@@ -54,6 +54,11 @@ cut off, the next `drive` in that project ends its workers before it starts
 its own. A job id does not take part in this, so two projects can use the same
 one.
 
+While a script runs, `go` and `drive` open a new ssh connection to each host every
+2 minutes and say when a host stops answering and when it answers again. This does not
+end the run: it goes on if the network comes back before ssh gives up (10 minutes,
+`DISTSSH_WAIT_PEER_SILENT`).
+
 `cancel!` reaps the workers tagged with the run's own job id, here and on the
 hosts listed in `kit.hosts`. `setup cleanup --job-id ID` does the same for
 that job id on the listed hosts. Nothing here ends the workers of every run on
