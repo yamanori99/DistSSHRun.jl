@@ -343,7 +343,7 @@ end
         raw = DistSSHRun.kit_job_pkill_pattern("job.1")
         safe = DistSSHRun._kit_job_pkill_regex("job.1")
         id_chars = "A-Za-z0-9._:@+-"
-        @test safe == "(^|[^$(id_chars)])[d]istsshkit-job:job\\.1([^$(id_chars)]|\$)"
+        @test safe == "(--eval=#|-L )(.*[^$(id_chars)])?[d]istsshkit-job:job\\.1([^$(id_chars)]|\$)"
         cmd = DistSSHRun._remote_tagged_pkill_sh("job.1")
         @test occursin(safe, cmd)
         @test !occursin(Regex(safe), cmd)
@@ -367,7 +367,10 @@ end
         drive(id) = "julia --worker --eval=#distsshkit-job:$(id)"
         drive_mid(id) = "$(drive(id)) --bind-to 127.0.0.1"
         go(id) = "julia -L /p/slot/distsshkit-job:$(id) -L /p/slot/x.jl job.jl"
-        go_shell(id) = "sh -c printf '%s\\n' '#distsshkit-job:$(id)' > '/p/slot/distsshkit-job:$(id)' && julia"
+        # The shell of a remote slot, as `go` sends it.
+        go_shell(id) = withenv("DISTSSH_JOB_ID" => id) do
+            "sh -c " * DistSSHRun._go_remote_slot_shell_inner("/p", "slot", "job.jl", String[], "julia", 1)
+        end
         shapes = (drive, drive_mid, go, go_shell)
         cases = (
             ("exp1", ("exp10", "exp1-b", "exp1:x", "exp1.b", "exp1+", "aexp1", "x-exp1")),
@@ -385,6 +388,12 @@ end
                 end
             end
         end
+        # A program that has the mark file open is not a process of the job.
+        re = Regex(DistSSHRun._kit_job_pkill_regex("exp1"))
+        for viewer in ("tail -f", "vim", "less", "cat")
+            @test !occursin(re, "$(viewer) /p/slot/distsshkit-job:exp1")
+        end
+        @test occursin(re, "julia --worker --eval=#distsshkit-job:q7 distsshkit-job:exp1")
         # The delimiter and the id check agree on every ASCII character.
         accepts(c) =
         try
@@ -411,11 +420,12 @@ end
             procs = Dict{String, Base.Process}()
             try
                 for id in ("$(tag)1", "$(tag)10", "$(tag)1-b", "$(tag).b", "$(tag)Ab", "$(tag)a+b")
-                    for (shape, arg) in (
-                            ("drive", "--eval=#distsshkit-job:$(id)"),
-                            ("go", "/p/slot/distsshkit-job:$(id)"),
+                    for (shape, args) in (
+                            ("drive", ["--eval=#distsshkit-job:$(id)"]),
+                            ("go", ["-L", "/p/slot/distsshkit-job:$(id)"]),
+                            ("viewer", ["-f", "/p/slot/distsshkit-job:$(id)"]),
                         )
-                        cmd = Cmd(["sh", "-c", "read -r _", "sh", arg, "tail"])
+                        cmd = Cmd(["sh", "-c", "read -r _", "sh", args..., "tail"])
                         procs["$(id) $(shape)"] = open(cmd, "w", devnull)
                     end
                 end
@@ -440,6 +450,7 @@ end
             root = joinpath(parent, "out")
             mkpath(root)
             want = string(
+                "[-]L ",
                 DistSSHRun._pkill_ere_literal(root),
                 "/.*",
                 DistSSHRun._pkill_ere_literal("go-handshake.jl"),
@@ -451,13 +462,13 @@ end
             bracket = joinpath(parent, "run[1]")
             mkpath(bracket)
             br = DistSSHRun._go_slot_pkill_patterns([bracket])[1]
-            @test startswith(br, DistSSHRun._pkill_ere_literal(bracket) * "/")
+            @test startswith(br, "[-]L " * DistSSHRun._pkill_ere_literal(bracket) * "/")
             @test occursin("\\[", br)
             loader = joinpath(root, "slot", DistSSHRun.DistSSHBase.LOCAL_STATE_DIR)
             mkpath(loader)
             exact = joinpath(loader, "go-handshake.jl")
             write(exact, "")
-            exact_pat = DistSSHRun._pkill_ere_literal(exact)
+            exact_pat = "[-]L " * DistSSHRun._pkill_ere_literal(exact)
             @test DistSSHRun._go_slot_pkill_patterns([root]) == [want, exact_pat]
         end
     end
