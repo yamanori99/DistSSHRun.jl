@@ -41,13 +41,13 @@ struct SyncResult
 end
 
 """
-Parsed drive/go worker tokens (explicit `:N` only).
+Parsed drive/go worker tokens (explicit `N*` only).
 
 Build with `DistSSHRun.parse_worker_tokens`; the keyword constructor here only
 coerces types (same convenience shape as [`DriveResult`](@ref) /
 [`PipelineResult`](@ref)), it does not re-validate cross-field consistency.
 
-Field name matches [`WorkerPlan`](@ref): a host with an explicit `:N` is
+Field name matches [`WorkerPlan`](@ref): a host with an explicit `N*` is
 `child_workers[host] = N`, same key as `WorkerPlan.child_workers`.
 """
 struct ParsedWorkerTokens
@@ -77,8 +77,8 @@ end
 """
     parse_worker_tokens(tokens) -> ParsedWorkerTokens
 
-Classify CLI-style tokens. `hostinfo` / `pool` / `setup` may omit `:N` (host list).
-go / drive placement requires `:N` except `go --repeat` (omit = uncapped).
+Classify CLI-style tokens. `hostinfo` / `pool` / `setup` may omit `N*` (host list).
+go / drive placement requires `N*` except `go --repeat` (omit = uncapped).
 """
 function parse_worker_tokens(
         tokens::AbstractVector{<:AbstractString};
@@ -117,7 +117,7 @@ function parse_worker_tokens(
     )
 end
 
-"""True when every token has an explicit worker/slot count (`:N`)."""
+"""True when every token has an explicit worker/slot count (`N*`)."""
 function worker_tokens_fully_specified(parsed::ParsedWorkerTokens)::Bool
     return isempty(parsed.child_auto)
 end
@@ -128,7 +128,7 @@ function total_worker_placement(parsed::ParsedWorkerTokens)::Int
     return parsed.head_workers + rem
 end
 
-"""Throw unless every token has `:N` (go / drive placement)."""
+"""Throw unless every token has `N*` (go / drive placement)."""
 function require_counted_placement_tokens(
         tokens::AbstractVector{<:AbstractString};
         command::Symbol,
@@ -370,7 +370,7 @@ CollectResult(ok::Bool, exit_code::Int) = CollectResult(ok, exit_code, Pair{Stri
 Settings for [`pipeline!`](@ref): worker tokens, driver run, and optional collect.
 
 Worker placement uses CLI-style tokens (`--head-workers N`, `N*user@host`).
-Listed tokens need `:N`. Set `collect=false`
+Listed tokens need `N*`. Set `collect=false`
 to skip rsync-back. Git parity is off by default; pass `skip_hash_check=false`
 (or CLI `--require-git`) to require matching remote commits.
 

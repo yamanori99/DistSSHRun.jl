@@ -53,9 +53,9 @@ function explain_hosts_file_empty(
     p = String(path)
     head = "hosts file has no hosts: $p"
     hint = if surface === :api
-        "Hint: add host lines (or host:N), or pass workers=[…] instead"
+        "Hint: add host lines (or N*host), or pass workers=[…] instead"
     else
-        "Hint: add host lines (or host:N), or pass hosts on the command line"
+        "Hint: add host lines (or N*host), or pass hosts on the command line"
     end
     return join_explained_message(head, hint)
 end
@@ -75,7 +75,7 @@ function explain_no_hosts(;
     if kind === :pool
         head = "DistSSHSession has no hosts for pool!"
         hint = if surface === :api
-            "Hint: pass workers=[\"parent:2\", …] or workers=[\"user@host\", …]"
+            "Hint: pass workers=[\"user@host\", …]"
         else
             "Hint: pass local and/or SSH hosts (see help pool)"
         end
@@ -83,7 +83,7 @@ function explain_no_hosts(;
     elseif kind === :hostinfo
         head = "DistSSHSession has no hosts for hostinfo"
         hint = if surface === :api
-            "Hint: pass workers=[\"parent\", …] or workers=[\"user@host\", …]"
+            "Hint: pass workers=[\"user@host\", …]"
         else
             "Hint: pass local and/or SSH hosts (see help hostinfo)"
         end
@@ -106,7 +106,7 @@ function explain_no_hosts(;
     return join_explained_message(head, hint)
 end
 
-"""go / drive listed a host without `:N`."""
+"""go / drive listed a host without `N*`."""
 function explain_bare_placement_tokens(
         tokens::AbstractVector{<:AbstractString};
         surface::Symbol = :cli,

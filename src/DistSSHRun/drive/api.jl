@@ -5,13 +5,13 @@
     drive!(script, workers...; kwargs...)
     drive!(script, workers::AbstractVector; kwargs...)
 
-Run a driver script on workers. Tokens match the CLI (`parent:2`, `1*user@host`).
+Run a driver script on workers. Tokens match the CLI (`2*user@host`).
 Load is the master `include`. Publish sends definitions to workers (not top-level
 work). Run is `main()` when the script defines it. Use [`go!`](@ref) when that matches the
 script.
 
 ```julia
-drive!("job.jl", "parent:2"; args=["8"])
+drive!("job.jl"; head_workers=2, args=["8"])
 drive!(session, "job.jl")  # uses `session.tokens`
 ```
 

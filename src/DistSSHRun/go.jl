@@ -116,7 +116,7 @@ function _go_merge_repeat_cap(
     return a + b
 end
 
-"""Host pool for `--repeat`: first-seen order; omit `:N` → unlimited cap."""
+"""Host pool for `--repeat`: first-seen order; omit `N*` → unlimited cap."""
 struct GoRepeatHost
     role::Symbol
     name::String
@@ -1099,7 +1099,7 @@ The manifest hash and the git snapshot are taken when `go!` starts.
 ```julia
 go!("job.jl")                          # one parent slot
 go!("job.jl"; repeat=100)              # 100 independent runs on parent
-go!("job.jl", "parent:2"; args=["8"])
+go!("job.jl"; head_slots=2, args=["8"])
 go!("job.jl", "1*user@h1", "1*user@h2"; remote="/path/to/project")
 ```
 

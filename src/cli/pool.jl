@@ -2,7 +2,7 @@
 """
 `julia -m DistSSHKit pool` — cluster cores / RAM / health (no job).
 
-  julia --project=. -m DistSSHKit pool parent host1 host2
+  julia --project=. -m DistSSHKit pool host1 host2
 
 See `--help`.
 """

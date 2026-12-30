@@ -135,7 +135,7 @@ function parse_drive_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
                 arg == "--parent" || startswith(arg, "--parent:")
             throw(
                 ArgumentError(
-                    "drive: use `parent:N` (e.g. drive parent:4 script.jl), not a `--parent` flag",
+                    "drive: use `--head-workers N` (e.g. drive --head-workers 4 script.jl), not a `--parent` flag",
                 )
             )
         elseif _mistaken_short_l_flag(arg)
@@ -225,7 +225,7 @@ function parse_drive_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
                 ),
             )
         elseif arg == "--mem-headroom" || arg == "--parent-gb" || arg == "--master-gb" || startswith(arg, "--master-gb:")
-            throw(ArgumentError("drive: worker-count sizing was removed; pass explicit parent:N / NAME:N"))
+            throw(ArgumentError("drive: worker-count sizing was removed; pass explicit --head-workers N and N*host"))
         elseif arg == "--no-log"
             enable_log = false
             i += 1

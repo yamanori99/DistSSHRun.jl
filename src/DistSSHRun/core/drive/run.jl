@@ -739,7 +739,7 @@ function _run_drive_parsed_locked!(
                         println_fatal("Git hash mismatch on $(join(mismatches, ", "))")
                         println_fatal()
                         println_fatal("Update the checkout on those hosts, or send the project and omit --require-git:")
-                        println_fatal("  julia --project=. -m DistSSHKit setup ship-tree $(join(setup_cli_host_token.(mismatches), " "))")
+                        println_fatal("  $(cli_m_project()) setup ship-tree $(join(setup_cli_host_token.(mismatches), " "))")
                         println_fatal()
                     end
                     if !isempty(unverifiable)

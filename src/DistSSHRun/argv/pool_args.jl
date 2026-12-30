@@ -22,7 +22,7 @@ function show_pool_usage(; io::IO = stdout)
         io,
         "Show cluster cores, RAM, and reachability. Does not start a job.",
         "Fail-closed: unreachable listed hosts make the command fail.",
-        "Does not recommend a worker count. Use explicit parent:N / NAME:N.",
+        "Does not recommend a worker count. Pass explicit counts to drive (--head-workers N, N*host).",
     )
     print_help_blank(io)
     print_help_section("Usage"; io = io)

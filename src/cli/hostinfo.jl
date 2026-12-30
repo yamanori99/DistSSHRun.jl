@@ -2,7 +2,7 @@
 """
 `julia -m DistSSHKit hostinfo` — per-host identity, Julia, OS, CPU, RAM.
 
-  julia --project=. -m DistSSHKit hostinfo parent host1 host2
+  julia --project=. -m DistSSHKit hostinfo host1 host2
 
 See `--help`.
 """
