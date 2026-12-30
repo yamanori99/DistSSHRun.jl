@@ -127,6 +127,7 @@ if !isdefined(@__MODULE__, :doctor_main)
             cli_println()
             return Cint(0)
         catch e
+            DistSSHRun._log_end_error(e, catch_backtrace())
             DistSSHRun._report_manifest_refusal(e) || rethrow()
             return Cint(1)
         finally
