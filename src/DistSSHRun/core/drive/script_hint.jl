@@ -103,13 +103,23 @@ function _drive_collect_publish!(
         push!(pieces, ex)
         return
     end
-    _drive_is_everywhere_macro(ex) && return
+    if _drive_is_everywhere_macro(ex)
+        # At the top level it ran before the workers joined. With a list of
+        # processes in front of the expression it cannot mean these workers.
+        body = filter(a -> !(a isa LineNumberNode), ex.args[2:end])
+        length(body) == 1 && append!(pieces, _drive_block_items(only(body)))
+        return
+    end
     loc = _drive_nested_include_line(ex, line)
     loc !== nothing && push!(warns, _drive_skipped_include_warn(loc))
     return
 end
 
-"""Worker source: defs / `using` / `import` / `include`, not top-level work.
+"""The expressions of a `begin` block one by one, so that a `using` works for the next one."""
+_drive_block_items(ex)::Vector{Any} =
+    ex isa Expr && ex.head === :block ? Any[a for a in ex.args if !(a isa LineNumberNode)] : Any[ex]
+
+"""Worker source: defs / `using` / `import` / `include`, and what is under `@everywhere`.
 
 Also returns warn lines for nested `include(...)` that publish drops.
 """
