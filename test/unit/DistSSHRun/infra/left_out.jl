@@ -101,13 +101,23 @@ end
             "local.txt" => ".git/info/exclude:1",
             "x.log" => ".git/info/exclude:2",
         ]
-        @test occursin("carries files that git ignores here: .env ($(joinpath(top, "global")):1), above.txt", said())
+        # `.env` is named once, by the other line.
+        @test occursin("carries files that git ignores here: above.txt (.gitignore:1), build/o", said())
+        secrets() = first(_capture_stdio((_, _) -> packed(DistSSHRun.warn_secret_names_sent)))
+        @test occursin("usual for passwords or private keys: .env. To keep", secrets())
+        for name in (".env.local", ".env.example", "server.PEM", "id_ed25519", "id_ed25519.pub", "id_map.jl", "keys.jl")
+            write(joinpath(root, "nested", name), "1")
+        end
+        @test packed(DistSSHRun._secret_names_sent) ==
+            [".env", "nested/.env.local", "nested/id_ed25519", "nested/server.PEM"]
+        rm.(joinpath.(root, "nested", (".env.local", "server.PEM", "id_ed25519")))
         # A tracked file is not ignored.
         quiet(`git -C $root add -f .env`)
         @test first.(packed(DistSSHRun._sent_though_git_ignores)) == ["above.txt", "build/o", "local.txt", "x.log"]
         # Named in the project, a file is not sent, so there is nothing to say.
-        write(joinpath(root, ".gitignore"), "build/\nManifest.toml\nabove.txt\nlocal.txt\n*.log\n")
+        write(joinpath(root, ".gitignore"), "build/\nManifest.toml\nabove.txt\nlocal.txt\n*.log\n.env\n")
         @test said() == ""
+        @test secrets() == ""
 
         special() = first(_capture_stdio((_, _) -> DistSSHRun.warn_special_files_left_out(root)))
         @test special() == ""

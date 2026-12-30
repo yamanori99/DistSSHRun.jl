@@ -410,6 +410,22 @@ machine or in a `drive`.
 script to read those values. A git walk from the deploy path can report
 some other repository.
 
+## Passwords, keys, and other users
+
+- The arguments of a script are in the log, and other users of a host can see them
+  in its list of processes. Pass a password or a token with `--env NAME`: only its
+  name is in the command line and in the log.
+- `setup ship-tree` names files whose names are usual for passwords or private keys
+  (`.env`, `*.pem`, `*.key`, `id_ed25519`, and others). It sends them all the same.
+  To keep one from the hosts, name it in the `.gitignore` of the project.
+- Workers and their tunnels listen on 127.0.0.1. Other users of that machine can
+  open a connection there, and the cookie of Distributed keeps them out. It is
+  random, unless the script seeds the generator and starts Distributed itself
+  before it calls `drive!`.
+- `drive` ends workers that an earlier run left, on the hosts that
+  `.distssh/launches/` in the project names. A project folder from someone else can
+  name hosts there, so look into it before you run it.
+
 ## Continue a stopped `drive`
 
 `drive` does not take up a run that stopped, and it refuses an `--output-dir` that
