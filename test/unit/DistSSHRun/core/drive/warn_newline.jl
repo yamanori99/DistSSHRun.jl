@@ -28,7 +28,7 @@ end
         _git_init_min!(proj)
         write(joinpath(proj, "README.md"), "dirty\n")
         script = joinpath(proj, "job.jl")
-        write(script, "true\n")
+        _write_driver(script, "main() = nothing\n")
         out_dir = joinpath(proj, "out")
         mkpath(out_dir)
         session = DistSSHRun.DistSSHSession(

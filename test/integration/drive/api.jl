@@ -36,6 +36,7 @@ end
         )
         saved_env = Dict(k => get(ENV, k, nothing) for k in env_keys)
         try
+            _forget_driver_main!()
             mktemp() do out_path, out_io
                 mktemp() do err_path, err_io
                     result = redirect_stdout(out_io) do
@@ -254,12 +255,13 @@ end
                     touch($(repr(marker(hook))))
                     return nothing
                 end
+                $(hook === :main ? "" : "main() = nothing")
                 """
             )
             push!(scripts, path => [hook])
         end
         bare = joinpath(proj, "bare.jl")
-        write(bare, "bare_loaded = true\n")
+        write(bare, "main() = nothing\n")
         push!(scripts, bare => Symbol[])
         prev_v = DistSSHRun.kit_verbosity()
         try
@@ -279,6 +281,35 @@ end
                 delete!(ENV, "DISTSSH_OUTPUT_DIR")
                 @test res.ok
                 @test [h for h in hooks if isfile(marker(h))] == defined
+            end
+            # Each of these is refused before a worker starts, also while the `main` of an earlier script is loaded.
+            other = joinpath(proj, "other.jl")
+            for (text, said) in (
+                    "x = 1\n" => "defines no `main()`",
+                    "if abspath(PROGRAM_FILE) == @__FILE__\n    main() = nothing\nend\n" => "defines no `main()`",
+                    "main(args) = nothing\n" => "defines `main`, but not with the arguments",
+                    "main() = nothing\ninit_output_dir!(a, b, c, d) = nothing\n" => "`init_output_dir!(args)`",
+                    "main() = nothing\nprepare_workers!(a) = nothing\n" => "`prepare_workers!()`",
+                )
+                foreach(h -> rm(marker(h); force = true), hooks)
+                write(other, text)
+                err = redirect_stdout(devnull) do
+                    redirect_stderr(devnull) do
+                        try
+                            DistSSHRun.drive!(
+                                other; head_workers = 1, project = proj, verbosity = :quiet,
+                                enable_log = false, reuse_main = true,
+                            )
+                            ""
+                        catch e
+                            sprint(showerror, e)
+                        end
+                    end
+                end
+                delete!(ENV, "DISTSSH_OUTPUT_DIR")
+                @test occursin(said, err)
+                @test !any(h -> isfile(marker(h)), hooks)
+                @test DistSSHRun.nprocs() == 1
             end
         finally
             DistSSHRun.set_kit_verbosity!(prev_v)

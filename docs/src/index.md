@@ -296,6 +296,13 @@ using DistSSHRun
 go!("job.jl")
 ```
 
+A script for `drive` defines `main()` without arguments. `drive` loads the script,
+starts the workers, and then calls `main()`. Code outside of `main()` runs before
+the workers start, on this machine only. A script without `main()` is an error.
+Two more functions are called when the script has them: `init_output_dir!(args)`
+before the workers start, and `prepare_workers!()` before `main()`. One of these
+names with other arguments is an error.
+
 ## Collect, worker env, and provenance
 
 `drive` collect after `main()` takes files that were written, moved, or copied

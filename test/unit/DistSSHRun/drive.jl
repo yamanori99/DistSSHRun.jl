@@ -1020,7 +1020,7 @@ end
             mkpath(out)
             mkpath(log)
             script = joinpath(tmp, "job.jl")
-            write(script, "")
+            _write_driver(script, "main() = nothing\n")
             msg = try
                 redirect_stdout(devnull) do
                     DistSSHRun.add_drive_workers!(
@@ -1156,7 +1156,7 @@ end
             # Do not define `main`. `integration/drive/api.jl` is the first
             # in-process driver include and rejects a later overwrite warning.
             script = joinpath(proj, "job.jl")
-            write(script, "# driver include only\n")
+            _write_driver(script, "main() = nothing\n")
             out = joinpath(proj, "batch-out")
             mkpath(out)
             session = DistSSHRun.DistSSHSession(
@@ -1283,7 +1283,7 @@ end
                 )
                 script = joinpath(app, "job.jl")
                 marker = joinpath(root, "RAN")
-                write(script, "write($(repr(marker)), \"yes\")\n")
+                _write_driver(script, "write($(repr(marker)), \"yes\")\nmain() = nothing\n")
                 result = redirect_stdout(devnull) do
                     mktemp() do err_path, err_io
                         inner = redirect_stderr(err_io) do
@@ -1317,7 +1317,7 @@ end
         _with_tempdir() do proj
             _write_host_project!(proj, "RunIdProv")
             script = joinpath(proj, "job.jl")
-            write(script, "1\n")
+            _write_driver(script, "main() = nothing\n")
             rid = "20260101T000000Z-aaaaaa"
             parent = DistSSHRun.run_identity(proj)
             digests = Any[
@@ -1387,7 +1387,7 @@ end
                 workers = String["1*host1"],
             )
             script = joinpath(proj, "job.jl")
-            write(script, "1\n")
+            _write_driver(script, "main() = nothing\n")
             err_both = try
                 DistSSHRun.drive_parsed_from_session(
                     session,
