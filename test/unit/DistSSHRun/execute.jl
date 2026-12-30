@@ -167,7 +167,7 @@ end
             @test DistSSHRun.kit_pid_file_running(d) === false
             me = getpid()
             write(joinpath(d, "kit.pid"), string(me, '\n'))
-            @test DistSSHRun.kit_pid_file_running(d) === true
+            @test_throws "cannot tell whether process $(me) belongs to this run" DistSSHRun.kit_pid_file_running(d)
             st = DistSSHRun.process_start_key(me)
             if st !== nothing
                 write(joinpath(d, "kit.pid"), string(me, '\n', st, '\n'))
@@ -1596,6 +1596,27 @@ end
             @test r.failed_step == "collect"
             @test r.exit_code == 7
             @test r.kind === :go
+        end
+    end
+
+    @testset "cancel! leaves a process alone that it cannot identify" begin
+        _with_tempdir() do d
+            other = run(ignorestatus(`sleep 60`); wait = false)
+            try
+                write(joinpath(d, "kit.pid"), "$(getpid(other))\n")
+                @test_throws "Nothing was stopped" DistSSHRun.cancel!(d; interrupt_grace = 0, grace = 1)
+                @test process_running(other)
+                write(joinpath(d, "kit.pid"), "$(getpid(other))\nanother start\n")
+                r = DistSSHRun.cancel!(d; interrupt_grace = 0, grace = 1)
+                @test r.stop === nothing
+                @test process_running(other)
+            finally
+                kill(other)
+                wait(other)
+            end
+            # A process that is gone needs no comparison.
+            write(joinpath(d, "kit.pid"), "$(2^22 + 1)\n")
+            @test !DistSSHRun.kit_pid_file_running(d)
         end
     end
 
