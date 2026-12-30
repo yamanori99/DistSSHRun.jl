@@ -396,6 +396,17 @@ end
 const _MAIN_SIGINT_ACCEPT_S = 2.0
 
 """
+Whether `task` waits for the end of the task that owns `done`. Julia 1.13 and 1.14 keep the
+queue of the wait in the waiting task. Julia 1.15 keeps an entry that names what it waits for.
+"""
+function _waits_for_end(task::Task, done::Base.ThreadSynchronizer)::Bool
+    hasfield(Task, :waiting_on) || return task.queue === done.waitq
+    entry = getfield(task, :waiting_on, :acquire)
+    entry === nothing && return false
+    return any(slot -> slot.owner === done, getglobal(Base, :slots)(entry))
+end
+
+"""
 End the wait for items that never come, after `pmap` or `asyncmap` in `main`
 got Ctrl-C.
 
@@ -407,12 +418,10 @@ to reach the channel, so this reads the task that `main` waits for. Only that
 `fetch` waits for an item task while the channel is open: a normal end closes it first.
 """
 function _close_interrupted_asyncmap!(main::Task)::Bool
-    waiting_in = main.queue
-    waiting_in === nothing && return false
     for t in ccall(:jl_live_tasks, Any, ())::Vector{Any}
         t isa Task && !istaskdone(t) || continue
         done = t.donenotify
-        done isa Base.ThreadSynchronizer && done.waitq === waiting_in || continue
+        done isa Base.ThreadSynchronizer && _waits_for_end(main, done) || continue
         body = t.code
         parentmodule(typeof(body)) === Base && hasfield(typeof(body), :chnl) || return false
         chnl = getfield(body, :chnl)
