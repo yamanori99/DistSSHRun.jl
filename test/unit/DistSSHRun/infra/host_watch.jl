@@ -17,7 +17,7 @@ using Test
                 @test isempty(DistSSHRun._hosts_not_answering(["one", "two"]))
                 write(down("two"), "")
                 @test DistSSHRun._hosts_not_answering(["one", "two"]) == ["two"]
-                said, value = _capture_stdio() do _, _
+                said, value = _capture_stderr() do
                     DistSSHRun._with_host_watch(["one", "two", "two"]) do
                         sleep(6)
                         rm(down("two"))

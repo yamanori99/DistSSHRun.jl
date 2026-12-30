@@ -156,6 +156,15 @@ if !isdefined(@__MODULE__, :_run_kit_setup)
         end
     end
 
+    # Like `_capture_stdio`, for stderr: what it got, and the value of `f`.
+    function _capture_stderr(f::Function)
+        return mktemp() do path, io
+            value = redirect_stderr(f, io)
+            flush(io)
+            return read(path, String), value
+        end
+    end
+
     function with_kit_noninteractive(f::Function, flag::Bool)
         prev = DistSSHRun.kit_noninteractive()
         DistSSHRun.set_kit_noninteractive!(flag)
