@@ -82,17 +82,19 @@ function cluster(
                                     cleanup_stale_workers!(project_root)
                                     launch = _begin_drive_launch!(project_root, planned_ssh)
                                     try
-                                        _, report = add_drive_workers!(
-                                            hosts,
-                                            head_workers,
-                                            nothing,
-                                            nothing,
-                                            proj_dir,
-                                            nothing,
-                                            project_root;
-                                            bind_overrides = bind_map,
-                                        )
                                         drive_atexit_cleanup = register_worker_cleanup!(launch)
+                                        _, report = _drive_cancellable() do
+                                            return add_drive_workers!(
+                                                hosts,
+                                                head_workers,
+                                                nothing,
+                                                nothing,
+                                                proj_dir,
+                                                nothing,
+                                                project_root;
+                                                bind_overrides = bind_map,
+                                            )
+                                        end
                                         DistSSHRun.capture_worker_provenance!()
                                         enforce_launch_contract!(report; best_effort)
                                         wait_for_worker_connections!(; ssh = !isempty(hosts))

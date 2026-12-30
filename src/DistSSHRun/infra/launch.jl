@@ -650,6 +650,7 @@ function _precompile_worker_project!(wid::Int, project::AbstractString)::Bool
         remotecall_wait(Core.eval, wid, Main, _WORKER_PKG_PRECOMPILE_EXPR)
         return true
     catch e
+        _interruptish(e) && rethrow()
         _warn_worker_project_precompile!(wid, p, "precompile failed"; err = e)
         return false
     end

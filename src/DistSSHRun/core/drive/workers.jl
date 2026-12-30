@@ -249,6 +249,7 @@ function add_drive_workers!(
                 end
             catch e
                 DistSSHRun._drive_host_span!(DistSSHRun.PARENT_HOST_NAME, "workers", :fail)
+                DistSSHRun._interruptish(e) && rethrow()
                 print_progress_err("✗ ($e)")
                 writeln_both("")
                 push!(
@@ -449,6 +450,8 @@ function add_drive_workers!(
                     push!(successful_hosts, host_name)
                     host_ok = true
                 catch e
+                    # Ctrl-C ends the drive. It is not a host that failed.
+                    DistSSHRun._interruptish(e) && rethrow()
                     print_progress_err("✗")
                     writeln_both("")
                     if e isa CompositeException
