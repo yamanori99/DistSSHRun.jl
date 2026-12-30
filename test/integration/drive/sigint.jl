@@ -75,6 +75,39 @@ end
     end
 end
 
+# The workers start one by one. Ctrl-C there is not a worker that failed to start.
+@testset "drive SIGINT while the workers start" begin
+    _mktemp_host() do proj
+        _write_host_project!(proj, "DriveSigintStart")
+        write(joinpath(proj, "job.jl"), "main() = println(\"main ran\")\n")
+        cmd = _kit_drive_cmd(; script = joinpath(proj, "job.jl"), host_root = proj, head_workers = 8)
+        out = joinpath(proj, "out.txt")
+        proc = run(pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = out); wait = false)
+        # The checks of the project come first. Base drops a Ctrl-C that arrives while Pkg
+        # removes a temporary folder there, so wait for the first worker process.
+        pid = getpid(proc)
+        begun = timedwait(300.0; pollint = 0.05) do
+            return success(`pgrep -P $pid -f -- --worker`) || !process_running(proc)
+        end
+        @test begun === :ok && process_running(proc)
+        kill(proc, Base.SIGINT)
+        stopped = timedwait(() -> !process_running(proc), 60.0; pollint = 0.25)
+        stopped === :ok || kill(proc, Base.SIGKILL)
+        wait(proc)
+        combined = read(out, String)
+        proc.exitcode == 130 || println(stderr, combined)
+        @test stopped === :ok
+        @test proc.exitcode == 130
+        @test occursin("Interrupted. Cleaning up workers...", combined)
+        @test !occursin("Launch incomplete", combined)
+        @test !occursin("main ran", combined)
+        _assert_no_leaked_processes(
+            _leak_guard_tag("integration/drive/sigint.jl");
+            label = "SIGINT while the workers start",
+        )
+    end
+end
+
 # `pmap` is still handing out items here. Base then waits for the running items
 # before `main` sees the interrupt. Items of 120 s have to be interrupted. Items of
 # 0.5 s end normally, and Base then waits for a next item that never comes.
