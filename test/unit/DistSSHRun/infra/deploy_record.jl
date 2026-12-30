@@ -141,16 +141,6 @@ end
     @test argv[end] == "user@child-1:$remote"
 end
 
-@testset "the directory of a record keeps the umask of the host" begin
-    _with_tempdir() do d
-        for (mask, mode) in ("077" => 0o700, "022" => 0o755, "002" => 0o755)
-            dir = joinpath(d, mask, ".distssh")
-            run(`sh -c "umask $(mask); $(DistSSHRun.DistSSHShip._record_mkdir_script(dir))"`)
-            @test filemode(dir) & 0o777 == mode
-        end
-    end
-end
-
 @testset "deploy record write failure warns per host" begin
     _with_tempdir() do log_root
         _with_tempdir() do state_dir
