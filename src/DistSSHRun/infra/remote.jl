@@ -244,12 +244,13 @@ end
 """
 Run `cmds` with at most `ntasks` in flight. After `seconds`, SIGKILL every
 local process this started, including ones that were still queued, and wait
-until those tasks finish.
+until those tasks finish. `outs` gets what each one printed.
 """
 function _run_cmds_bounded!(
         cmds::AbstractVector{Cmd},
         seconds::Real;
         ntasks::Integer = _SSH_PHASE_CONCURRENCY,
+        outs::Union{Nothing, Vector{IOBuffer}} = nothing,
     )::Vector{_CmdRun}
     n = length(cmds)
     runs = [_CmdRun() for _ in 1:n]
@@ -270,7 +271,8 @@ function _run_cmds_bounded!(
                 end
                 try
                     stop[] && return
-                    proc = run(pipeline(cmds[i]; stdout = devnull, stderr = devnull); wait = false)
+                    out = outs === nothing ? devnull : outs[i]
+                    proc = run(pipeline(cmds[i]; stdout = out, stderr = devnull); wait = false)
                     runs[i].proc = proc
                     if stop[] && process_running(proc)
                         kill(proc, Base.SIGKILL)
@@ -303,11 +305,12 @@ function _run_cmds_bounded!(
     return runs
 end
 
-"""Run one remote command per host. `seconds` is the wall-clock deadline."""
+"""Run one remote command per host. `seconds` is the wall-clock deadline. `outs` gets what each host printed."""
 function _run_ssh_hosts!(
         host_cmds::AbstractVector{<:Pair{<:AbstractString, <:AbstractString}},
         seconds::Real;
         ntasks::Integer = _SSH_PHASE_CONCURRENCY,
+        outs::Union{Nothing, Vector{IOBuffer}} = nothing,
     )::Vector{_SSHHostResult}
     n = length(host_cmds)
     hosts = Vector{String}(undef, n)
@@ -335,7 +338,10 @@ function _run_ssh_hosts!(
         end
     end
     if !isempty(pending_cmds)
-        batch_runs = _run_cmds_bounded!(pending_cmds, seconds; ntasks = ntasks)
+        batch_runs = _run_cmds_bounded!(
+            pending_cmds, seconds;
+            ntasks = ntasks, outs = outs === nothing ? nothing : outs[pending_idx],
+        )
         for (j, i) in enumerate(pending_idx)
             runs[i] = batch_runs[j]
         end

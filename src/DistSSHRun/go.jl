@@ -729,7 +729,7 @@ function _go_run_remote_slot!(
     # Not when a Ctrl-C came while the lines above asked the host for its Julia.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     push!(stop.remote, String(host) => tag)
-    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop, forward_env = _forward_env_pairs())
+    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop, forward_env = _forward_env_pairs(), tag = tag)
     # `_go_stop_slots!` clears the host.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     out = isfile(log_path) ? read(log_path, String) : ""
@@ -1447,7 +1447,7 @@ function _go_run!(
             end
             stop = _GoSlotStop()
             try
-                _with_host_watch(child_hosts) do
+                _with_host_watch(child_hosts; watched = () -> _go_watched_processes(stop)) do
                     _drive_cancellable() do
                         @sync for i in 1:n_slots
                             let i = i

@@ -475,8 +475,22 @@ mutable struct _GoSlotStop
     stopping::Bool
     procs::Vector{Base.Process}
     remote::Vector{Pair{String, String}}
+    # The `ssh` of each remote slot that runs now, by its tag.
+    ssh::Dict{String, Base.Process}
 end
-_GoSlotStop() = _GoSlotStop(false, Base.Process[], Pair{String, String}[])
+_GoSlotStop() = _GoSlotStop(false, Base.Process[], Pair{String, String}[], Dict{String, Base.Process}())
+
+"""The remote slots that `go` waits for now, for [`_with_host_watch`](@ref)."""
+function _go_watched_processes(stop::_GoSlotStop)::Vector{_WatchedProcess}
+    return _WatchedProcess[
+        _WatchedProcess(
+            host, "A slot", tag, nothing,
+            () -> haskey(stop.ssh, tag),
+            # SIGKILL: it can hang. The exit file then says how the slot ended.
+            () -> haskey(stop.ssh, tag) && kill(stop.ssh[tag], Base.SIGKILL),
+        ) for (host, tag) in stop.remote if haskey(stop.ssh, tag)
+    ]
+end
 
 function run_go_slot_with_handshake(
         cmd::Cmd,
@@ -484,11 +498,13 @@ function run_go_slot_with_handshake(
         log_path::AbstractString;
         stop::_GoSlotStop = _GoSlotStop(),
         forward_env::Vector{Pair{String, String}} = Pair{String, String}[],
+        tag::Union{Nothing, String} = nothing,
     )
     log_io = open(String(log_path), "w")
     return try
         proc = open(ignorestatus(cmd); write = true, read = true)
         push!(stop.procs, proc)
+        tag === nothing || (stop.ssh[tag] = proc)
         try
             stop.stopping && kill(proc)
             try
@@ -515,6 +531,7 @@ function run_go_slot_with_handshake(
             # EOF for the watcher of a slot on this machine.
             close(proc.in)
             filter!(p -> p !== proc, stop.procs)
+            tag === nothing || delete!(stop.ssh, tag)
         end
     finally
         close(log_io)
