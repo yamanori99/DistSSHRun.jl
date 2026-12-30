@@ -95,6 +95,28 @@ using Test
             end
         end
 
+        @testset "names that are not ASCII" begin
+            _with_tempdir() do tmp
+                write(joinpath(tmp, "Project.toml"), "name = \"App\"\n")
+                write(joinpath(tmp, ".gitignore"), "/出力/\n")
+                mkpath(joinpath(tmp, "結果"))
+                write(joinpath(tmp, "結果", "図.txt"), "x\n")
+                mkpath(joinpath(tmp, "出力"))
+                write(joinpath(tmp, "出力", "a.txt"), "x\n")
+                nested = mkpath(joinpath(tmp, "別の版"))
+                write(joinpath(nested, "a.jl"), "a = 1\n")
+                for dir in (tmp, nested)
+                    run(pipeline(`git -C $dir init -q`; stdout = devnull, stderr = devnull))
+                    _ident!(dir)
+                end
+                _commit!(nested, "nested")
+                listed = DistSSHRun._git_send_list(tmp, DistSSHRun.resolve_pkg_env(tmp))
+                @test "結果/図.txt" in listed
+                @test "別の版/a.jl" in listed
+                @test !any(startswith("出力"), listed)
+            end
+        end
+
         @testset "a later pattern ignores the directory again" begin
             _with_tempdir() do tmp
                 write(joinpath(tmp, "Project.toml"), "name = \"App\"\n")

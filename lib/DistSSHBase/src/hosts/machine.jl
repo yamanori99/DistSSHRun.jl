@@ -70,7 +70,7 @@ function _split_ssh_port(dest::AbstractString)::Tuple{String, Union{Nothing, Int
     port_sep = findlast(':', d)
     port_sep === nothing &&
         throw(ArgumentError("$(repr(dest)): SSH port separator missing"))
-    host_with_port = d[1:(port_sep - 1)]
+    host_with_port = d[1:prevind(d, port_sep)]
     validate_ssh_host(host_with_port; shown = dest)
     return host_with_port, port
 end
@@ -91,7 +91,7 @@ function parse_machine_token(spec::AbstractString)::MachinePlacement
     workers = 1
     rest = s
     if star !== nothing
-        count_str = s[1:(star - 1)]
+        count_str = s[1:prevind(s, star)]
         rest = s[(star + 1):end]
         isempty(count_str) &&
             throw(ArgumentError("$(repr(spec)): missing worker count before `*`"))

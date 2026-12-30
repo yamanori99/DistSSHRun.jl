@@ -115,6 +115,10 @@ function drive_collect_tree(
                     host, host_remote, local_root; julia_bin = julia_bin,
                 )
                 _remember_collected!(repo_root, local_root, copied)
+                listed = String[rel for (_, rel) in remote_files]
+                DistSSHRun._require_arrived(
+                    listed, DistSSHRun._missing_rels(local_root, listed), host, host_remote,
+                )
                 n = length(remote_files)
                 print_ok("✓ (synced $n remote file$(n == 1 ? "" : "s"))")
                 writeln_both("")

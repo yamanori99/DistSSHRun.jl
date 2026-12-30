@@ -199,4 +199,11 @@ using Test
             @test_throws ArgumentError DistSSHBase.read_toml_host_bind_overrides(bad)
         end
     end
+
+    @testset "names that are not ASCII" begin
+        @test DistSSHBase._ssh_hostpart_strip_remote_path("計算機:/a") == "計算機"
+        @test DistSSHBase._ssh_hostpart_for_ipv6_check("計算機:22") == "計算機"
+        @test DistSSHBase._ssh_host_label("me@計算機:a") == "計算機"
+        @test_throws ArgumentError DistSSHBase.parse_machine_token("四*host")
+    end
 end

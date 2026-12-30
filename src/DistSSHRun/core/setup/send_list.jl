@@ -245,10 +245,34 @@ function _extract_remote_tar!(
     return nothing
 end
 
+"""Those of `rels` that are not in the folder `dir`."""
+function _missing_rels(dir::AbstractString, rels::AbstractVector{<:AbstractString})::Vector{String}
+    return String[rel for rel in rels if !ispath(joinpath(dir, rel)) && !islink(joinpath(dir, rel))]
+end
+
+"""Throw when files that `host` listed did not arrive. A count of listed files alone would say that all is well."""
+function _require_arrived(
+        rels::AbstractVector{<:AbstractString},
+        missing_rels::Vector{String},
+        host::AbstractString,
+        remote_dir::AbstractString,
+    )
+    isempty(missing_rels) && return nothing
+    most = 5
+    shown = join((repr(rel) for rel in first(missing_rels, most)), ", ")::String
+    more = length(missing_rels) > most ? ", and $(length(missing_rels) - most) more" : ""
+    throw(
+        ArgumentError(
+            "$(length(missing_rels)) of $(length(rels)) file(s) listed in $remote_dir on $host did not arrive: $shown$more",
+        ),
+    )
+end
+
 """Copy `rels` from a remote tree. The archive contains those paths only.
 
 Extract lands in an empty directory. Remote mtimes are not kept. Modes are
-`0644`, or `0755` when the remote file is executable.
+`0644`, or `0755` when the remote file is executable. Throws when one of `rels`
+did not arrive, after the others are copied.
 """
 function _pull_tar_rels!(
         host::AbstractString,
@@ -270,6 +294,7 @@ function _pull_tar_rels!(
         )
         _refuse_one_file_names(String.(rels), host, local_root)
         _copy_pulled_rels!(tmp, local_root, rels; place = place)
+        _require_arrived(rels, _missing_rels(tmp, rels), host, remote_dir)
     finally
         rm(tmp; force = true, recursive = true)
     end
@@ -460,7 +485,7 @@ function _git_check_ignore_records(
     return mktemp() do path, io
         for rel in rels
             r = replace(String(rel), '\\' => '/')
-            endswith(r, "/") && (r = r[1:(end - 1)])
+            r = String(chopsuffix(r, "/"))
             isempty(r) && continue
             write(io, r)
             write(io, UInt8(0))
@@ -560,7 +585,7 @@ function _ancestor_gitignore_probes(send_dir::AbstractString)::Vector{String}
             ["--others", "--ignored", "--directory", "--exclude-per-directory=.gitignore"],
         )
         r = replace(String(rel), '\\' => '/')
-        endswith(r, "/") && (r = r[1:(end - 1)])
+        r = String(chopsuffix(r, "/"))
         isempty(r) && continue
         push!(probes, r)
     end
@@ -740,7 +765,7 @@ function _git_worktree_file_list!(
             dir,
             ["--cached", "--others", "--exclude-per-directory=.gitignore"],
         )
-        bare = endswith(rel, "/") ? rel[1:(end - 1)] : rel
+        bare = String(chopsuffix(rel, "/"))
         if endswith(rel, "/") || bare in subs
             bare in subs && _ensure_gitlink_resolved!(dir, bare)
             _git_worktree_file_list!(out, joinpath(dir, bare), _join_send_rel(prefix, bare), seen)

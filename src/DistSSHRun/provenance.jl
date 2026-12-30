@@ -523,7 +523,7 @@ function _provenance_token(host::AbstractString)::String
     h = String(host)
     for prefix in ("child:", "parent:")
         if startswith(h, prefix)
-            return String(strip(h[(length(prefix) + 1):end]))
+            return String(strip(chopprefix(h, prefix)))
         end
     end
     return h

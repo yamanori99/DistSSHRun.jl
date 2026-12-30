@@ -371,9 +371,10 @@ function _linux_proc_stat_diag(pid::Integer)::Union{Nothing, String}
     catch
         return nothing
     end
+    i = findfirst('(', line)
     j = findfirst(')', line)
-    j === nothing && return nothing
-    comm = strip(line[2:(j - 1)])
+    (i === nothing || j === nothing || j < i) && return nothing
+    comm = strip(line[(i + 1):prevind(line, j)])
     rest = split(strip(line[(j + 1):end]))
     length(rest) < 2 && return nothing
     return string("state=", rest[1], " ppid=", rest[2], " comm=", comm)

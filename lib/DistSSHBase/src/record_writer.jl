@@ -31,7 +31,7 @@ function parse_record_writer(writer::AbstractString)::Union{Nothing, Tuple{Strin
     isempty(t) && return nothing
     i = findfirst(isspace, t)
     i === nothing && return nothing
-    pkg = strip(t[1:(i - 1)])
+    pkg = strip(t[1:prevind(t, i)])
     isempty(pkg) && return nothing
     rest = _record_writer_version_rest(t[i:end])
     rest === nothing && return nothing
