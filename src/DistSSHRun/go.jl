@@ -8,7 +8,8 @@ struct GoSlot
 end
 
 """Outcome of [`go!`](@ref). On failure, `failed_step` is `"sync"`, `"run"`,
-`"collect"`, or `"code"` (this project changed during a run that also had head slots).
+`"collect"`, `"code"` (this project changed during a run that also had head slots),
+or `"disk"` (a disk was full when the slots ended).
 
 `run_dir` is this run's `DISTSSH_RUN_DIR` when one is active.
 Read it with [`result_run_dir`](@ref). [`result_provenance`](@ref) reads
@@ -1015,6 +1016,28 @@ function _go_print_run_header!(
     return nothing
 end
 
+"""Name the empty results in the slot directories. Files of `go` itself do not count."""
+function _note_go_empty_results(
+        batch_dir::AbstractString, slots::Vector{GoSlot}, free::Dict{String, Int},
+    )
+    empty_names = String[]
+    total = 0
+    for slot in slots
+        slot_dir = joinpath(batch_dir, slot.label)
+        for (dir, dirs, files) in walkdir(slot_dir; onerror = _ -> nothing)
+            filter!(!=(DistSSHBase.LOCAL_STATE_DIR), dirs)
+            for name in files
+                dir == slot_dir && name in ("julia.stdout.log", "go.exitcode") && continue
+                path = joinpath(dir, name)
+                islink(path) && continue
+                total += 1
+                filesize(path) == 0 && push!(empty_names, relpath(path, batch_dir))
+            end
+        end
+    end
+    return _note_empty_results(empty_names, total, free)
+end
+
 """How this project differs from the ship now, at the end of a run, or `nothing`."""
 function _go_code_change(proj::AbstractString, batch_dir::AbstractString)::Union{Nothing, String}
     return try
@@ -1062,6 +1085,7 @@ function _go_complete!(
     progress_done!(; ok = progress_ok, footer = footer)
     _print_go_slot_stdout_after_progress!(batch_dir)
     _maybe_print_kit_progress_phases(batch_dir)
+    _print_end_notes!()
     code_failed && print_err(_go_code_changed_error(something(changed, "")) * "\n"; io = stderr)
     close_log_file()
     _set_kit_progress_sidecar!(nothing)
@@ -1433,6 +1457,10 @@ function _go_run!(
             )
             verify_go_hosts_shipped_trees!(child_hosts, run_rr, julia)
             verify_go_hosts_env!(child_hosts, proj, remote_argv ? nothing : script_path)
+            result_places = Tuple{Union{Nothing, String}, String}[(h, run_rr) for h in child_hosts]
+            push!(result_places, (nothing, String(batch_dir)))
+            unwritable = _write_problems(result_places; at_end = false)
+            isempty(unwritable) || throw(ErrorException(_write_problem_error(unwritable; at_end = false)))
 
             n_slots > 0 && _kit_progress_mark!("run")
             slot_run_ok = fill(false, n_slots)
@@ -1546,6 +1574,16 @@ function _go_run!(
             end
 
             n_slots > 0 && _kit_progress_mark!("collect")
+            # Before the copy, which needs space here too.
+            result_places = Tuple{Union{Nothing, String}, String}[(nothing, String(batch_dir))]
+            for slot in slots
+                slot.kind === :child || continue
+                slot_dir = joinpath(batch_dir, slot.label)
+                slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
+                push!(result_places, (slot.host::String, _posix_join(run_rr, slot_rel)))
+            end
+            free = Dict{String, Int}()
+            unwritable = _write_problems(result_places; at_end = true, free = free)
             slot_collect_ok = fill(false, n_slots)
             if !skip_collect
                 collect_idx = Int[
@@ -1598,6 +1636,9 @@ function _go_run!(
             for slot in slots
                 _warn_go_slot_left_running(slot.label, joinpath(batch_dir, slot.label))
             end
+            _note_go_empty_results(batch_dir, slots, free)
+            isempty(unwritable) ||
+                push!(_END_NOTES, (:error, _write_problem_error(unwritable; at_end = true)))
             if any_run_fail[]
                 completed = true
                 return _go_complete!(
@@ -1629,6 +1670,27 @@ function _go_run!(
                         script_path,
                         batch_dir;
                         failed_step = "collect",
+                    ),
+                    batch_dir,
+                    release_lock,
+                    false,
+                    proj,
+                    anchor,
+                    place,
+                )
+            end
+
+            if !isempty(unwritable)
+                completed = true
+                return _go_complete!(
+                    GoResult(
+                        false,
+                        sync_result,
+                        last_run[],
+                        last_collect[],
+                        script_path,
+                        batch_dir;
+                        failed_step = "disk",
                     ),
                     batch_dir,
                     release_lock,

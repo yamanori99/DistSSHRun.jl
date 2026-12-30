@@ -1268,8 +1268,22 @@ using Dates
                 exec cp "\${src#child-1:}" "\$dest"
                 """,
             )
+            # The disk is full as long as this file is there.
+            dd = joinpath(bindir, "dd")
+            write(
+                dd,
+                """
+                #!/bin/sh
+                if [ -f '$bindir/full' ]; then
+                  echo "dd: f: No space left on device" >&2
+                  exit 1
+                fi
+                PATH=/bin:/usr/bin exec dd "\$@"
+                """,
+            )
             chmod(ssh, 0o755)
             chmod(scp, 0o755)
+            chmod(dd, 0o755)
             return bindir
         end
 
@@ -1503,6 +1517,34 @@ using Dates
                 @test r.err == ""
                 @test r.printed == "2500\n"
             end
+
+            # The disk fills up while the script runs. Julia does not tell the script.
+            full = joinpath(state, "bin", "full")
+            write(
+                joinpath(mine, "job.jl"),
+                """
+                out = ENV["DISTSSH_OUTPUT_DIR"]
+                write(joinpath(out, "good.txt"), "data")
+                write(joinpath(out, "empty.txt"), "")
+                write($(repr(full)), "")
+                println("mine")
+                """,
+            )
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == "failed: disk"
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test occursin("child-1:", r.said)
+            @test occursin("No space left on device", r.said)
+            @test occursin("1 of 2 result file(s) are empty (0 bytes): child-1/empty.txt", r.said)
+            # What was there is copied.
+            @test r.printed == "mine\n"
+
+            # Still full: the next run does not start.
+            r = go_on_child(mine, remote, state)
+            @test occursin("results cannot be written, so the script did not start", r.err)
+            @test !r.slot
+            rm(full)
             write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
 
             # `--ship-id` of a ship that the record does not describe: it runs and says

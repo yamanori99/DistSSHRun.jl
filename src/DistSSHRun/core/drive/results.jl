@@ -75,7 +75,30 @@ function place_drive_sentinels!(
             end
         end
     end
-    return sentinel_name
+    places = _drive_result_places(unique(successful_hosts), collect_roots_sentinel, repo_ra)
+    problems = DistSSHRun._write_problems(places; at_end = false)
+    isempty(problems) && return sentinel_name
+    println_fatal(DistSSHRun._write_problem_error(problems; at_end = false))
+    return nothing
+end
+
+"""Each collect root on each host and on this machine. A root that a host cannot name is left to collect."""
+function _drive_result_places(
+        hosts::Vector{String},
+        roots::Vector{String},
+        repo::AbstractString,
+    )::Vector{Tuple{Union{Nothing, String}, String}}
+    places = Tuple{Union{Nothing, String}, String}[(nothing, root) for root in roots]
+    sel = DistSSHRun.active_source_selection()
+    ship_id = sel === nothing ? nothing : sel.ship_id
+    for host in hosts, root in roots
+        there = DistSSHRun._remote_work_layout_path(
+            DistSSHRun.canonical_local_path(root), repo, String[host]; ship_id = ship_id,
+        )
+        abs_there = ensure_remote_abs_path(host, there)
+        abs_there === nothing || push!(places, (host, String(abs_there)))
+    end
+    return places
 end
 
 """Turn SIGINT into an exception for the duration of `f`.
@@ -277,6 +300,11 @@ function collect_drive_results!(
     writeln_both("Collecting results from remote hosts..."; color = :light_black)
     repo_ra = canonical_local_path(project_root)
     hosts_u = unique(successful_hosts)
+    # Before the copy, which needs space here too.
+    free = Dict{String, Int}()
+    unwritable = DistSSHRun._write_problems(
+        _drive_result_places(hosts_u, collect_roots, repo_ra); at_end = true, free = free,
+    )
     n_hosts = length(hosts_u)
     totals = zeros(Int, n_hosts)
     errs = Vector{Any}(undef, n_hosts)
@@ -449,5 +477,10 @@ function collect_drive_results!(
     )
     writeln_field("Results", coll_disp)
     _print_kept_files(guards, path_anchor)
+    _note_drive_empty_results(guards, free)
+    if !isempty(unwritable)
+        collect_ok = false
+        push!(DistSSHRun._END_NOTES, (:error, DistSSHRun._write_problem_error(unwritable; at_end = true)))
+    end
     return collect_ok, host_results
 end
