@@ -953,7 +953,9 @@ function _execute_detached!(
         _detached_m_package(child_proj),
     )
     append!(julia_argv, argv)
-    child = ignorestatus(setenv(Cmd(julia_argv), built.env; dir = launch_dir))
+    # In its own session, so that a signal to the caller's process group (Ctrl-C
+    # in a terminal, a stopped service) does not end it.
+    child = detach(ignorestatus(setenv(Cmd(julia_argv), built.env; dir = launch_dir)))
     stdio_out, stdio_err, owned_out, owned_err = _execute_detached_stdio(kwargs, run_dir)
     proc = try
         run(pipeline(child; stdout = stdio_out, stderr = stdio_err); wait = false)
