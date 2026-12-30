@@ -27,6 +27,23 @@ if !isdefined(@__MODULE__, :_run_kit_drive)
         )
     end
 
+    # A `drive` in this process loads its script into `Main`, also after another one did.
+    # `Pkg.test` runs with `--warn-overwrite=yes`, and a second `main()` would warn.
+    function _forget_driver_main!()
+        # The `main` of the last script is newer than this test.
+        return Base.invokelatest() do
+            isdefined(Main, :main) && foreach(Base.delete_method, methods(Main.main))
+            return nothing
+        end
+    end
+
+    # Write the script of an in-process `drive`.
+    function _write_driver(path::AbstractString, text::AbstractString)
+        _forget_driver_main!()
+        write(path, text)
+        return path
+    end
+
     # Kit `drive` CLI command. Does not start the process.
     function _kit_drive_cmd(;
             script::AbstractString,

@@ -36,6 +36,7 @@ end
         )
         saved_env = Dict(k => get(ENV, k, nothing) for k in env_keys)
         try
+            _forget_driver_main!()
             mktemp() do out_path, out_io
                 mktemp() do err_path, err_io
                     result = redirect_stdout(out_io) do

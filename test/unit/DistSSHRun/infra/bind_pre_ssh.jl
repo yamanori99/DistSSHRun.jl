@@ -33,7 +33,7 @@ end
         script = joinpath(proj, "job.jl")
         # No `function main`. `integration/drive/api.jl` is the first in-process
         # driver include with `main` and asserts stderr has no warn-overwrite.
-        write(script, "main() = nothing\n")
+        _write_driver(script, "main() = nothing\n")
         session = DistSSHRun.DistSSHSession(
             project = proj,
             workers = String[],
