@@ -44,7 +44,8 @@ end
 @testset "the processes with a mark on a host" begin
     _with_tempdir() do d
         tag = "go-watch$(getpid())"
-        mark = DistSSHRun.kit_job_pkill_pattern(tag)
+        # As a worker and a slot carry it.
+        mark = "--eval=#$(DistSSHRun.kit_job_pkill_pattern(tag))"
         look(tags...) = DistSSHRun._parse_watched_pids(read(`sh -c $(DistSSHRun._watched_pids_sh(String[tags...]))`, String))
         @test look(tag) == Dict(tag => Int[])
         @test isempty(look())
