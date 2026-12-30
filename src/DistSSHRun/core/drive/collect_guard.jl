@@ -206,6 +206,16 @@ function _print_kept_files(guards::Vector{_CollectGuard}, anchor::AbstractString
     return nothing
 end
 
+"""Name the empty files among the results that this run copied."""
+function _note_drive_empty_results(guards::Vector{_CollectGuard}, free::Dict{String, Int})
+    copied = [(guard, rel) for guard in guards for rel in keys(guard.placed)]
+    names = String[
+        joinpath(basename(guard.root), rel) for (guard, rel) in copied
+            if guard.known[rel][1] == 0
+    ]
+    return DistSSHRun._note_empty_results(names, length(copied), free)
+end
+
 """Remember what this run left, also what the script wrote here, for the next run."""
 function _close_collect_guards!(guards::Vector{_CollectGuard})
     for guard in guards

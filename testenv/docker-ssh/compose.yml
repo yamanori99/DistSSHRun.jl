@@ -18,6 +18,9 @@ services:
       - "2222:22"
     volumes:
       - ./mounted-keys:/mounted-keys:ro
+    # A disk that a test can fill.
+    tmpfs:
+      - /small:size=32m,mode=1777
     cap_add:
       - SYS_PTRACE
     security_opt:

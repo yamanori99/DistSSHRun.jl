@@ -363,11 +363,29 @@ end
                       case "\$a" in child-1|child-2) host=\$a ;; esac
                       last=\$a
                     done
+                    if [ -f '$state'/"\$host.gone" ]; then
+                      echo "ssh: connect to host \$host port 22: Connection refused" >&2
+                      exit 255
+                    fi
                     HOME='$state'/\$host; export HOME
                     exec /bin/sh -c "\$last"
                     """,
                 )
                 chmod(ssh, 0o755)
+                # The disk is full as long as `full` is there.
+                dd = joinpath(bindir, "dd")
+                write(
+                    dd,
+                    """
+                    #!/bin/sh
+                    if [ -f '$state/full' ]; then
+                      echo "dd: f: No space left on device" >&2
+                      exit 1
+                    fi
+                    PATH=/bin:/usr/bin exec dd "\$@"
+                    """,
+                )
+                chmod(dd, 0o755)
                 proj = mkpath(joinpath(state, "proj"))
                 write(joinpath(proj, "Project.toml"), "name = \"CollectHost\"\n")
                 out = mkpath(joinpath(proj, "out"))
@@ -424,6 +442,143 @@ end
                     push!(kept, read(joinpath(dir, f), String))
                 end
                 @test kept == ["two"]
+            end
+        end
+
+        @testset "a full disk" begin
+            two_hosts() do state, proj, out
+                full = joinpath(state, "full")
+                captured, (ok, _) = collect_after(proj) do
+                    write(joinpath(state, "child-1", "proj", "out", "good.txt"), "data")
+                    write(joinpath(state, "child-1", "proj", "out", "cut.txt"), "")
+                    write(full, "")
+                end
+                @test !ok
+                captured = join(last.(splice!(DistSSHRun._END_NOTES, eachindex(DistSSHRun._END_NOTES))), "\n")
+                @test occursin("results of this run may be missing or cut off", captured)
+                @test occursin("child-2:", captured)
+                @test occursin("No space left on device", captured)
+                @test occursin("1 of 2 result file(s) are empty (0 bytes): out/cut.txt", captured)
+                @test occursin("what was there is copied", captured)
+                @test read(joinpath(out, "good.txt"), String) == "data"
+                captured, placed = _capture_stdio() do _, _
+                    DistSSHRun.place_drive_sentinels!(["child-1"], proj, false, proj)
+                end
+                @test placed === nothing
+                @test occursin("the script did not start", captured)
+            end
+        end
+
+        @testset "a full disk, and a host whose results are not copied" begin
+            two_hosts() do state, proj, out
+                _, (ok, hrs) = collect_after(proj) do
+                    write(joinpath(state, "child-1", "proj", "out", "good.txt"), "data")
+                    write(joinpath(state, "full"), "")
+                    write(joinpath(state, "child-2.gone"), "")
+                end
+                notes = join(last.(splice!(DistSSHRun._END_NOTES, eachindex(DistSSHRun._END_NOTES))), "\n")
+                @test !ok
+                @test [h.ok for h in hrs] == [true, false]
+                @test occursin("results of this run may be missing or cut off", notes)
+                @test !occursin("copied", notes)
+            end
+        end
+
+        @testset "the disk test opens few connections at once" begin
+            _with_tempdir() do dir
+                bin = mkpath(joinpath(dir, "bin"))
+                open_now = mkpath(joinpath(dir, "open"))
+                seen = joinpath(dir, "seen")
+                ssh = joinpath(bin, "ssh")
+                write(
+                    ssh,
+                    """
+                    #!/bin/sh
+                    : > '$open_now'/\$\$
+                    ls '$open_now' | wc -l >> '$seen'
+                    sleep 0.3
+                    rm -f '$open_now'/\$\$
+                    for last in "\$@"; do :; done
+                    exec /bin/sh -c "\$last"
+                    """,
+                )
+                chmod(ssh, 0o755)
+                places = Tuple{Union{Nothing, String}, String}[("child-1", joinpath(dir, "r$i")) for i in 1:20]
+                problems = withenv("PATH" => string(bin, ":", ENV["PATH"])) do
+                    try
+                        DistSSHRun._write_problems(places; at_end = false)
+                    finally
+                        DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                    end
+                end
+                @test isempty(problems)
+                most = maximum(parse.(Int, strip.(readlines(seen))))
+                @test 1 < most <= DistSSHRun._SSH_PHASE_CONCURRENCY
+            end
+        end
+
+        @testset "a host that is gone when the script has ended" begin
+            two_hosts() do state, proj, out
+                captured, (ok, hrs) = collect_after(proj) do
+                    write(joinpath(state, "child-1", "proj", "out", "good.txt"), "data")
+                    write(joinpath(state, "child-2.gone"), "")
+                end
+                notes = join(last.(splice!(DistSSHRun._END_NOTES, eachindex(DistSSHRun._END_NOTES))), "\n")
+                # The results of the other host are not lost with it.
+                @test read(joinpath(out, "good.txt"), String) == "data"
+                @test !ok
+                @test [h.ok for h in hrs] == [true, false]
+                @test occursin("Could not test whether the results of this run fit on the disk: child-2:", notes)
+                @test !occursin("child-1:", notes)
+                @test !occursin("there was no space", notes)
+            end
+        end
+
+        @testset "why results cannot be written" begin
+            P = DistSSHRun._WriteProblem
+            full = P("child-1:/r", "No space left on device", :space)
+            denied = P("child-2:/r", "Permission denied", :write)
+            said(problems...; at_end) = DistSSHRun._write_problem_error(P[problems...]; at_end = at_end)
+            @test occursin("there was no space for them", said(full; at_end = true))
+            for text in (said(denied; at_end = true), said(full, denied; at_end = true))
+                @test occursin("child-2:/r (Permission denied)", text)
+                @test !occursin("there was no space", text)
+                @test occursin("make the folder writable", text)
+            end
+            @test DistSSHRun._write_problem_kind("Disc quota exceeded") === :space
+            @test DistSSHRun._write_problem_kind("Read-only file system") === :write
+        end
+
+        @testset "an empty result that alone does not fail the run" begin
+            _with_tempdir() do dir
+                bin = mkpath(joinpath(dir, "bin"))
+                write(joinpath(bin, "df"), "#!/bin/sh\necho h; echo \"x 1 1 20480 1% /\"\n")
+                chmod(joinpath(bin, "df"), 0o755)
+                # As by default, the results are below a `.distssh`.
+                res = mkpath(joinpath(dir, ".distssh", "res"))
+                free = Dict{String, Int}()
+                function problems(; at_end = true)
+                    empty!(free)
+                    return withenv("PATH" => string(bin, ":", ENV["PATH"])) do
+                        DistSSHRun._write_problems(
+                            Tuple{Union{Nothing, String}, String}[(nothing, res)];
+                            at_end = at_end, free = free,
+                        )
+                    end
+                end
+                write(joinpath(res, "good.bin"), "data")
+                write(joinpath(res, "julia.stdout.log"), "")
+                @test isempty(problems()) && isempty(free)
+                write(joinpath(res, "empty.bin"), "")
+                @test isempty(problems(; at_end = false)) && isempty(free)
+                @test isempty(problems())
+                @test free == Dict("this machine" => 20480)
+
+                DistSSHRun._note_empty_results(["empty.bin"], 2, free)
+                said, _ = _capture_stdio((_, _) -> DistSSHRun._print_end_notes!())
+                @test occursin("1 of 2 result file(s) are empty (0 bytes): empty.bin", said)
+                @test occursin("Free when the script ended: 20 MiB on this machine.", said)
+                @test isempty(DistSSHRun._END_NOTES)
             end
         end
 

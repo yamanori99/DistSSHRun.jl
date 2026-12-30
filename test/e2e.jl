@@ -1247,6 +1247,90 @@ end
             end
         end
 
+        # A real full disk: 32 MB at `/small` of child-1 (`compose.yml`).
+        @testset "a disk that fills up during the run" begin
+            _e2e_announce("a disk that fills up during the run")
+            host = hosts[1]
+            small = "/small/job"
+            env = _ssh_e2e_env(; remote_project = small, extra = Dict("DISTSSH_QUIET" => "0"))
+            on_host(cmd) = _ssh_e2e_ssh(host, cmd)
+            has_disk = first(on_host("mountpoint -q /small")).exitcode == 0
+            # Only `docker-ssh` makes this disk, and says so. Without it there, the test fails.
+            if get(ENV, "DISTSSH_E2E_SMALL_DISK", "0") == "1"
+                @test has_disk
+            else
+                @test_skip "this environment has no small disk"
+            end
+            has_disk && _with_tempdir() do job
+                _stage_ssh_e2e_remote_host!(job)
+                # Outside the project: `go` refuses a project that changed after the ship.
+                outside = mktempdir()
+                script = joinpath(job, "full_disk.jl")
+                cp(_fixture("full_disk.jl"), script)
+                _ssh_e2e_ensure_remote_root!([host], small)
+                for step in ("ship-tree", "instantiate")
+                    proc, out = _run_kit_setup(;
+                        setup_args = [step, "--deploy-root", small, host],
+                        project_root = job, extra_env = env,
+                    )
+                    _assert_ssh_e2e_ok(suite, "full_disk_$(step)", proc, out; project = job, kit = :setup)
+                end
+                # Exit code, output, and the size of the result that was copied.
+                function attempt(kind, mode)
+                    results = kind === :go ? tempname(outside) : joinpath(job, "output")
+                    proc, out = if kind === :go
+                        _run_kit_go(;
+                            script = script, hosts = ["1*$(host)"], script_args = [mode, "go"],
+                            project_root = job, go_flags = ["-y", "--output-dir", results],
+                            extra_env = env,
+                        )
+                    else
+                        rm(results; recursive = true, force = true)
+                        _run_kit_drive(;
+                            script = script, host_root = job, head_workers = 0,
+                            child_hosts = ["1*$(host)"], script_args = [mode],
+                            drive_flags = ["-y"],
+                            extra_env = merge(env, Dict("DISTSSH_COLLECT_DIRS" => "output")),
+                        )
+                    end
+                    found = String[]
+                    for (dir, _, files) in walkdir(results; onerror = _ -> nothing)
+                        "result.bin" in files && push!(found, joinpath(dir, "result.bin"))
+                    end
+                    size = isempty(found) ? -1 : filesize(only(found))
+                    println("full disk, ", kind, " ", mode, ": exit ", proc.exitcode, ", copied ", size)
+                    foreach(println, filter(contains(r"^(DISK|what:|where:|why:|\d+ of|A result)"), split(out, '\n')))
+                    proc.exitcode == 0 || println(last(out, 3000))
+                    return proc.exitcode, out, size
+                end
+                clean() = on_host("find /small/job \\( -name result.bin -o -name .fill \\) -delete")
+                for kind in (:go, :drive)
+                    clean()
+                    code, out, size = attempt(kind, "full")
+                    @test code != 0
+                    @test occursin("results of this run may be missing or cut off", out)
+                    @test 0 < size < 64 * 1024 * 1024
+                    # Still full.
+                    code, out, _ = attempt(kind, "full")
+                    @test code != 0
+                    @test occursin("the script did not start", out)
+                    @test !occursin("DISK full", out)
+                    clean()
+                    code, out, size = attempt(kind, "empty")
+                    @test code == 0
+                    @test size == 0
+                    @test occursin("1 of 1 result file(s) are empty (0 bytes)", out)
+                    # Not noticed, as the documentation says.
+                    clean()
+                    code, out, size = attempt(kind, "cut")
+                    @test code == 0
+                    @test 0 < size < 1024 * 1024
+                    @test !occursin("are empty (0 bytes)", out)
+                end
+                on_host("rm -rf /small/job")
+            end
+        end
+
         # `~/…` remote root: setup + drive still run. square_file CSV is local.
         @testset "drive square_file collect with tilde remote root" begin
             _e2e_announce("drive square_file collect with tilde remote root")

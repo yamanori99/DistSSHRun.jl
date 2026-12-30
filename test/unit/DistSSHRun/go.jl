@@ -449,7 +449,6 @@ using Dates
         @test occursin("tee $log_q", inner) || occursin("tee " * log_q, inner)
         @test occursin("go-handshake.jl", inner)
         @test occursin("go.exitcode", inner)
-        @test occursin("echo \$? >", inner)
         @test !occursin("echo \\\$? >", inner)
         @test occursin("{ ", inner)
         @test !occursin("PIPESTATUS", inner)
@@ -579,7 +578,7 @@ using Dates
             write(joinpath(root, "job.jl"), "nothing\n")
             exitf = joinpath(slot, "go.exitcode")
             julia = joinpath(d, "julia")
-            write(julia, "#!/bin/sh\nif [ -e slot/go.exitcode ]; then echo stale; else echo clean; fi\nexit 7\n")
+            write(julia, "#!/bin/sh\nif [ -e slot/go.exitcode ]; then echo stale; else echo clean; fi\nwc -c < slot/.distssh/go.exitcode | tr -d ' '\nexit 7\n")
             chmod(julia, 0o755)
             write(exitf, "0\n")
             inner = withenv("DISTSSH_JOB_ID" => nothing) do
@@ -589,8 +588,22 @@ using Dates
             end
             proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = devnull, stderr = devnull)))
             @test proc.exitcode == 7
-            @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n"
-            @test read(exitf, String) == "7\nn1\n"
+            # The script can fill the disk. The place of the exit code is taken before it starts.
+            @test read(joinpath(slot, "julia.stdout.log"), String) == "clean\n257\n"
+            @test DistSSHRun._go_exit_file_is_from(exitf, "n1")
+            @test DistSSHRun._go_slot_exitcode(0, exitf, "n1"; scp_failed = false) == 7
+
+            # Without a place for the exit code, the script does not start.
+            started = joinpath(d, "started")
+            write(julia, "#!/bin/sh\n: > '$started'\n")
+            mkpath(joinpath(slot, ".distssh", "go.exitcode"))
+            said = IOBuffer()
+            proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = said, stderr = said)))
+            @test proc.exitcode == 1
+            @test !ispath(started)
+            log = joinpath(slot, "julia.stdout.log")
+            text = String(take!(said)) * (isfile(log) ? read(log, String) : "")
+            @test occursin("the file for its exit code could not be written", text)
         end
     end
 
@@ -1255,6 +1268,14 @@ using Dates
                 printf '%s\\n' "\$last" >> '$log'
                 last=\$(printf '%s' "\$last" | sed "s|JULIA_LOAD_PATH='@:@stdlib'|JULIA_LOAD_PATH='@:@stdlib:$env'|")
                 [ ! -f '$bindir/lacks' ] || unset \$(cat '$bindir/lacks')
+                refused=0
+                [ ! -f '$bindir/gone' ] || refused=1
+                case "\$last" in *write-check*) [ ! -f '$bindir/refused' ] || refused=1 ;; esac
+                case "\$last" in *Tar.create*) [ ! -f '$bindir/nocopy' ] || refused=1 ;; esac
+                if [ "\$refused" = 1 ]; then
+                  echo "ssh: connect to host child-1 port 22: Connection refused" >&2
+                  exit 255
+                fi
                 exec /bin/sh -c "\$last"
                 """,
             )
@@ -1268,8 +1289,22 @@ using Dates
                 exec cp "\${src#child-1:}" "\$dest"
                 """,
             )
+            # The disk is full as long as this file is there.
+            dd = joinpath(bindir, "dd")
+            write(
+                dd,
+                """
+                #!/bin/sh
+                if [ -f '$bindir/full' ]; then
+                  echo "dd: f: No space left on device" >&2
+                  exit 1
+                fi
+                PATH=/bin:/usr/bin exec dd "\$@"
+                """,
+            )
             chmod(ssh, 0o755)
             chmod(scp, 0o755)
+            chmod(dd, 0o755)
             return bindir
         end
 
@@ -1503,6 +1538,81 @@ using Dates
                 @test r.err == ""
                 @test r.printed == "2500\n"
             end
+
+            # A PATH without the system tools does not stop the check on this machine.
+            withenv("PATH" => state) do
+                @test DistSSHRun._write_problem("here", nothing, state; at_end = false) == (nothing, nothing)
+            end
+
+            # The disk fills up while the script runs. Julia does not tell the script.
+            full = joinpath(state, "bin", "full")
+            write(
+                joinpath(mine, "job.jl"),
+                """
+                out = ENV["DISTSSH_OUTPUT_DIR"]
+                write(joinpath(out, "good.txt"), "data")
+                write(joinpath(out, "empty.txt"), "")
+                write($(repr(full)), "")
+                println("mine")
+                """,
+            )
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == "failed: disk"
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test occursin("child-1:", r.said)
+            @test occursin("No space left on device", r.said)
+            @test occursin("1 of 2 result file(s) are empty (0 bytes): child-1/empty.txt", r.said)
+            # What was there is copied.
+            @test r.printed == "mine\n"
+            @test occursin("what was there is copied", r.said)
+            # It is not when the copy fails, or when nothing is to be copied.
+            rm(full)
+            nocopy = joinpath(state, "bin", "nocopy")
+            write(nocopy, "")
+            r = go_on_child(mine, remote, state)
+            rm(nocopy)
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test !occursin("what was there is copied", r.said)
+            rm(full)
+            r = go_on_child(mine, remote, state; collect_spec = false)
+            @test r.err == "failed: disk"
+            @test occursin("results of this run may be missing or cut off", r.said)
+            @test !occursin("what was there is copied", r.said)
+
+            # The host does not answer the test at the end. The results still come back.
+            rm(full)
+            refused = joinpath(state, "bin", "refused")
+            write(joinpath(mine, "job.jl"), "write($(repr(refused)), \"\")\nprintln(\"mine\")\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test r.printed == "mine\n"
+            @test occursin("Could not test whether the results of this run fit on the disk: child-1:", r.said)
+            @test occursin("could not connect", r.said)
+            @test !occursin("there was no space", r.said)
+            # Before the run it stops, and does not name the disk as the cause.
+            r = go_on_child(mine, remote, state)
+            @test occursin("cannot tell whether results can be written, so the script did not start", r.err)
+            @test occursin("could not connect", r.err)
+            @test !occursin("free space", r.err)
+            @test !r.slot
+            rm(refused)
+            # No answer to anything any longer: the run ends in its normal way.
+            gone = joinpath(state, "bin", "gone")
+            write(joinpath(mine, "job.jl"), "write($(repr(gone)), \"\")\nprintln(\"mine\")\n")
+            deploy!(remote, mine)
+            r = go_on_child(mine, remote, state)
+            @test r.err in ("failed: run", "failed: collect")
+            @test occursin("Could not test whether the results of this run fit on the disk: child-1:", r.said)
+            rm(gone)
+
+            # Still full: the next run does not start.
+            write(full, "")
+            r = go_on_child(mine, remote, state)
+            @test occursin("results cannot be written, so the script did not start", r.err)
+            @test !r.slot
+            rm(full)
             write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
 
             # `--ship-id` of a ship that the record does not describe: it runs and says

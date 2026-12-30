@@ -967,6 +967,7 @@ function _run_drive_parsed_locked!(
         # `--no-log` drivers print live after `_progress_release_line!` instead.
         DistSSHRun._print_job_stdout_after_progress!()
         DistSSHRun._maybe_print_kit_progress_phases(kit_out)
+        DistSSHRun._print_end_notes!()
         DistSSHRun._set_kit_progress_sidecar!(nothing)
         DistSSHRun._stop_drive_host_status_monitor!()
         # `nothing` when no workers were ever added (early `return` above
