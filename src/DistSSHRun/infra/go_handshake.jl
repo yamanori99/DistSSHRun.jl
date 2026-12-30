@@ -134,8 +134,13 @@ const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,
             exit($(_GO_HANDSHAKE_ABORT_EXIT))
         end
         startswith(cmd, "GO ") || error("go handshake: expected GO or ABORT on stdin")
-        go_nonce = strip(cmd[4:end])
-        go_nonce == nonce || error("go handshake: GO nonce mismatch")
+        words = split(cmd[4:end])
+        !isempty(words) && words[1] == nonce || error("go handshake: GO nonce mismatch")
+        # The variables of `--env`: NAME=<value in hex>. Not on a command line, where others can read it.
+        for word in words[2:end]
+            name, value = split(word, '=')
+            ENV[name] = String(hex2bytes(value))
+        end
         redirect_stderr(stdout)
         run(
             pipeline(
@@ -271,14 +276,19 @@ end
 function go_slot_controller_handshake!(
         io::IO,
         site::AbstractString,
-        log_io::Union{Nothing, IO} = nothing,
+        log_io::Union{Nothing, IO} = nothing;
+        forward_env::Vector{Pair{String, String}} = Pair{String, String}[],
     )
     nonce = go_handshake_nonce()
     println(io, "HELLO ", nonce)
     flush(io)
     wire = _go_handshake_read_frame(io, nonce, log_io)
     verify_go_handshake_wire!(wire, site)
-    println(io, "GO ", nonce)
+    print(io, "GO ", nonce)
+    for (name, value) in forward_env
+        print(io, ' ', name, '=', bytes2hex(codeunits(value)))
+    end
+    println(io)
     flush(io)
     return nothing
 end
@@ -471,6 +481,7 @@ function run_go_slot_with_handshake(
         site::AbstractString,
         log_path::AbstractString;
         stop::_GoSlotStop = _GoSlotStop(),
+        forward_env::Vector{Pair{String, String}} = Pair{String, String}[],
     )
     log_io = open(String(log_path), "w")
     return try
@@ -479,7 +490,7 @@ function run_go_slot_with_handshake(
         try
             stop.stopping && kill(proc)
             try
-                go_slot_controller_handshake!(proc, site, log_io)
+                go_slot_controller_handshake!(proc, site, log_io; forward_env = forward_env)
             catch e
                 try
                     println(proc, "ABORT ", go_handshake_nonce())

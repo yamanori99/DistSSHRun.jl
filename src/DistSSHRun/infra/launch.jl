@@ -755,6 +755,7 @@ function _add_ssh_drive_workers!(
             for w in just
                 register_launch_rank!(w, rank)
             end
+            _send_forward_env!(just)
             _register_worker_placement_ssh_endpoints!(just, placement_ssh_endpoint)
             _mark_workers_launched!(just, project)
             _apply_worker_blas_threads!(just)

@@ -37,6 +37,7 @@ struct ExecuteEnvelope
     unsafe_all_to_all::Bool
     allow_external_symlinks::Bool
     ship_id::Union{Nothing, String}
+    forward_env::Vector{String}
     dir::Union{Nothing, String}
     threads::Union{Integer, AbstractString, Symbol}
     env_allow::Union{Nothing, Symbol, AbstractVector{Symbol}}
@@ -84,13 +85,13 @@ function _execute_envelope_from_kwargs(
         unsafe_all_to_all::Bool = false,
         allow_external_symlinks::Bool = false,
         ship_id = nothing,
+        forward_env = String[],
         dir = nothing,
         threads::Union{Integer, AbstractString, Symbol} = 1,
         env_allow = nothing,
         env = nothing,
         detached = false,
         require_all_hosts = nothing,
-        kwargs...,
     )
     require_all_hosts !== nothing && throw(
         ArgumentError(
@@ -99,10 +100,6 @@ function _execute_envelope_from_kwargs(
                 "require_all_hosts=false → best_effort=true)",
         ),
     )
-    for k in keys(kwargs)
-        execute_detached_accepts(k; kind) ||
-            throw(ArgumentError("execute envelope: unknown keyword $(repr(k))"))
-    end
     detached && throw(ArgumentError("execute envelope is for detached=false only"))
     snap = ship_id === nothing ? nothing : validate_ship_id(ship_id)
     return ExecuteEnvelope(
@@ -136,6 +133,7 @@ function _execute_envelope_from_kwargs(
         unsafe_all_to_all,
         allow_external_symlinks,
         snap,
+        forward_env_names(forward_env),
         dir === nothing ? nothing : String(dir),
         threads,
         env_allow,
@@ -159,6 +157,7 @@ function execute_kwargs_from_envelope(env::ExecuteEnvelope)::Dict{Symbol, Any}
     env.unsafe_expose_port && (kw[:unsafe_expose_port] = true)
     env.unsafe_all_to_all && (kw[:unsafe_all_to_all] = true)
     env.ship_id !== nothing && (kw[:ship_id] = env.ship_id)
+    isempty(env.forward_env) || (kw[:forward_env] = env.forward_env)
     env.remote !== nothing && (kw[:remote] = env.remote)
     if env.kind === :go
         env.repeat !== nothing && (kw[:repeat] = env.repeat)

@@ -530,6 +530,28 @@ using Dates
         end
     end
 
+    @testset "the slot gets variables on its stdin" begin
+        _with_tempdir() do d
+            loader = DistSSHRun.write_go_handshake_loader(d)
+            script = joinpath(d, "job.jl")
+            seen = joinpath(d, "seen")
+            write(script, "write($(repr(seen)), ENV[\"DSR_TEST_A\"] * \"|\" * ENV[\"DSR_TEST_B\"])\n")
+            cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no -L $loader $script`
+            cmd = addenv(cmd, "JULIA_LOAD_PATH" => _child_load_path())
+            value = "it's 1\n\$HOME = é"
+            proc = open(ignorestatus(cmd); write = true, read = true)
+            try
+                DistSSHRun.go_slot_controller_handshake!(
+                    proc, "stdin test"; forward_env = ["DSR_TEST_A" => value, "DSR_TEST_B" => ""],
+                )
+                @test timedwait(() -> !process_running(proc), 60.0) === :ok
+                @test read(seen, String) == value * "|"
+            finally
+                process_running(proc) && kill(proc, Base.SIGKILL)
+            end
+        end
+    end
+
     @testset "remote slot shell drops a stale exit file" begin
         _with_tempdir() do d
             root = joinpath(d, "proj")
@@ -1213,6 +1235,7 @@ using Dates
                 for last in "\$@"; do :; done
                 printf '%s\\n' "\$last" >> '$log'
                 last=\$(printf '%s' "\$last" | sed "s|JULIA_LOAD_PATH='@:@stdlib'|JULIA_LOAD_PATH='@:@stdlib:$env'|")
+                [ ! -f '$bindir/lacks' ] || unset \$(cat '$bindir/lacks')
                 exec /bin/sh -c "\$last"
                 """,
             )
@@ -1426,6 +1449,30 @@ using Dates
             r = go_on_child(mine, remote, state)
             @test r.err == ""
             rm(joinpath(mine, "note.jl"))
+            write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
+
+            # The code reads a variable that is set here and not on the host.
+            name = "DSR_TEST_NUM_SAMPLES"
+            write(joinpath(mine, "job.jl"), "println(get(ENV, $(repr(name)), \"1000\"))\n")
+            deploy!(remote, mine)
+            lacks = joinpath(state, "bin", "lacks")
+            write(lacks, name)
+            r = go_on_child(mine, remote, state)
+            @test r.err == ""
+            @test r.printed == "1000\n"
+            withenv(name => "2500") do
+                r = go_on_child(mine, remote, state)
+                @test occursin("$(name) (read at job.jl:1); not set on child-1", r.err)
+                @test !r.slot
+                r = go_on_child(mine, remote, state; forward_env = [name])
+                @test r.err == ""
+                @test r.printed == "2500\n"
+                # The host has it.
+                rm(lacks)
+                r = go_on_child(mine, remote, state)
+                @test r.err == ""
+                @test r.printed == "2500\n"
+            end
             write(joinpath(mine, "job.jl"), "println(\"mine\")\n")
 
             # `--ship-id` of a ship that the record does not describe: it runs and says
