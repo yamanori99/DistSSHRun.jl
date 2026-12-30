@@ -79,7 +79,10 @@ pkg> add DistSSHRun
 Julia **1.13+**. Hosts need **`ssh`**. Collect, `collect!`, and go slot
 pull-back use stdlib Tar over SSH. The remote Julia executable is `--julia`,
 or auto-detect. Original mtimes are not kept. Pull-back `touch`es extracted
-files. Ship does not `touch`; files keep the extract-time mtime. A
+files. A git repository among the results is not copied: every `.git`, and a
+file `HEAD` that git would take for the head of a repository. The other results
+are copied, and a warning names what stayed on the host. Results are also not
+written into a git repository of this machine. Ship does not `touch`; files keep the extract-time mtime. A
 non-executable file arrives as mode `0644`, and an executable file as
 `0755`. `setup ship-tree` ships regular files read-only: `0444` by
 default and `0555` when the source had execute permission, in a folder

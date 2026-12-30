@@ -858,12 +858,18 @@ function _go_pull_slot!(
     )::Bool
     mkpath(slot_dir)
     remote_slot = joinpath(remote_root, slot_rel)
+    left_out = String[]
     try
         _pull_tar_tree!(
             host, remote_slot, slot_dir;
             julia_bin = _pull_remote_julia(host, julia),
             drop_rels = String[".distssh.lock", "julia.stdout.log"],
+            left_out = left_out,
         )
+        isempty(left_out) || lock(_GO_IO_LOCK) do
+            _progress_release_line!()
+            print_warn("  $(basename(slot_dir)): $(_git_left_out_line(host, left_out))\n")
+        end
         return true
     catch e
         _rethrow_missing_host_tool(e)
