@@ -718,13 +718,8 @@ function _require_manifest_for_instantiate!(project::AbstractString)
     sel = active_source_selection()
     if sel !== nothing && sel.source_kind === :ship
         _require_manifest!(project)
+        # A ship also carries a Manifest that `.gitignore` names. What git would send does not count.
         _require_manifest_in_pack_paths!(project)
-        env = resolve_pkg_env(project)
-        listed = _git_send_list(env.env_dir, env)
-        if listed isa Vector
-            problems = _manifest_ship_problems(env, listed)
-            isempty(problems) || throw(ArgumentError(problems[1]))
-        end
         return nothing
     end
     return ensure_manifest_ships!(project)

@@ -769,7 +769,7 @@ end
         _with_tempdir() do proj
             _write_host_project!(proj, "ProvUnsafeDrive")
             script = joinpath(proj, "job.jl")
-            write(script, "println(\"hi\")\n")
+            _write_driver(script, "main() = println(\"hi\")\n")
             prev = DistSSHRun.kit_verbosity()
             try
                 DistSSHRun.set_kit_verbosity!(:quiet)

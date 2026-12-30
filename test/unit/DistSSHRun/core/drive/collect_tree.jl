@@ -413,7 +413,6 @@ end
         function collect_after(write_results, proj)
             hosts = ["child-1", "child-2"]
             base = DistSSHRun.place_drive_sentinels!(hosts, proj, false, proj)
-            sleep(0.05)
             write_results()
             return _capture_stdio() do _, _
                 DistSSHRun.collect_drive_results!(hosts, proj, base, false, proj, proj; julia = julia)
@@ -534,6 +533,51 @@ end
             end
         end
 
+        @testset "a disk with file times in whole seconds" begin
+            two_hosts() do state, proj, out
+                whole_seconds = "touch -t \"\$(date +%Y%m%d%H%M.%S)\""
+                for (name, line) in (
+                        "touch" => "exec /usr/bin/$whole_seconds \"\$@\"",
+                        # Such a disk also keeps the change time in whole seconds. That cannot be
+                        # set here, so this `find` knows the write time only.
+                        "find" => "case \" \$* \" in *' -cnewer '*) exit 1 ;; esac\nexec /usr/bin/find \"\$@\"",
+                    )
+                    path = joinpath(state, "bin", name)
+                    write(path, "#!/bin/sh\n$line\n")
+                    chmod(path, 0o755)
+                end
+                hosts = ["child-1", "child-2"]
+                base = DistSSHRun.place_drive_sentinels!(hosts, proj, false, proj)
+                # Right after it, without a pause.
+                for host in hosts
+                    result = joinpath(state, host, "proj", "out", "$host.txt")
+                    write(result, host)
+                    run(`/bin/sh -c "/usr/bin/$whole_seconds '$result'"`)
+                end
+                captured, (ok, _) = _capture_stdio() do _, _
+                    DistSSHRun.collect_drive_results!(hosts, proj, base, false, proj, proj; julia = julia)
+                end
+                @test ok
+                @test sort(readdir(out)) == ["child-1.txt", "child-2.txt"]
+                # Nothing that belongs to `drive` stays on the hosts.
+                @test readdir(joinpath(state, "child-1", "proj", "out")) == ["child-1.txt"]
+            end
+        end
+
+        @testset "file times that stand still are named" begin
+            two_hosts() do state, proj, out
+                for (name, text) in ("touch" => "exec /usr/bin/touch -t 202001010000 \"\$@\"", "sleep" => "exit 0")
+                    path = joinpath(state, "bin", name)
+                    write(path, "#!/bin/sh\n$text\n")
+                    chmod(path, 0o755)
+                end
+                captured, _ = _capture_stdio() do _, _
+                    DistSSHRun.place_drive_sentinels!(["child-1"], proj, false, proj)
+                end
+                @test occursin("File times on child-1 do not move forward in", captured)
+            end
+        end
+
         @testset "a file that no run left stays" begin
             two_hosts() do state, proj, out
                 data = mkpath(joinpath(proj, "data"))
@@ -550,7 +594,6 @@ end
                     stopped[] && return (; ok = false, stopped = true, said)
                     hosts = ["child-1", "child-2"]
                     base = DistSSHRun.place_drive_sentinels!(hosts, proj, false, proj)
-                    sleep(0.05)
                     for (name, text) in remote
                         write(joinpath(there, name), text)
                     end

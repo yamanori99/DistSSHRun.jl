@@ -252,7 +252,7 @@ using DistSSHRun.DistSSHBase: CliUsageError, read_toml_host_entries
                 @test cfg.unsafe_expose_port.source == DistSSHRun.FromEnv
                 _with_tempdir() do tmp
                     session = DistSSHRun.DistSSHSession(project = tmp, workers = String[])
-                    write(joinpath(tmp, "j.jl"), "1\n")
+                    _write_driver(joinpath(tmp, "j.jl"), "main() = nothing\n")
                     parsed_api = DistSSHRun.drive_parsed_from_session(
                         session,
                         joinpath(tmp, "j.jl");
@@ -284,7 +284,7 @@ using DistSSHRun.DistSSHBase: CliUsageError, read_toml_host_entries
             write(joinpath(proj, "Project.toml"), "name = \"BindGateApi\"\n")
             _sync_test_project_manifest!(proj)
             script = joinpath(proj, "job.jl")
-            write(script, "map(identity, 1:2)\n")
+            _write_driver(script, "map(identity, 1:2)\nmain() = nothing\n")
             bindir = joinpath(tmp, "bin")
             mkpath(bindir)
             logp = joinpath(tmp, "ssh.log")

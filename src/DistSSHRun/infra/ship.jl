@@ -1676,6 +1676,8 @@ function ship_tree!(
     )
     announce_forced_ignore_ship!(pack.forced_ignore_ship)
     warn_left_out_of_ship(project)
+    warn_special_files_left_out(project)
+    warn_sent_though_git_ignores(pack)
     try
         return _ship_tree_to_hosts!(
             pack, hosts, deploy_root;

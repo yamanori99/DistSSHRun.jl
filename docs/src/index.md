@@ -110,10 +110,13 @@ repeated; this version accepts one file and a second is an error
 `ship_tree!` take `extra_files::Vector{String}` with that same error. The file
 is stored at `_distsshrun_external/<basename>` under the remote project. A
 symlink is followed once: the archive name is the link name and the bytes
-are the target. Siblings of that file are not sent. A gitignored `Project.toml`,
-`JuliaProject.toml`, `Manifest.toml`, or `JuliaManifest.toml` is left out
-with one warning. A gitignored `LocalPreferences.toml` is left out too;
-add `!LocalPreferences.toml` to ship it. A file over 50 MiB, or a send list over
+are the target. Siblings of that file are not sent. `Project.toml`,
+`Manifest.toml`, and `LocalPreferences.toml` ship also when `.gitignore` names
+them, because the hosts need them to load the same packages; `ship-tree` names
+each one. A file that git ignores by another rule (`core.excludesFile`,
+`.git/info/exclude`, a `.gitignore` above the project, or upper and lower case)
+ships, and `ship-tree` names it before it sends anything. A named pipe or a
+socket cannot ship and is named too. A file over 50 MiB, or a send list over
 100 MiB, prints a warning (`DISTSSH_SHIP_WARN_FILE_BYTES`,
 `DISTSSH_SHIP_WARN_TOTAL_BYTES`; an invalid value is an error). The 256 MiB
 cap still stops the ship. Declared inputs are
@@ -292,6 +295,13 @@ julia -m DistSSHRun pool
 using DistSSHRun
 go!("job.jl")
 ```
+
+A script for `drive` defines `main()` without arguments. `drive` loads the script,
+starts the workers, and then calls `main()`. Code outside of `main()` runs before
+the workers start, on this machine only. A script without `main()` is an error.
+Two more functions are called when the script has them: `init_output_dir!(args)`
+before the workers start, and `prepare_workers!()` before `main()`. One of these
+names with other arguments is an error.
 
 ## Collect, worker env, and provenance
 

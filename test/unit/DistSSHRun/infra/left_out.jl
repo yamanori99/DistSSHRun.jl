@@ -53,3 +53,65 @@ using Test
         @test said(; script = script) == ""
     end
 end
+
+@testset "files that git ignores and a ship carries" begin
+    mktempdir() do d
+        top = realpath(d)
+        root = joinpath(top, "proj")
+        for dir in (joinpath("src"), "build", "nested")
+            mkpath(joinpath(root, dir))
+        end
+        write(joinpath(root, "Project.toml"), "name = \"Gx\"\nuuid = \"11111111-1111-4111-8111-111111111111\"\nversion = \"0.1.0\"\n")
+        _sync_test_project_manifest!(root)
+        write(joinpath(root, "src", "Gx.jl"), "module Gx end\n")
+        names = (".env", "above.txt", "local.txt", "x.log", "kept.txt", joinpath("build", "o"), joinpath("nested", "above.txt"))
+        for name in names
+            write(joinpath(root, name), "1")
+        end
+        write(joinpath(root, ".gitignore"), "Build/\nManifest.toml\n")
+        packed(f) = begin
+            pack = DistSSHRun._pack_project_tree(root)
+            try
+                f(pack)
+            finally
+                rm(pack.directory; recursive = true, force = true)
+            end
+        end
+        said() = first(_capture_stdio((_, _) -> packed(DistSSHRun.warn_sent_though_git_ignores)))
+        # No repository: nothing to compare with.
+        withenv("GIT_CEILING_DIRECTORIES" => dirname(top)) do
+            @test said() == ""
+        end
+
+        quiet(cmd) = run(pipeline(cmd; stdout = devnull, stderr = devnull))
+        quiet(`git -C $top init -q`)
+        quiet(`git -C $(joinpath(root, "nested")) init -q`)
+        write(joinpath(top, "global"), ".env\n.DS_Store\n")
+        write(joinpath(root, ".DS_Store"), "1")
+        quiet(`git -C $top config core.excludesFile $(joinpath(top, "global"))`)
+        quiet(`git -C $top config core.ignoreCase true`)
+        write(joinpath(top, ".gitignore"), "above.txt\n")
+        mkpath(joinpath(top, ".git", "info"))
+        write(joinpath(top, ".git", "info", "exclude"), "local.txt\n*.log\n")
+        # The rules of the repository around a file count, so not `nested/above.txt`.
+        @test packed(DistSSHRun._sent_though_git_ignores) == [
+            ".env" => joinpath(top, "global") * ":1",
+            "above.txt" => ".gitignore:1",
+            "build/o" => "proj/.gitignore:1",
+            "local.txt" => ".git/info/exclude:1",
+            "x.log" => ".git/info/exclude:2",
+        ]
+        @test occursin("carries files that git ignores here: .env ($(joinpath(top, "global")):1), above.txt", said())
+        # A tracked file is not ignored.
+        quiet(`git -C $root add -f .env`)
+        @test first.(packed(DistSSHRun._sent_though_git_ignores)) == ["above.txt", "build/o", "local.txt", "x.log"]
+        # Named in the project, a file is not sent, so there is nothing to say.
+        write(joinpath(root, ".gitignore"), "build/\nManifest.toml\nabove.txt\nlocal.txt\n*.log\n")
+        @test said() == ""
+
+        special() = first(_capture_stdio((_, _) -> DistSSHRun.warn_special_files_left_out(root)))
+        @test special() == ""
+        quiet(`mkfifo $(joinpath(root, "pipe"))`)
+        @test special() == "Not sent to the hosts, because it is not a regular file: pipe\n"
+    end
+end

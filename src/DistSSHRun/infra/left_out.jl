@@ -65,6 +65,103 @@ function _left_out_message(rels::Vector{String}, named::Vector{String})::Union{N
         "Declare it in .distssh/inputs.toml, or take it out of .gitignore."
 end
 
+"""
+What git, with all its settings, ignores of `rels` in the repository around `dir`:
+`path => place of the rule`. A path below an ignored one is not listed. Empty when `dir`
+is not in a git work tree.
+"""
+function _ignored_by_git(dir::AbstractString, rels::Vector{String})::Vector{Pair{String, String}}
+    # A git hook sets these for its own repository.
+    env = Dict{String, String}(
+        k => v for (k, v) in ENV if !(k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"))
+    )
+    function ask(args, input)
+        answer, complaint = IOBuffer(), IOBuffer()
+        cmd = setenv(DistSSHBase._git_cmd(args), env; dir = String(dir))
+        proc = run(pipeline(ignorestatus(cmd); stdin = input, stdout = answer, stderr = complaint))
+        return proc.exitcode, String(take!(answer)), strip(String(take!(complaint)))
+    end
+    found = Pair{String, String}[]
+    code, inside, _ = ask(["rev-parse", "--is-inside-work-tree"], devnull)
+    code == 0 && strip(inside) == "true" || return found
+    # `./` keeps a name such as `:!x` from being read as pathspec magic.
+    names = IOBuffer(join("./" * rel * "\0" for rel in rels))
+    code, out, err = ask(["check-ignore", "-v", "-z", "--stdin"], names)
+    code in (0, 1) || throw(ErrorException("git check-ignore failed in $dir: $err"))
+    # Four fields for each path: file of the rule, line, pattern, path.
+    fields = split(out, '\0')
+    for i in 1:4:(length(fields) - 4)
+        file, line, _, path = fields[i:(i + 3)]
+        push!(found, String(chopprefix(path, "./")) => "$file:$line")
+    end
+    sort!(found)
+    tops = String[]
+    return filter(found) do (path, _)
+        any(top -> startswith(path, top * "/"), tops) && return false
+        push!(tops, path)
+        return true
+    end
+end
+
+"""
+Files of `pack` that git ignores: `path in the project => place of the rule`.
+
+A ship reads the `.gitignore` files of the project only, so that every machine, and a project
+without git, sends the same files. A rule in `core.excludesFile`, `.git/info/exclude`, or a
+`.gitignore` above the project, and upper and lower case on a Mac, do not count there.
+"""
+function _sent_though_git_ignores(pack::DistSSHShip.Shipment)::Vector{Pair{String, String}}
+    # The files that a ship always carries are named by `announce_forced_ignore_ship!`.
+    named = Set{String}(vcat(pack.forced_ignore_ship, pack.extra_rels))
+    groups = Dict{String, Vector{String}}()
+    for (rel, _) in pack.content_file_digests
+        rel in named && continue
+        # Each repository answers only for its own files.
+        repo = dirname(rel)
+        while !isempty(repo) && !ispath(joinpath(pack.anchor, repo, ".git"))
+            repo = dirname(repo)
+        end
+        push!(get!(groups, repo, String[]), isempty(repo) ? rel : rel[(ncodeunits(repo) + 2):end])
+    end
+    found = Pair{String, String}[]
+    for (repo, rels) in groups
+        for (path, rule) in _ignored_by_git(joinpath(pack.anchor, repo), rels)
+            full = isempty(repo) ? path : repo * "/" * path
+            _left_out_is_usual(pack.anchor, full) && continue
+            push!(found, String(relpath(full, pack.project_rel)) => rule)
+        end
+    end
+    return sort!(found)
+end
+
+"""Name the files that git ignores and the ship carries all the same. Called before they are sent."""
+function warn_sent_though_git_ignores(pack::DistSSHShip.Shipment)
+    found = try
+        _sent_though_git_ignores(pack)
+    catch e
+        _interruptish(e) && rethrow()
+        print_warn("Could not ask git which files of the ship it ignores: $(sprint(showerror, e))\n")
+        return nothing
+    end
+    isempty(found) && return nothing
+    shown = _paths_shown(String["$path ($rule)" for (path, rule) in found])
+    print_warn(
+        "This ship carries files that git ignores here: $shown. " *
+            "A ship reads only the .gitignore files in the project, with exact upper and lower case. " *
+            "To keep a file from the hosts, name it in one of those.\n",
+    )
+    return nothing
+end
+
+"""Name what a ship cannot carry: a named pipe, a socket, or a device."""
+function warn_special_files_left_out(project::AbstractString)
+    root = canonical_local_path(project)
+    special = filter(rel -> DistSSHShip._unshippable(joinpath(root, rel)), DistSSHShip.gitignore_paths(root))
+    isempty(special) && return nothing
+    print_warn("Not sent to the hosts, because it is not a regular file: $(_paths_shown(sort!(special)))\n")
+    return nothing
+end
+
 """Name what the hosts do not get. Called when a ship is packed, and before each run on hosts."""
 function warn_left_out_of_ship(project::AbstractString; script::Union{Nothing, AbstractString} = nothing)
     rels = _left_out_of_ship(project)

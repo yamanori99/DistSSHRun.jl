@@ -38,6 +38,55 @@ function _drive_script_hooks(before::NamedTuple, after::NamedTuple)::NamedTuple
     return map((b, a) -> a === nothing || a === b ? nothing : last(a), before, after)
 end
 
+"""The function `Main.name` and all its methods, or `nothing`. Shows whether `include` changed it, also when no method fits."""
+function _drive_hook_function(name::Symbol)::Union{Nothing, Tuple{Function, Vector{Method}}}
+    binding = _drive_hook_binding(name, Tuple{Vararg{Any}})
+    binding === nothing && return nothing
+    # `methods` looks in the newest world.
+    return first(binding), collect(methods(first(binding)))
+end
+
+_drive_hook_functions() = map(_drive_hook_function, (; init_output_dir! = :init_output_dir!, prepare_workers! = :prepare_workers!, main = :main))
+
+const _DRIVE_HOOK_CALLS = (
+    init_output_dir! = "init_output_dir!(args)", prepare_workers! = "prepare_workers!()", main = "main()",
+)
+
+"""
+Throw when the script has a hook that `drive` cannot call, or no `main()`.
+
+`drive` loads the script before it starts the workers. Without `main()`, all that
+the script does is done by then, on this machine only.
+"""
+function _require_drive_script_hooks(
+        script_path::AbstractString,
+        before::NamedTuple,
+        after::NamedTuple,
+        script_hooks::NamedTuple,
+    )
+    name = basename(script_path)
+    for hook in keys(_DRIVE_HOOK_CALLS)
+        script_hooks[hook] === nothing || continue
+        (after[hook] === nothing || after[hook] == before[hook]) && continue
+        call = _DRIVE_HOOK_CALLS[hook]
+        throw(
+            ArgumentError(
+                "$name defines `$hook`, but not with the arguments that `drive` calls it with: `$call`. " *
+                    "Add that method, or give your function another name.",
+            ),
+        )
+    end
+    script_hooks.main === nothing && throw(
+        ArgumentError(
+            "$name defines no `main()`, so the workers have nothing to do. `drive` loads the script, starts the workers, " *
+                "and then calls `main()`. Code outside of `main()` runs before that, on this machine only. " *
+                "Put the work into `main()`, and define it without a condition: " *
+                "`if abspath(PROGRAM_FILE) == @__FILE__` is not true under `drive`.",
+        ),
+    )
+    return nothing
+end
+
 Base.@constprop :none function _call_drive_script_hook(name::Symbol, args...)
     return Base.invokelatest() do
         hook = getfield(Main, name)
@@ -445,10 +494,12 @@ function _run_drive_parsed_specialized!(
             # Lock after that so `.distssh.lock` is not the kind root when the driver
             # chose `output/` (or `--output-dir` / a unique batch dir).
             hooks_before = _drive_script_hook_bindings(script_args)
+            functions_before = _drive_hook_functions()
             _reject_second_drive_main_include!(_drive_reuse_main_opt_in(parsed))
             _set_drive_main_driver_included!()
             Base.include(Main, script_path)
             script_hooks = _drive_script_hooks(hooks_before, _drive_script_hook_bindings(script_args))
+            _require_drive_script_hooks(script_path, functions_before, _drive_hook_functions(), script_hooks)
             if script_hooks.init_output_dir! !== nothing
                 _call_drive_script_hook(:init_output_dir!, script_args)
             end
@@ -895,6 +946,9 @@ function _run_drive_parsed_locked!(
         end
         progress_ok = true
         return 0
+    catch e
+        DistSSHRun._log_end_error(e, catch_backtrace())
+        rethrow()
     finally
         if resolved_output_dir !== nothing
             resolved_output_dir[] = DistSSHRun.resolve_drive_output_dir(script_dir)
