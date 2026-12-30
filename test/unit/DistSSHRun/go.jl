@@ -1331,6 +1331,8 @@ using Dates
             remote = joinpath(state, "remote")
             mine = ship_project!(joinpath(state, "mine"), "mine")
             other = ship_project!(joinpath(state, "other"), "other")
+            # From 1.14 each resolve writes its own `environment_id`.
+            cp(joinpath(mine, "Manifest.toml"), joinpath(other, "Manifest.toml"); force = true)
 
             # Both projects were sent to one deploy root and `other` was last.
             deploy!(remote, other)
