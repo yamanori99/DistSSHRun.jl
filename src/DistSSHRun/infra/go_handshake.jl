@@ -319,6 +319,10 @@ function _collect_go_handshake_loader_paths(roots::AbstractVector{<:AbstractStri
     return out
 end
 
+# Julia loads the file with this flag. An editor or `tail -f` on the file has none.
+# `pkill` would take a pattern that starts with `-` for an option.
+const _GO_LOAD_FLAG_ERE = "[-]L "
+
 function _go_slot_pkill_patterns(roots::AbstractVector{<:AbstractString})::Vector{String}
     seen = Set{String}()
     out = String[]
@@ -326,13 +330,13 @@ function _go_slot_pkill_patterns(roots::AbstractVector{<:AbstractString})::Vecto
     for root in roots
         r = canonical_local_path(String(root))
         isempty(r) && continue
-        pat = string(_pkill_ere_literal(r), '/', ".*", name)
+        pat = string(_GO_LOAD_FLAG_ERE, _pkill_ere_literal(r), '/', ".*", name)
         pat in seen && continue
         push!(seen, pat)
         push!(out, pat)
     end
     for path in _collect_go_handshake_loader_paths(roots)
-        lit = _pkill_ere_literal(path)
+        lit = _GO_LOAD_FLAG_ERE * _pkill_ere_literal(path)
         lit in seen && continue
         push!(seen, lit)
         push!(out, lit)

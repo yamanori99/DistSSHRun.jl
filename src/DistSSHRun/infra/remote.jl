@@ -130,13 +130,16 @@ end
 
 The id is escaped, and a character that cannot be part of an id, or an end of
 the command line, must stand on both sides. A space is not enough as the
-delimiter: the shell of a remote go slot has `'` after the mark. Throws
-`ArgumentError` on an invalid id.
+delimiter: the shell of a remote go slot has `'` after the mark.
+
+The mark counts only after `--eval=#` (a worker) or `-L` (a go slot). Something else
+that has the mark file open, such as `tail -f` or an editor, is not stopped.
+Throws `ArgumentError` on an invalid id.
 """
 function _kit_job_pkill_regex(job_id::AbstractString)::String
     mark = _pkill_ere_literal(kit_job_pkill_pattern(_parse_kit_job_id(job_id)))
     other = string("[^", _KIT_JOB_ID_CHARS, "]")
-    return string("(^|", other, ")", _pkill_regex_no_self(mark), "(", other, "|\$)")
+    return string("(--eval=#|-L )(.*", other, ")?", _pkill_regex_no_self(mark), "(", other, "|\$)")
 end
 
 """Kill local processes whose argv contains this run's job mark. No-op if `job_id` is unset."""
