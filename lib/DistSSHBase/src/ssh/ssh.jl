@@ -326,7 +326,7 @@ end
 function _ssh_o_keyvalue_is_port(keyval::AbstractString)::Bool
     eq = findfirst('=', keyval)
     eq === nothing && return false
-    key = strip(String(keyval[1:(eq - 1)]))
+    key = strip(String(keyval[1:prevind(keyval, eq)]))
     return lowercase(key) == "port"
 end
 
@@ -1074,7 +1074,7 @@ function _remote_shell_path_word(path::AbstractString)::String
     if slash === nothing
         return _remote_tilde_prefix_bare(p) ? p : posix_quote(p)
     end
-    prefix = p[1:(slash - 1)]
+    prefix = p[1:prevind(p, slash)]
     rest = p[(slash + 1):end]
     _remote_tilde_prefix_bare(prefix) || return posix_quote(p)
     isempty(rest) && return prefix * "/"

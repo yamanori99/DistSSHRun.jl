@@ -455,6 +455,13 @@ function _find_print0_paths(raw::AbstractString)::Vector{String}
     return kept
 end
 
+"""Path of `path` below the folder `root`. Throws when it is not below it, so that no file is left out unsaid."""
+function _rel_below(root::AbstractString, path::AbstractString)::String
+    sep = rstrip(root, '/') * "/"
+    startswith(path, sep) || throw(ArgumentError("$(repr(path)) is not in $(repr(root))"))
+    return String(lstrip(chopprefix(path, sep), '/'))
+end
+
 """True when `rel` is `.git` or a file under it."""
 function _collect_rel_is_git(rel::AbstractString)::Bool
     r = replace(String(rel), '\\' => '/')
@@ -575,10 +582,9 @@ function collect_tree_remote_files_ssh(host::AbstractString, remote_root::Abstra
         wait = true,
     )
     out = String(take!(out_buf))
-    sep = endswith(rr, "/") ? rr : (rr * "/")
     pairs = Tuple{String, String}[]
     for p in _find_print0_paths(out)
-        rel = startswith(p, sep) ? p[(length(sep) + 1):end] : String(relpath(p, rr))
+        rel = _rel_below(rr, p)
         isempty(rel) && continue
         startswith(rel, "..") && continue
         _collect_rel_is_git(rel) && continue

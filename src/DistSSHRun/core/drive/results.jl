@@ -350,14 +350,9 @@ function collect_drive_results!(
                         DistSSHRun._rethrow_missing_host_tool(e)
                         throw(_collect_find_failure(host, e, String(take!(err_buf))))
                     end
-                    rroot = String(rstrip(String(remote_rd_abs), '/'))
                     rel_lines = String[]
                     for lp in _find_print0_paths(remote_find_raw)
-                        rel = if startswith(lp, rroot * "/")
-                            lp[(length(rroot) + 2):end]
-                        else
-                            continue
-                        end
+                        rel = DistSSHRun._rel_below(remote_rd_abs, lp)
                         isempty(rel) && continue
                         startswith(rel, "..") && continue
                         # `find -newer` still lists `.git/` when the collect root

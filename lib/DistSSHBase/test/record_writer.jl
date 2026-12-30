@@ -5,6 +5,7 @@ using DistSSHBase
     @test DistSSHBase.record_writer_string("DistSSHRun", v"0.2.0-DEV") == "DistSSHRun 0.2.0-DEV"
     @test DistSSHBase.parse_record_writer("DistSSHShip 1.0.1") == ("DistSSHShip", "1.0.1")
     @test DistSSHBase.parse_record_writer("nopkg") === nothing
+    @test DistSSHBase.parse_record_writer("図 1.0.1") == ("図", "1.0.1")
     @test DistSSHBase.parse_record_writer("DistSSHRun") === nothing
 
     @test DistSSHBase.record_writer_minor_match(

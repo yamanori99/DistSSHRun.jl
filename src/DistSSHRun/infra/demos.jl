@@ -35,7 +35,7 @@ Returns `nothing` when no such demo exists.
 """
 function demo_script(name::AbstractString)::Union{Nothing, String}
     s = String(name)
-    endswith(s, ".jl") && (s = s[1:(end - 3)])
+    s = String(chopsuffix(s, ".jl"))
     if occursin('/', s)
         path = joinpath(demos_root(), s * ".jl")
         return isfile(path) ? abspath(path) : nothing
