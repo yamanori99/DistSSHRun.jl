@@ -67,10 +67,12 @@ Julia **1.13+**.
   or `/`, is an error. `setup ship-tree --extra-file PATH` (repeatable;
   this version accepts one path) stores
   that file at `_distsshrun_external/<basename>`.
-- A gitignored `Project.toml`, `JuliaProject.toml`, `Manifest.toml`,
-  or `JuliaManifest.toml` is left out with one warning. A gitignored
-  `LocalPreferences.toml` is left out too; add `!LocalPreferences.toml`
-  to ship it.
+- `Project.toml`, `Manifest.toml`, and `LocalPreferences.toml` ship also when
+  `.gitignore` names them, because the hosts need them to load the same
+  packages. `ship-tree` names each one.
+- A file that git ignores by another rule (`core.excludesFile`,
+  `.git/info/exclude`, a `.gitignore` above the project, or upper and lower
+  case) ships. `ship-tree` names it before it sends anything.
 - A file over 50 MiB, or a send list over 100 MiB, prints a warning
   (`DISTSSH_SHIP_WARN_FILE_BYTES`,
   `DISTSSH_SHIP_WARN_TOTAL_BYTES`; an invalid value is an error).
