@@ -42,8 +42,8 @@ function user_env_table()::Vector{EnvRow}
         EnvRow("DISTSSH_JOB_SEED", "uint64", "unset", "—", "controller job seed"),
         EnvRow("DISTSSH_WORKER_RANK", "int", "unset", "—", "worker rank (set on the slot)"),
         EnvRow("DISTSSH_WORKER_SEED", "uint64", "unset", "—", "per-worker seed (set on the slot)"),
-        EnvRow("DISTSSH_SHIP_WARN_FILE_BYTES", "int", string(DistSSHShip.SHIP_FILE_WARN_BYTES), "—", "warn when one shipped file exceeds this"),
-        EnvRow("DISTSSH_SHIP_WARN_TOTAL_BYTES", "int", string(DistSSHShip.SHIP_WARN_TOTAL_BYTES_DEFAULT), "—", "warn when the shipped total exceeds this"),
+        EnvRow("DISTSSH_SHIP_WARN_FILE_BYTES", "int", "104857600", "—", "warn when one shipped file exceeds this"),
+        EnvRow("DISTSSH_SHIP_WARN_TOTAL_BYTES", "int", "unset", "—", "warn when the shipped total exceeds this"),
         EnvRow("DISTSSH_PROGRESS_BG", "string", "unset", "—", "progress accent: light or dark"),
         EnvRow("DISTSSH_BLAS_THREADS", "int >= 1", "unset", "—", "OpenBLAS/OMP threads on workers"),
     ]

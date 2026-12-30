@@ -107,8 +107,13 @@ end
         mkpath(root)
         chmod(root, 0o755)
         script = DistSSHRun._remote_ship_leaf_script(root, "20260101T000000Z-abcd")
-        run(`sh -c $script`)
-        out = joinpath(root, "ships", "20260101T000000Z-abcd", "out")
+        run(`sh -c $("umask 022\n" * script)`)
+        leaf = joinpath(root, "ships", "20260101T000000Z-abcd")
+        @test filemode(leaf) & 0o777 == 0o700
+        dest = joinpath(root, "dest")
+        run(`sh -c $("umask 022\n" * DistSSHRun.DistSSHShip._prepare_dest_script(dest))`)
+        @test filemode(dest) & 0o777 == 0o700
+        out = joinpath(leaf, "out")
         @test isdir(out)
         @test isempty(readdir(out))
     finally

@@ -1409,7 +1409,8 @@ function _remote_ship_leaf_script(abs_root::AbstractString, ship_id::AbstractStr
     if [ ! -d $rq ]; then
       mkdir $rq || [ -d $rq ] || exit 1
     fi
-    mkdir $lq || { printf 'ship_id already exists: %s\\n' $lq >&2; exit 2; }
+    # The files in it can be read by everyone who gets into this folder.
+    mkdir -m 700 $lq || { printf 'ship_id already exists: %s\\n' $lq >&2; exit 2; }
     if test -L $sq; then
       printf 'refusing symlinked extract dest %s\\n' $sq >&2
       exit 3
