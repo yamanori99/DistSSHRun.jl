@@ -81,7 +81,8 @@ jobs:
   test-wsl:
     name: DistSSHRun (1.13, WSL2 ubuntu-24.04, x64)
     runs-on: windows-latest
-    timeout-minutes: 60
+    # Takes 35 to 52 minutes. 60 cut off a run that was still going.
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -399,7 +400,7 @@ jobs:
   test-1-14-pre-wsl:
     name: DistSSHRun (1.14-pre, WSL2 ubuntu-24.04, x64)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -428,7 +429,7 @@ jobs:
   test-nightly-wsl:
     name: DistSSHRun (nightly, WSL2 ubuntu-24.04, x64)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     continue-on-error: true
     permissions:
       contents: read
