@@ -1211,6 +1211,8 @@ end
         @test !occursin("""_distssh_first_unowned_stamp "\$_child" ships""", prune_sh)
         # The setup SSH double matches `mkdir -p` before DISTSSH_PRUNE_LEAVES and exits 0.
         @test !occursin("mkdir -p", prune_sh)
+        # The awk of Debian 12 and Ubuntu 22.04 does not know `{8}` in a pattern.
+        @test !occursin(r"\]\{[0-9]", delete_sh * prune_sh)
         mktempdir() do d
             root = joinpath(d, "app")
             hit = joinpath(root, ".distssh", "go", "job_20200101T000000Z_exp1")

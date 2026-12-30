@@ -279,13 +279,14 @@ function _prune_remote_shell(
       fi
       base=\$(basename "\$_child")
       if [ -n "\$id" ]; then
+        # Old mawk (Debian 12, Ubuntu 22.04) takes `{8}` in a pattern for plain text.
         _job=\$(printf '%s\\n' "\$base" | awk '
           {
             s = \$0
             t = s
             acc = 0
             pos = 0
-            while (match(t, /_[0-9]{8}T[0-9]{6}Z/)) {
+            while (match(t, /_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z/)) {
               pos = acc + RSTART
               acc = acc + RSTART
               t = substr(t, RSTART + 1)
