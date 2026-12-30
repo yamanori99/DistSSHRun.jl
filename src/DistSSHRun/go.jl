@@ -647,7 +647,8 @@ function _go_remote_slot_shell_inner(
     # `join(xs, delim)` infers `Union{String,Nothing}` (IO method) on 1.13.
     args_s = sprint() do io
         for a in script_args
-            print(io, ' ', _remote_shell_path_word(a))
+            # Not a path word: a slot on this machine gets blanks and `~` as given.
+            print(io, ' ', posix_quote(a))
         end
     end
     seed = job_seed()
