@@ -1658,6 +1658,9 @@ function _go_run!(
                 code_must_match = snap_arg === nothing && !isempty(child_hosts) &&
                     any(s -> s.kind === :parent, slots),
             )
+        catch e
+            _log_end_error(e, catch_backtrace())
+            rethrow()
         finally
             # A throw after ship-tree registered hash tasks (for example
             # the remote instantiate) never reaches the awaits above.

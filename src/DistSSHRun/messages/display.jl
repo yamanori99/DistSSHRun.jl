@@ -731,6 +731,19 @@ function close_log_file()
     end
 end
 
+"""Write the error that ends a command to its log. The terminal gets it from the caller, after the log is closed."""
+function _log_end_error(e, backtrace)
+    text = if _interruptish(e)
+        "Interrupted."
+    elseif e isa DistSSHBase.CliUsageError
+        "ERROR: " * sprint(showerror, e)
+    else
+        "ERROR: " * sprint(showerror, e, backtrace)
+    end
+    _kit_log_writeln(text)
+    return nothing
+end
+
 """IO that writes to both primary (e.g. stdout) and secondary (e.g. log file).
 For secondary: line-buffered — only complete lines are written. Progress bar
 updates (\\r overwrites) are not written to log, avoiding bloat."""

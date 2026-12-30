@@ -895,6 +895,9 @@ function _run_drive_parsed_locked!(
         end
         progress_ok = true
         return 0
+    catch e
+        DistSSHRun._log_end_error(e, catch_backtrace())
+        rethrow()
     finally
         if resolved_output_dir !== nothing
             resolved_output_dir[] = DistSSHRun.resolve_drive_output_dir(script_dir)
