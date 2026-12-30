@@ -8,7 +8,7 @@ const THREADS = Dict{UInt, Bool}()
 const ARRIVED = Threads.Atomic{Int}(0)
 const ENDED = Threads.Atomic{Int}(0)
 
-function visit(::Ptr{Cvoid}, ::Ptr{Cvoid}, ::Ptr{Cvoid})::Cint
+function visit(::Ptr{Cvoid})::Cvoid
     mask = zeros(UInt8, 128)
     ccall(:pthread_sigmask, Cint, (Cint, Ptr{Cvoid}, Ptr{UInt8}), 1, C_NULL, mask)
     blocked = ccall(:sigismember, Cint, (Ptr{UInt8}, Cint), mask, 2) == 1
@@ -18,23 +18,29 @@ function visit(::Ptr{Cvoid}, ::Ptr{Cvoid}, ::Ptr{Cvoid})::Cint
         ARRIVED[] >= SIZE && break
         @ccall gc_safe = true usleep(1000::Cuint)::Cint
     end
-    return Cint(0)
+    return nothing
 end
 
-function ended(::Cint)::Cvoid
+function ended(::Ptr{Cvoid}, ::Cint)::Cvoid
     Threads.atomic_add!(ENDED, 1)
     return nothing
 end
 
 DistSSHRun._install_main_task_sigint!()
-# `@threadcall` never runs more than 4 calls at once, so this calls what is below it.
-for i in 1:SIZE
-    ccall(
-        :jl_queue_work, Cvoid,
-        (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{UInt8}, Ptr{UInt8}, Ptr{Cvoid}, Cint),
-        @cfunction(visit, Cint, (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid})), C_NULL, C_NULL, C_NULL,
-        @cfunction(ended, Cvoid, (Cint,)), i,
+# `@threadcall` never runs more than 4 calls at once, and what is below it in Julia changes
+# between versions. So this calls libuv.
+const UV_WORK = Cint(7)
+const REQUEST_SIZE = ccall(:uv_req_size, Csize_t, (Cint,), UV_WORK)
+const REQUESTS = [zeros(UInt8, REQUEST_SIZE) for _ in 1:SIZE]
+Base.iolock_begin()
+for request in REQUESTS
+    code = ccall(
+        :uv_queue_work, Cint, (Ptr{Cvoid}, Ptr{UInt8}, Ptr{Cvoid}, Ptr{Cvoid}),
+        Base.eventloop(), request,
+        @cfunction(visit, Cvoid, (Ptr{Cvoid},)), @cfunction(ended, Cvoid, (Ptr{Cvoid}, Cint)),
     )
+    code == 0 || error("uv_queue_work failed: $(code)")
 end
+Base.iolock_end()
 timedwait(() -> ENDED[] == SIZE, 30.0; pollint = 0.01)
 println("threads ", length(THREADS), " blocked ", count(values(THREADS)))
