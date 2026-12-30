@@ -59,6 +59,13 @@ While a script runs, `go` and `drive` open a new ssh connection to each host eve
 end the run: it goes on if the network comes back before ssh gives up (10 minutes,
 `DISTSSH_WAIT_PEER_SILENT`).
 
+The same connection looks for the processes that the run waits for: the workers of
+`drive`, and the slots of `go`. When one is gone but its ssh connection stays open,
+the run names it and does not wait for it any longer. It must have been seen before
+and be missing twice, 15 seconds apart. `drive` then goes on as after any lost
+worker. A slot of `go` that had finished its script counts as finished, and its
+results are copied. When the host cannot tell (it needs `ps`), the run says so and waits.
+
 `cancel!` reaps the workers tagged with the run's own job id, here and on the
 hosts listed in `kit.hosts`. `setup cleanup --job-id ID` does the same for
 that job id on the listed hosts. Nothing here ends the workers of every run on
