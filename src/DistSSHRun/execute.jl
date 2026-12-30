@@ -1033,7 +1033,7 @@ The child removes the file in `go!` / `drive!` `finally` when it still names
 this pid and, when present, this start key. That sidecar is not `.distssh.lock`:
 it has no host field and does not take the output-dir lock. [`wait`](@ref) does
 the same as backup when the caller still has a [`DetachedProcess`](@ref).
-SIGKILL / crash can leave the file; a reused pid can then look alive.
+SIGKILL / crash can leave the file; the start key tells a reused pid.
 """
 function _kit_sidecar_dirs(
         output_dir::Union{Nothing, AbstractString},
@@ -1481,19 +1481,37 @@ end
 """
     kit_pid_file_running(output_dir) -> Bool
 
-Whether `kit.pid` names a still-running child of this run. Requires
-`DistSSHRun.kit_pid_alive` and, when a start key is in the file, a match with
-`process_start_key`. A leftover after SIGKILL whose pid was reused
-is false. One-line (pid-only) files keep the old probe. Missing file is false.
+Whether `kit.pid` names a still-running child of this run: the process is
+alive and its `process_start_key` is the one in the file. A leftover after
+SIGKILL whose pid was reused is false. A missing file is false. Throws when a
+process with that pid is alive and its start cannot be compared, because it can
+be another one.
 """
 function kit_pid_file_running(output_dir::AbstractString)::Bool
     rec = _read_kit_pid_record(output_dir)
     rec === nothing && return false
     kit_pid_alive(rec.pid) || return false
-    rec.start === nothing && return true
     cur = process_start_key(rec.pid)
-    cur === nothing && return false
+    if rec.start === nothing || cur === nothing
+        kit_pid_alive(rec.pid) || return false
+        throw(ErrorException(_kit_pid_unverified_text(output_dir, rec)))
+    end
     return cur == rec.start
+end
+
+function _kit_pid_unverified_text(output_dir::AbstractString, rec)::String
+    path = joinpath(String(output_dir), "kit.pid")
+    why = rec.start === nothing ?
+        "The file does not say when that process started" :
+        "The start time of that process could not be read"
+    return string(
+        "cannot tell whether process ", rec.pid, " belongs to this run. ", why,
+        ", and the number can belong to another process by now. Nothing was stopped.\n",
+        "  File: ", path, "\n",
+        "  Look at the process: ps -ww -o pid,lstart,command -p ", rec.pid, "\n",
+        "  If it is this run, stop it with: kill ", rec.pid, "\n",
+        "  If it is not, remove the file.",
+    )
 end
 
 """Kit run directory recorded next to `kit.pid`, else this package's `run.toml` here."""
@@ -2533,7 +2551,8 @@ SIGINT stage, including the 30 second default and
 `kit.result` is missing. `stop` is the ladder outcome, including on that
 synthetic result. `run.toml` is stamped in the kit run directory named by
 `kit.run_dir` next to `kit.pid`, or in `output_dir` when that directory
-already holds this package's `run.toml`.
+already holds this package's `run.toml`. Throws, and stops nothing, when
+[`kit_pid_file_running`](@ref) cannot tell whether the process is this run.
 """
 function cancel!(
         run_dir::AbstractString;
