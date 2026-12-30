@@ -1421,6 +1421,86 @@ using Dates
             @test occursin("Code on the hosts not checked", r.said)
         end
 
+        @testset "declared inputs are compared before the run" begin
+            _with_tempdir() do state
+                remote = joinpath(state, "remote")
+                proj = ship_project!(joinpath(state, "proj"), "ran")
+                mkpath(joinpath(proj, ".distssh"))
+                declare!(more = "") = write(
+                    joinpath(proj, ".distssh", "inputs.toml"),
+                    "[[inputs]]\nname = \"params\"\npath = \"data/p.csv\"\n$(more)\n",
+                )
+                here = joinpath(proj, "data", "p.csv")
+                there = joinpath(remote, "data", "p.csv")
+                for f in (here, there)
+                    mkpath(dirname(f))
+                    write(f, "a = 1\n")
+                end
+                declare!()
+                deploy!(remote, proj)
+                run_go(; kw...) = go_on_child(proj, remote, state; kw...)
+
+                # One copy, and two that are the same.
+                for slots in (0, 1)
+                    r = run_go(; head_slots = slots)
+                    @test r.err == ""
+                    @test r.printed == "ran\n"
+                end
+
+                # Another value on the host. With only the host in the run, nothing differs.
+                write(there, "a = 2\n")
+                r = run_go(; head_slots = 1)
+                @test occursin("the inputs of this run are not the same everywhere", r.err)
+                @test occursin("params (data/p.csv) differs: ", r.err)
+                @test occursin(" on child-1; ", r.err) || endswith(split(r.err, '\n')[2], " on child-1")
+                @test occursin(" on this machine", r.err)
+                @test !r.slot
+                @test run_go().err == ""
+
+                # On purpose.
+                declare!("per_host = true")
+                @test run_go(; head_slots = 1).err == ""
+                declare!("hash = false")
+                r = run_go(; head_slots = 1)
+                @test r.err == ""
+                @test occursin("not compared between the hosts (hash = false): params", r.said)
+                declare!("per_host = 1")
+                @test occursin("per_host must be true or false", run_go().err)
+
+                # What `setup ship-tree` keeps: the copy on the host changes after it.
+                declare!("per_host = true")
+                # `setup ship-tree` has no run directory. Another caller can have one.
+                kept = DistSSHRun._shipped_inputs_path(proj, ship_id)
+                for run_dir in (mkpath(joinpath(state, "ship-run")), nothing)
+                    rm(kept; force = true)
+                    withenv(
+                        "PATH" => string(local_ssh!(joinpath(state, "bin"), joinpath(state, "l")), ":", ENV["PATH"]),
+                        DistSSHRun.DISTSSH_RUN_DIR_ENV => run_dir,
+                    ) do
+                        redirect_stdio(; stdout = devnull, stderr = devnull) do
+                            DistSSHRun._record_remote_inputs!(
+                                "child-1", remote, proj, joinpath(Sys.BINDIR, Base.julia_exename()), ship_id,
+                            )
+                        end
+                        DistSSHRun.DistSSHBase._clear_remote_posix_shell_cache!()
+                    end
+                    @test isfile(kept)
+                end
+                @test isfile(joinpath(state, "ship-run", "inputs", "records.toml"))
+                @test run_go().err == ""
+                # The same content with another time is no change.
+                touch(there)
+                @test run_go().err == ""
+                write(there, "a = 3\n")
+                r = run_go()
+                @test occursin("params (data/p.csv) changed on child-1 after setup ship-tree", r.err)
+                @test !r.slot
+                rm(there)
+                r = run_go()
+                @test occursin("params (data/p.csv) cannot be read on child-1: missing", r.err)
+            end
+        end
+
         @testset "results of an earlier run do not come back" begin
             _with_tempdir() do state
                 remote = joinpath(state, "remote")

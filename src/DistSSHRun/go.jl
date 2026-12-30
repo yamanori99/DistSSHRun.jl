@@ -1414,6 +1414,10 @@ function _go_run!(
                 snap_arg === nothing && assert_controller_shipped_tree_current!(
                     proj; output_dirs = (batch_dir,),
                 )
+                verify_run_inputs!(
+                    child_hosts, deploy_root, proj;
+                    julia = julia, here = any(s -> s.kind !== :child, slots),
+                )
             end
 
             verify_go_slots_match_job!(

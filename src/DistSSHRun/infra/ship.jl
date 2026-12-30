@@ -60,6 +60,8 @@ struct ShipInput
     name::String
     path::String
     hash::Bool
+    # Each host has its own data on purpose.
+    per_host::Bool
 end
 
 # jetls: expect-next=binding/unused/global -- only tests use it
@@ -107,7 +109,9 @@ function _load_ship_inputs(root::AbstractString)::Vector{ShipInput}
         path = _canonical_ship_input_path(shown)
         flag = get(row, "hash", true)
         flag isa Bool || throw(ArgumentError("inputs.toml: hash must be true or false for $name"))
-        push!(out, ShipInput(name, path, flag))
+        own = get(row, "per_host", false)
+        own isa Bool || throw(ArgumentError("inputs.toml: per_host must be true or false for $name"))
+        push!(out, ShipInput(name, path, flag, own))
     end
     return out
 end
@@ -645,23 +649,29 @@ end
 const _PENDING_INPUT_HASH_LOCK = ReentrantLock()
 const _PENDING_INPUT_HASH_TASKS = Task[]
 
+"""Call `f` with `run_dir`, or with a folder that is removed after it."""
+_with_manifest_dir(f, run_dir::Union{Nothing, AbstractString}) =
+    run_dir === nothing ? mktempdir(f) : f(run_dir)
+
 function _record_remote_inputs!(
         host::AbstractString,
         abs_root::AbstractString,
         local_root::AbstractString,
         julia_bin::AbstractString,
+        ship_id::AbstractString,
     )
     inputs = _load_ship_inputs(local_root)
     isempty(inputs) && return nothing
+    # Without a run directory, only the copy for the next run is kept.
     run_dir = kit_run_dir()
-    run_dir === nothing && throw(
-        ArgumentError(
-            "ship-tree: declared inputs need DISTSSH_RUN_DIR; refusing to write next to the project",
-        ),
-    )
     rows = Dict{String, Any}[]
+    kept = Dict{String, Any}[]
     for input in inputs
         remote = _posix_join(abs_root, input.path)
+        # Before the hash: a change while it is read then shows as a change.
+        ok, sizes_and_times = input.hash ?
+            _probe_input(String(host), remote, false, String(julia_bin)) : (true, "")
+        ok || throw(ArgumentError("$(host): input $(input.name) ($(remote)): $(sizes_and_times)"))
         t0 = time()
         last_pct = Ref(-1)
         code, out, err = _remote_script_output(
@@ -675,13 +685,21 @@ function _record_remote_inputs!(
         code == 0 || throw(
             ArgumentError("$(host): input $(input.name) ($(remote)): $(strip(err * out))"),
         )
-        row = _input_row_from_probe(
-            input.name, input.path, host, input.hash, out, run_dir,
-        )
+        row = _with_manifest_dir(run_dir) do dir
+            _input_row_from_probe(input.name, input.path, host, input.hash, out, dir)
+        end
         push!(rows, row)
+        input.hash && push!(
+            kept,
+            _kept_input_row(
+                input, String(host), String(row["content_hash"]),
+                _stat_digest(input, remote, sizes_and_times),
+            ),
+        )
         cli_println(_input_summary_line(input.name, Int(row["bytes"]), elapsed, !input.hash))
     end
-    _commit_declared_input_rows!(run_dir, rows)
+    run_dir === nothing || _commit_declared_input_rows!(run_dir, rows)
+    _keep_shipped_inputs!(local_root, ship_id, kept)
     return nothing
 end
 
@@ -691,15 +709,11 @@ function _start_remote_input_hashes!(
         abs_root::AbstractString,
         local_root::AbstractString,
         julia_bin::AbstractString,
+        ship_id::AbstractString,
     )
     inputs = _load_ship_inputs(local_root)
     isempty(inputs) && return nothing
-    kit_run_dir() === nothing && throw(
-        ArgumentError(
-            "ship-tree: declared inputs need DISTSSH_RUN_DIR; refusing to write next to the project",
-        ),
-    )
-    task = @async _record_remote_inputs!(host, abs_root, local_root, julia_bin)
+    task = @async _record_remote_inputs!(host, abs_root, local_root, julia_bin, ship_id)
     lock(_PENDING_INPUT_HASH_LOCK) do
         push!(_PENDING_INPUT_HASH_TASKS, task)
     end
@@ -1575,9 +1589,9 @@ function _ship_run_tree_one_host!(
         ),
     )
     if await_inputs
-        _record_remote_inputs!(host, abs_root, pack.project_dir, pinned)
+        _record_remote_inputs!(host, abs_root, pack.project_dir, pinned, ship_id)
     else
-        _start_remote_input_hashes!(host, abs_root, pack.project_dir, pinned)
+        _start_remote_input_hashes!(host, abs_root, pack.project_dir, pinned, ship_id)
     end
     return (ensured.created, abs_root)
 end
@@ -1696,13 +1710,6 @@ function _ship_tree_to_hosts!(
     src_logical = pack.project_rel == "." ? extract_logical :
         _posix_join(extract_logical, pack.project_rel)
     _refuse_unshipped_depot_prefs!()
-    if !isempty(_load_ship_inputs(pack.project_dir)) && kit_run_dir() === nothing
-        throw(
-            ArgumentError(
-                "ship-tree: declared inputs need DISTSSH_RUN_DIR; refusing to write next to the project",
-            ),
-        )
-    end
     if confirm && !kit_noninteractive()
         cancelled = with_kit_progress_suspended() do
             writeln_both(

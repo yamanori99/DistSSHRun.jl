@@ -234,6 +234,7 @@ a manifest. A later ship into the same run directory replaces the row
 for the same input name and host. Standalone `setup ship-tree` waits
 for hashing before it returns. `go` / `drive` do not copy on run;
 hashing for a ship finishes under `setup ship-tree` before selection.
+`setup ship-tree` keeps what it found in `.distssh/shipped-inputs/` of the project.
 `outputs` is reserved and not written. There is no
 `run.private.toml`; public records keep relative paths and aliases only.
 
@@ -304,6 +305,27 @@ On a host, the slots of one `go` are in a `launch-<id>` folder that is new in
 each run, inside the batch folder. `go` pull-back is the slot output directory only
 (`DISTSSH_OUTPUT_DIR`). Project-relative files outside that slot stay
 on the remote.
+
+An input that is listed in `.distssh/inputs.toml` is not sent. Each host has its
+own copy at the same path below the deploy root:
+
+```toml
+[[inputs]]
+name = "params"
+path = "data/params.csv"
+```
+
+`go` and `drive` compare the copies before the script starts. They stop when the
+copies differ between the hosts, when one changed after `setup ship-tree`, or
+when one is missing. The copy in this project is compared too when head slots or
+head workers run. A copy with the same sizes and times as before is not read
+again. Two keys change this for one input:
+
+- `per_host = true`: each host has other data on purpose. Only a change after
+  the ship stops the run.
+- `hash = false`: the content is not compared. Each run says so.
+
+Data that is not listed there is not noticed.
 
 SSH workers and `go` slots receive `JULIA_PROJECT`, `JULIA_LOAD_PATH`,
 `JULIA_NUM_THREADS`, optional BLAS/OMP thread variables, and when a rank

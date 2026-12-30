@@ -547,20 +547,6 @@ end
             @test isfile(joinpath(run_dir, "inputs", "records.toml"))
             @test !isfile(joinpath(tmp, "inputs.toml"))
             @test !isfile(joinpath(tmp, "inputs", "records.toml"))
-            withenv(
-                "DISTSSH_RUN_DIR" => nothing,
-            ) do
-                err = try
-                    DistSSHRun.ship_tree!(
-                        tmp, ["host.test"], "/remote/app"; confirm = false, report = false
-                    )
-                    nothing
-                catch e
-                    e
-                end
-                @test err isa ArgumentError
-                @test occursin("DISTSSH_RUN_DIR", sprint(showerror, err))
-            end
         end
     end
 end
