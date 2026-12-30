@@ -122,6 +122,18 @@ function _with_driver_sigint_exceptions(f)
     end
 end
 
+"""
+Start the workers and get them ready, ended by Ctrl-C like `main` is.
+
+Without this, Ctrl-C reaches any task, and one inside `addprocs` reports it as
+a host that failed.
+"""
+function _cancellable_launch(f)
+    return _with_driver_sigint_exceptions() do
+        return _drive_cancellable(f)
+    end
+end
+
 function run_driver_script!(enable_log::Bool; script_main::Union{Nothing, Method})
     writeln_both("Running script..."; color = :light_black)
     writeln_both("")

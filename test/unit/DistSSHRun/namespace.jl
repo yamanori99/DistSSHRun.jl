@@ -85,6 +85,18 @@ function _run_cache_extract(cache::AbstractString, tar::Vector{UInt8})
     return (Int(something(proc.exitcode, 1)), String(take!(out)), String(take!(err)))
 end
 
+function _run_cache_list(cache::AbstractString)
+    julia = joinpath(Sys.BINDIR, Base.julia_exename())
+    cmd = `$(julia) --startup-file=no --compiled-modules=existing -e $(DistSSHRun._CACHE_LIST_EXPR) -- $cache`
+    return withenv(
+        "JULIA_PROJECT" => nothing,
+        "JULIA_LOAD_PATH" => "@stdlib",
+        "JULIA_DEPOT_PATH" => ""
+    ) do
+        return read(cmd, String)
+    end
+end
+
 @testset "cache tar helper" begin
     body_a = Vector{UInt8}("cache-a")
     body_b = Vector{UInt8}("cache-b")
@@ -142,6 +154,15 @@ end
     code, _, _ = _run_cache_extract(cache, tar_b)
     @test code == 0
     @test read(joinpath(cache, name_b)) == body_b
+
+    # The right size with wrong bytes: not listed as present, and replaced.
+    @test sort(first.(split.(split(_run_cache_list(cache), '\n'; keepempty = false)))) == sort([name_a, name_b])
+    write(joinpath(cache, name_a), "cache-X")
+    @test _run_cache_list(cache) == "$(name_b) $(length(body_b))\n"
+    code, out, _ = _run_cache_extract(cache, tar_a)
+    @test code == 0
+    @test occursin(name_a, out)
+    @test read(joinpath(cache, name_a)) == body_a
 
     parent2 = mktempdir()
     cache2 = joinpath(parent2, "sha256")

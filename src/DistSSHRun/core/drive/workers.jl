@@ -29,7 +29,7 @@ end
 # (parallel tests, another drive). Local teardown is `rmprocs` at atexit.
 # Remote untagged `pkill` is the same class (shared SSH host), and so is one by
 # job id: two projects can have the same `DISTSSH_JOB_ID`. Drive only `pkill`s
-# the tag of one launch. Machine-wide sweep remains `setup cleanup`.
+# the tag of one launch. `setup cleanup` needs a job id. Nothing sweeps a machine.
 #
 # A launch leaves `.distssh/launches/<tag>/` in the project while it runs: a lock
 # with its process, and its hosts. The folder goes when every host confirmed
@@ -249,6 +249,7 @@ function add_drive_workers!(
                 end
             catch e
                 DistSSHRun._drive_host_span!(DistSSHRun.PARENT_HOST_NAME, "workers", :fail)
+                DistSSHRun._interruptish(e) && rethrow()
                 print_progress_err("✗ ($e)")
                 writeln_both("")
                 push!(
@@ -449,6 +450,8 @@ function add_drive_workers!(
                     push!(successful_hosts, host_name)
                     host_ok = true
                 catch e
+                    # Ctrl-C ends the drive. It is not a host that failed.
+                    DistSSHRun._interruptish(e) && rethrow()
                     print_progress_err("✗")
                     writeln_both("")
                     if e isa CompositeException

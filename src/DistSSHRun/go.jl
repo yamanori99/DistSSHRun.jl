@@ -1475,75 +1475,77 @@ function _go_run!(
             end
             stop = _GoSlotStop()
             try
-                _drive_cancellable() do
-                    @sync for i in 1:n_slots
-                        let i = i
-                            @async begin
-                                slot = slots[i]
-                                child = slot.kind === :child
-                                child && take!(ssh_permits)
-                                try
-                                    stop.stopping && return nothing
-                                    kit_progress_item!(slot.label; status = :running)
-                                    outcome, err = try
-                                        (
-                                            _go_exec_slot!(
-                                                slot,
-                                                proj,
-                                                script_path,
-                                                args,
-                                                batch_dir,
-                                                run_rr,
-                                                launch;
-                                                rank = slot_ranks[i],
-                                                quiet = quiet,
-                                                julia = julia,
-                                                stop = stop,
-                                            ),
-                                            nothing,
-                                        )
-                                    catch e
-                                        (
+                _with_host_watch(child_hosts) do
+                    _drive_cancellable() do
+                        @sync for i in 1:n_slots
+                            let i = i
+                                @async begin
+                                    slot = slots[i]
+                                    child = slot.kind === :child
+                                    child && take!(ssh_permits)
+                                    try
+                                        stop.stopping && return nothing
+                                        kit_progress_item!(slot.label; status = :running)
+                                        outcome, err = try
                                             (
-                                                run = DriveResult(false, 1),
-                                                collect = nothing,
-                                                collect_fail = false,
-                                            ),
-                                            e,
-                                        )
-                                    end
-                                    # Ctrl-C ended it, and `_go_stop_slots!` reports for all.
-                                    stop.stopping && return nothing
-                                    slot_run_ok[i] = outcome.run.ok
-                                    lock(_GO_IO_LOCK) do
-                                        last_run[] = outcome.run
-                                        if !outcome.run.ok && first_fail_run[] === nothing
-                                            first_fail_run[] = outcome.run
-                                        end
-                                        if err !== nothing
-                                            any_run_fail[] = true
-                                            kit_progress_item!(slot.label; status = :fail)
-                                            _progress_release_line!()
-                                            write(stderr, "  ")
-                                            print_err("✗ $(slot.label): $(sprint(showerror, err))"; io = stderr)
-                                            println(stderr)
-                                        elseif !outcome.run.ok
-                                            any_run_fail[] = true
-                                            kit_progress_item!(slot.label; status = :fail)
-                                            _progress_release_line!()
-                                            write(stderr, "  ")
-                                            print_err(
-                                                "✗ $(slot.label) (exit $(outcome.run.exit_code))$(_go_trace_suffix(outcome.run.output_dir))";
-                                                io = stderr,
+                                                _go_exec_slot!(
+                                                    slot,
+                                                    proj,
+                                                    script_path,
+                                                    args,
+                                                    batch_dir,
+                                                    run_rr,
+                                                    launch;
+                                                    rank = slot_ranks[i],
+                                                    quiet = quiet,
+                                                    julia = julia,
+                                                    stop = stop,
+                                                ),
+                                                nothing,
                                             )
-                                            println(stderr)
-                                        else
-                                            kit_progress_item!(slot.label; status = :ok)
-                                            ok(slot.label)
+                                        catch e
+                                            (
+                                                (
+                                                    run = DriveResult(false, 1),
+                                                    collect = nothing,
+                                                    collect_fail = false,
+                                                ),
+                                                e,
+                                            )
                                         end
+                                        # Ctrl-C ended it, and `_go_stop_slots!` reports for all.
+                                        stop.stopping && return nothing
+                                        slot_run_ok[i] = outcome.run.ok
+                                        lock(_GO_IO_LOCK) do
+                                            last_run[] = outcome.run
+                                            if !outcome.run.ok && first_fail_run[] === nothing
+                                                first_fail_run[] = outcome.run
+                                            end
+                                            if err !== nothing
+                                                any_run_fail[] = true
+                                                kit_progress_item!(slot.label; status = :fail)
+                                                _progress_release_line!()
+                                                write(stderr, "  ")
+                                                print_err("✗ $(slot.label): $(sprint(showerror, err))"; io = stderr)
+                                                println(stderr)
+                                            elseif !outcome.run.ok
+                                                any_run_fail[] = true
+                                                kit_progress_item!(slot.label; status = :fail)
+                                                _progress_release_line!()
+                                                write(stderr, "  ")
+                                                print_err(
+                                                    "✗ $(slot.label) (exit $(outcome.run.exit_code))$(_go_trace_suffix(outcome.run.output_dir))";
+                                                    io = stderr,
+                                                )
+                                                println(stderr)
+                                            else
+                                                kit_progress_item!(slot.label; status = :ok)
+                                                ok(slot.label)
+                                            end
+                                        end
+                                    finally
+                                        child && put!(ssh_permits, nothing)
                                     end
-                                finally
-                                    child && put!(ssh_permits, nothing)
                                 end
                             end
                         end

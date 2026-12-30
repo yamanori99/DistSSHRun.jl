@@ -1282,6 +1282,30 @@ end
         end
     end
 
+    @testset "a detached run is not in the process group of its caller" begin
+        _with_tempdir() do proj
+            _write_job_with_distsshrun!(proj)
+            script = joinpath(proj, "job.jl")
+            write(script, "sleep(60)\n")
+            pgid(pid) = ccall(:getpgid, Cint, (Cint,), pid)
+            _, detached = _capture_detached_env_log() do
+                DistSSHRun.execute!(
+                    :go, script, String[];
+                    head_slots = 1, detached = true, project = proj, quiet = true,
+                    stdout = devnull, stderr = devnull
+                )
+            end
+            pid = getpid(detached.process)
+            try
+                @test pgid(pid) == pid
+                @test pgid(pid) != pgid(getpid())
+            finally
+                DistSSHRun.cancel!(detached)
+            end
+            @test !process_running(detached.process)
+        end
+    end
+
     @testset ":go detached job_id" begin
         _with_tempdir() do proj
             _write_job_with_distsshrun!(proj)

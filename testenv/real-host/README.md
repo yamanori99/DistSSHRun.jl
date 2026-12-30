@@ -157,6 +157,15 @@ julia --project=. --startup-file=no -m DistSSHRun drive --verbose \
 
 **Success:** exit 0; `param^2:` (or similar) from workers in the log.
 
+## Stopping a run
+
+- **Ctrl-C** once: the slots and workers end, also on the hosts. Exit code 130.
+  A second Ctrl-C ends the command at once.
+- **From another shell, by job id:** start the run with `DISTSSH_JOB_ID=<id>` and
+  use `julia -m DistSSHRun setup cleanup --job-id <id> --hosts "$HOSTS" --yes`.
+- **Look for leftovers** on each worker: `ps -axww -o pid,lstart,command | grep '[d]istssh'`.
+  Only end a process by its PID, and only when you know that it is yours.
+
 ## What to paste in a report
 
 Paste these into a GitHub issue or PR comment (for example #200):

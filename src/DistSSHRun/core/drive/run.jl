@@ -787,77 +787,83 @@ function _run_drive_parsed_locked!(
         kit_progress_step!("workers")
         launch = _begin_drive_launch!(project_root, planned_ssh)
 
-        # Planned SSH names land in `kit.hosts` before `add_drive_workers!`.
-        # A kill during join can still find those hosts. The list is replaced
-        # with hosts that joined, or removed when none did.
-        launch_report = Ref{Union{Nothing, LaunchReport}}(nothing)
-        successful_hosts = try
-            _drive_kit_hosts_around_join!(hosts, kit_out, kit_log) do
-                hosts_joined, report = add_drive_workers!(
-                    hosts, head_workers, default_workers, julia_exe, proj_dir, script_path,
-                    project_root;
-                    bind_overrides = bind_map_ref[],
-                    launch_plans = ssh_launch_plans_ref[],
-                    ship_id = get(parsed, :ship_id, nothing),
-                    output_dirs = (kit_out, kit_log),
-                )
-                launch_report[] = report
-                return hosts_joined
-            end
-        catch
-            DistSSHRun.await_declared_input_hashes!()
-            rethrow()
-        end
-        DistSSHRun.capture_worker_provenance!()
-        # Register before the launch contract check below: that branch can
-        # `return 1` with workers already joined, and `finally` must still
-        # reach a non-`nothing` `drive_atexit_cleanup` to tear them down.
+        # Before the first worker starts: `finally` has to reach workers that
+        # joined, also when Ctrl-C or the launch contract stops this part.
         drive_atexit_cleanup = register_worker_cleanup!(launch)
-        DistSSHRun._write_joined_drive_host_status!(successful_hosts, kit_out, kit_log)
-        if (rep = launch_report[]) !== nothing
-            try
-                enforce_launch_contract!(rep; best_effort)
-            catch e
-                e isa LaunchIncompleteError || rethrow()
-                print_err("ERROR: "; bold = true)
-                println_fatal(sprint(showerror, e))
+        skip_collect = DistSSHBase.env_flag("DISTSSH_SKIP_COLLECT", ENV; default = false)
+        ready = _cancellable_launch() do
+            # Planned SSH names land in `kit.hosts` before `add_drive_workers!`.
+            # A kill during join can still find those hosts. The list is replaced
+            # with hosts that joined, or removed when none did.
+            launch_report = Ref{Union{Nothing, LaunchReport}}(nothing)
+            joined_hosts = try
+                _drive_kit_hosts_around_join!(hosts, kit_out, kit_log) do
+                    hosts_joined, report = add_drive_workers!(
+                        hosts, head_workers, default_workers, julia_exe, proj_dir, script_path,
+                        project_root;
+                        bind_overrides = bind_map_ref[],
+                        launch_plans = ssh_launch_plans_ref[],
+                        ship_id = get(parsed, :ship_id, nothing),
+                        output_dirs = (kit_out, kit_log),
+                    )
+                    launch_report[] = report
+                    return hosts_joined
+                end
+            catch
                 DistSSHRun.await_declared_input_hashes!()
-                return 1
+                rethrow()
             end
+            DistSSHRun.capture_worker_provenance!()
+            DistSSHRun._write_joined_drive_host_status!(joined_hosts, kit_out, kit_log)
+            if (rep = launch_report[]) !== nothing
+                try
+                    enforce_launch_contract!(rep; best_effort)
+                catch e
+                    e isa LaunchIncompleteError || rethrow()
+                    print_err("ERROR: "; bold = true)
+                    println_fatal(sprint(showerror, e))
+                    DistSSHRun.await_declared_input_hashes!()
+                    return nothing
+                end
+            end
+            kit_progress_step!("wait")
+            wait_for_worker_connections!(; ssh = !isempty(hosts))
+            DistSSHRun.verify_workers_env!(proj_dir, remote_argv ? nothing : script_path)
+
+            kit_progress_step!("init")
+            init_drive_workers!(proj_dir, explicit_package, path_anchor, heartbeat_policy)
+            DistSSHRun._start_drive_host_status_monitor!(kit_out, kit_log)
+            worker_include = get(parsed, :worker_include, false)
+            sync_driver_to_workers!(script_path; worker_include = worker_include)
+            script_hooks.prepare_workers! === nothing || run_prepare_workers!()
+
+            empty!(ARGS)
+            append!(ARGS, script_args)
+
+            guards = _open_collect_guards(script_dir, project_root)
+            if !skip_collect && !isempty(joined_hosts) && _error_changed_results(guards, path_anchor)
+                return nothing
+            end
+            sentinel_placed = place_drive_sentinels!(
+                joined_hosts, script_dir, skip_collect, project_root,
+            )
+            # Overlap is printed inside `place_drive_sentinels!`. Stop before `main`.
+            if sentinel_placed === nothing
+                return nothing
+            end
+            return (; hosts = joined_hosts, sentinel = sentinel_placed::String, guards = guards)
         end
-        kit_progress_step!("wait")
-        wait_for_worker_connections!(; ssh = !isempty(hosts))
-        DistSSHRun.verify_workers_env!(proj_dir, remote_argv ? nothing : script_path)
-
-        kit_progress_step!("init")
-        init_drive_workers!(proj_dir, explicit_package, path_anchor, heartbeat_policy)
-        DistSSHRun._start_drive_host_status_monitor!(kit_out, kit_log)
-        worker_include = get(parsed, :worker_include, false)
-        sync_driver_to_workers!(script_path; worker_include = worker_include)
-        script_hooks.prepare_workers! === nothing || run_prepare_workers!()
-
-        empty!(ARGS)
-        append!(ARGS, script_args)
+        ready === nothing && return 1
+        successful_hosts = ready.hosts
+        sentinel_name = ready.sentinel
+        collect_guards = ready.guards
 
         ENV["DISTSSH_INTERNAL_RUNNER"] = "1"
-        skip_collect = DistSSHBase.env_flag("DISTSSH_SKIP_COLLECT", ENV; default = false)
-        guards = _open_collect_guards(script_dir, project_root)
-        if !skip_collect && !isempty(successful_hosts) && _error_changed_results(guards, path_anchor)
-            return 1
-        end
-        collect_guards = guards
-        sentinel_placed = place_drive_sentinels!(
-            successful_hosts, script_dir, skip_collect, project_root,
-        )
-        # Overlap is printed inside `place_drive_sentinels!`. Stop before `main`.
-        if sentinel_placed === nothing
-            return 1
-        end
-        sentinel_name = sentinel_placed::String
-
         kit_progress_step!("run")
-        _drive_cancellable() do
-            run_driver_script!(enable_log; script_main = script_hooks.main)
+        DistSSHRun._with_host_watch(successful_hosts) do
+            _drive_cancellable() do
+                run_driver_script!(enable_log; script_main = script_hooks.main)
+            end
         end
         if !best_effort
             DistSSHRun._refresh_drive_host_status_file!(kit_out, kit_log)
@@ -878,7 +884,7 @@ function _run_drive_parsed_locked!(
         DistSSHRun._mark_drive_hosts_collect_pending!(kit_out, kit_log)
         collect_ok, collect_hosts = collect_drive_results!(
             successful_hosts, script_dir, sentinel_name, skip_collect, path_anchor, project_root;
-            julia = julia_exe, guards = guards,
+            julia = julia_exe, guards = ready.guards,
         )
         resolved_hosts !== nothing && (resolved_hosts[] = collect_hosts)
         if !best_effort && !collect_ok
