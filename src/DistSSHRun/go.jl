@@ -729,7 +729,7 @@ function _go_run_remote_slot!(
     # Not when a Ctrl-C came while the lines above asked the host for its Julia.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     push!(stop.remote, String(host) => tag)
-    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop, forward_env = _forward_env_pairs())
+    proc = run_go_slot_with_handshake(cmd, site, log_path; stop = stop, forward_env = _forward_env_pairs(), tag = tag)
     # `_go_stop_slots!` clears the host.
     stop.stopping && return DriveResult(false, 130; output_dir = slot_dir)
     out = isfile(log_path) ? read(log_path, String) : ""
@@ -858,12 +858,18 @@ function _go_pull_slot!(
     )::Bool
     mkpath(slot_dir)
     remote_slot = joinpath(remote_root, slot_rel)
+    left_out = String[]
     try
         _pull_tar_tree!(
             host, remote_slot, slot_dir;
             julia_bin = _pull_remote_julia(host, julia),
             drop_rels = String[".distssh.lock", "julia.stdout.log"],
+            left_out = left_out,
         )
+        isempty(left_out) || lock(_GO_IO_LOCK) do
+            _progress_release_line!()
+            print_warn("  $(basename(slot_dir)): $(_git_left_out_line(host, left_out))\n")
+        end
         return true
     catch e
         _rethrow_missing_host_tool(e)
@@ -1447,7 +1453,7 @@ function _go_run!(
             end
             stop = _GoSlotStop()
             try
-                _with_host_watch(child_hosts) do
+                _with_host_watch(child_hosts; watched = () -> _go_watched_processes(stop)) do
                     _drive_cancellable() do
                         @sync for i in 1:n_slots
                             let i = i
@@ -1658,6 +1664,9 @@ function _go_run!(
                 code_must_match = snap_arg === nothing && !isempty(child_hosts) &&
                     any(s -> s.kind === :parent, slots),
             )
+        catch e
+            _log_end_error(e, catch_backtrace())
+            rethrow()
         finally
             # A throw after ship-tree registered hash tasks (for example
             # the remote instantiate) never reaches the awaits above.

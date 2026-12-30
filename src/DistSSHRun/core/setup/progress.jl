@@ -73,9 +73,10 @@ function with_kit_setup_progress(
             ok_ref[] = Bool(getfield(r, :ok)) && !cancelled
         end
         return r
-    catch
+    catch e
         ok_ref[] = false
         threw = true
+        _log_end_error(e, catch_backtrace())
         rethrow()
     finally
         progress_done!(; ok = ok_ref[])

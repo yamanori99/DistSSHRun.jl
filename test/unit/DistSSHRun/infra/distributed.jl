@@ -134,6 +134,19 @@ using Test
             link_err isa ArgumentError || error("expected ArgumentError")
             @test occursin("symlink", link_err.msg)
             @test occursin("Omit output_dir or pass an empty directory.", link_err.msg)
+            # A `drive` that is started again: the error says how to go on.
+            used = mkdir(joinpath(tmp, "used"))
+            write(joinpath(used, "old.txt"), "1")
+            refused(command, surface) = sprint(
+                showerror, @test_throws(ArgumentError, DistSSHRun._prepare_output_dir!(used; command, surface)).value,
+            )
+            for (surface, option) in (:cli => "a new --output-dir", :api => "a new output_dir")
+                said = refused(:drive, surface)
+                @test occursin(joinpath(used, "old.txt"), said)
+                @test occursin("To go on after a stopped run", said)
+                @test occursin(option, said)
+                @test !occursin("stopped run", refused(:go, surface))
+            end
             sidecars = joinpath(tmp, "sidecars")
             mkdir(sidecars)
             write(joinpath(sidecars, "kit.pid"), "1\n")

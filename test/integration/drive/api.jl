@@ -36,6 +36,7 @@ end
         )
         saved_env = Dict(k => get(ENV, k, nothing) for k in env_keys)
         try
+            _forget_driver_main!()
             mktemp() do out_path, out_io
                 mktemp() do err_path, err_io
                     result = redirect_stdout(out_io) do
@@ -254,12 +255,13 @@ end
                     touch($(repr(marker(hook))))
                     return nothing
                 end
+                $(hook === :main ? "" : "main() = nothing")
                 """
             )
             push!(scripts, path => [hook])
         end
         bare = joinpath(proj, "bare.jl")
-        write(bare, "bare_loaded = true\n")
+        write(bare, "main() = nothing\n")
         push!(scripts, bare => Symbol[])
         prev_v = DistSSHRun.kit_verbosity()
         try
@@ -279,6 +281,35 @@ end
                 delete!(ENV, "DISTSSH_OUTPUT_DIR")
                 @test res.ok
                 @test [h for h in hooks if isfile(marker(h))] == defined
+            end
+            # Each of these is refused before a worker starts, also while the `main` of an earlier script is loaded.
+            other = joinpath(proj, "other.jl")
+            for (text, said) in (
+                    "x = 1\n" => "defines no `main()`",
+                    "if abspath(PROGRAM_FILE) == @__FILE__\n    main() = nothing\nend\n" => "defines no `main()`",
+                    "main(args) = nothing\n" => "defines `main`, but not with the arguments",
+                    "main() = nothing\ninit_output_dir!(a, b, c, d) = nothing\n" => "`init_output_dir!(args)`",
+                    "main() = nothing\nprepare_workers!(a) = nothing\n" => "`prepare_workers!()`",
+                )
+                foreach(h -> rm(marker(h); force = true), hooks)
+                write(other, text)
+                err = redirect_stdout(devnull) do
+                    redirect_stderr(devnull) do
+                        try
+                            DistSSHRun.drive!(
+                                other; head_workers = 1, project = proj, verbosity = :quiet,
+                                enable_log = false, reuse_main = true,
+                            )
+                            ""
+                        catch e
+                            sprint(showerror, e)
+                        end
+                    end
+                end
+                delete!(ENV, "DISTSSH_OUTPUT_DIR")
+                @test occursin(said, err)
+                @test !any(h -> isfile(marker(h)), hooks)
+                @test DistSSHRun.nprocs() == 1
             end
         finally
             DistSSHRun.set_kit_verbosity!(prev_v)
@@ -359,5 +390,49 @@ end
         @test count(line, read(log, String)) == 1
         row = only(DistSSHRun.drive_host_status(out))
         @test (row.workers, row.lost) == (1, 1)
+    end
+end
+
+@testset "the log has the error that ended the run" begin
+    _mktemp_host() do proj
+        _write_host_project!(proj, "DriveLogError")
+        script = joinpath(proj, "job.jl")
+        write(script, "stop_here() = error(\"no more rows\")\nmain() = stop_here()\n")
+        logs = joinpath(proj, "logs")
+        prev = DistSSHRun.kit_verbosity()
+        try
+            redirect_stdio(; stdout = devnull, stderr = devnull) do
+                @test_throws "no more rows" DistSSHRun.drive!(
+                    script; head_workers = 1, project = proj, log_dir = logs,
+                    verbosity = :quiet, reuse_main = true
+                )
+            end
+        finally
+            DistSSHRun.set_kit_verbosity!(prev)
+        end
+        log = read(only(filter(endswith(".log"), readdir(logs; join = true))), String)
+        # Once, and with the place in the script.
+        @test count("ERROR: no more rows", log) == 1
+        @test occursin("stop_here", log)
+
+        # `go`: a script outside of the project.
+        batch = joinpath(proj, "batch")
+        redirect_stdio(; stdout = devnull, stderr = devnull) do
+            @test_throws "script must be inside project" DistSSHRun.go!(
+                _fixture("drive_local_smoke.jl"); head_slots = 1, project = proj, output_dir = batch, quiet = true
+            )
+        end
+        log = read(only(filter(endswith(".log"), readdir(batch; join = true))), String)
+        @test count(r"ERROR: .*script must be inside project", log) == 1
+
+        # `setup`: every mode runs in here.
+        steps = joinpath(proj, "setup-logs")
+        redirect_stdio(; stdout = devnull, stderr = devnull) do
+            @test_throws "no host answered" DistSSHRun.with_kit_setup_progress(steps, "check") do
+                error("no host answered")
+            end
+        end
+        log = read(only(filter(endswith(".log"), readdir(steps; join = true))), String)
+        @test count("ERROR: no host answered", log) == 1
     end
 end

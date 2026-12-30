@@ -24,33 +24,100 @@ const _FRAME_CANCEL_TOKEN = Ref{Any}(nothing)
 const _SECOND_SIGINT_ARMED = Ref(false)
 const _SECOND_SIGINT_BYTES = UInt8[]
 const _OLD_SIGINT_HANDLER = Ref{Ptr{Cvoid}}(C_NULL)
-# Without cancellation, SIGINT hits whichever thread is outside `sigatomic`.
-# A libuv helper that runs the Julia handler segfaults. Block SIGINT on those
-# helpers and wake the drive task from the event loop. With `CANCEL_TOKEN`,
-# delivery uses the scoped token instead.
+# Without cancellation, the handler wakes the drive task from the event loop.
+# With `CANCEL_TOKEN`, delivery uses the scoped token instead.
 const _JULIA_SIGINT_HANDLER = Ref{Ptr{Cvoid}}(C_NULL)
 const _MAIN_SIGINT_INSTALLED = Ref(false)
 const _MAIN_SIGINT_TASK = Ref{Any}(nothing)
 const _MAIN_SIGINT_ASYNC = Ref{Any}(nothing)
-const _MAIN_HANDLE = Ref{Ptr{Cvoid}}(C_NULL)
 const _MAIN_SIGINT_DELIVERED = Ref(false)
 # The worker interrupt sent when `main` did not end soon after the first Ctrl-C.
 const _WORKER_INTERRUPT_TASK = Ref{Union{Nothing, Task}}(nothing)
 const _WORKER_INTERRUPT_SENT = Ref(false)
-const _POOL_SIGINT_BLOCKED = Ref(false)
 const _SECOND_WATCH_STARTED = Ref(false)
 const _SAVED_SIGINT_EPISODE = Ref{Any}(nothing)
 
-# Filled when the second-SIGINT handler is armed. The handler only reads these
-# and calls `kill` (async-signal-safe).
+# What the two signal handlers read, 8 bytes each. Addresses first: `uv_async_send`,
+# its handle, `kill`, `write`, `_exit`. Then the line that the second Ctrl-C prints (address,
+# length), and the processes that it kills (count, then what `kill` takes for each).
 const _SECOND_SIGINT_KILL_CAP = 256
-const _SECOND_SIGINT_KILL_PIDS = Vector{Cint}(undef, _SECOND_SIGINT_KILL_CAP)
-const _SECOND_SIGINT_KILL_GROUP = Vector{UInt8}(undef, _SECOND_SIGINT_KILL_CAP)
-const _SECOND_SIGINT_KILL_COUNT = Ref(0)
+const _HANDLER_WORDS = zeros(Int64, 8 + _SECOND_SIGINT_KILL_CAP)
+const _WORD_HANDLE = 2
+const _WORD_LINE = 6
+const _WORD_KILL_COUNT = 8
 const _SIGKILL = Cint(9)
 
+# The handlers are LLVM code, because a signal lands anywhere. A `@cfunction` enters Julia
+# first: it waits for a running garbage collection, which never ends when the signal
+# interrupted the thread that collects, and it makes a thread of Julia of the signal listener,
+# which then stops itself when SIGTERM asks all threads for a backtrace.
+const _HANDLERS_IR = """
+@words = internal global ptr null
+
+define internal void @first_handler(i32 %signum) {
+  %words = load ptr, ptr @words
+  %handle_at = getelementptr i64, ptr %words, i32 1
+  %handle = load ptr, ptr %handle_at
+  %closed = icmp eq ptr %handle, null
+  br i1 %closed, label %done, label %wake
+wake:
+  %send = load ptr, ptr %words
+  %sent = call i32 %send(ptr %handle)
+  br label %done
+done:
+  ret void
+}
+
+define internal void @second_handler(i32 %signum) {
+  %words = load ptr, ptr @words
+  %kill_at = getelementptr i64, ptr %words, i32 2
+  %kill = load ptr, ptr %kill_at
+  %write_at = getelementptr i64, ptr %words, i32 3
+  %write = load ptr, ptr %write_at
+  %exit_at = getelementptr i64, ptr %words, i32 4
+  %exit = load ptr, ptr %exit_at
+  %line_at = getelementptr i64, ptr %words, i32 5
+  %line = load ptr, ptr %line_at
+  %length_at = getelementptr i64, ptr %words, i32 6
+  %length = load i64, ptr %length_at
+  %count_at = getelementptr i64, ptr %words, i32 7
+  %count = load i64, ptr %count_at
+  br label %check
+check:
+  %i = phi i64 [ 0, %0 ], [ %next, %one ]
+  %more = icmp slt i64 %i, %count
+  br i1 %more, label %one, label %leave
+one:
+  %place = add i64 %i, 8
+  %target_at = getelementptr i64, ptr %words, i64 %place
+  %target = load i64, ptr %target_at
+  %pid = trunc i64 %target to i32
+  %killed = call i32 %kill(i32 %pid, i32 9)
+  %next = add i64 %i, 1
+  br label %check
+leave:
+  %written = call i64 %write(i32 2, ptr %line, i64 %length)
+  call void %exit(i32 130)
+  unreachable
+}
+
+define ptr @entry(ptr %words, i64 %which) {
+  store ptr %words, ptr @words
+  %second = icmp eq i64 %which, 2
+  %handler = select i1 %second, ptr @second_handler, ptr @first_handler
+  ret ptr %handler
+}
+"""
+
+"""The C function for `signal`: `1` for the first Ctrl-C, `2` for one during the cleanup."""
+@noinline function _sigint_handler(which::Int64)::Ptr{Cvoid}
+    _HANDLER_WORDS[1] = Int(cglobal(:uv_async_send))
+    _HANDLER_WORDS[3:5] .= Int.((cglobal(:kill), cglobal(:write), cglobal(:_exit)))
+    return Base.llvmcall((_HANDLERS_IR, "entry"), Ptr{Cvoid}, Tuple{Ptr{Int64}, Int64}, pointer(_HANDLER_WORDS), which)
+end
+
 function _clear_second_sigint_kill_list!()
-    _SECOND_SIGINT_KILL_COUNT[] = 0
+    _HANDLER_WORDS[_WORD_KILL_COUNT] = 0
     return nothing
 end
 
@@ -78,45 +145,17 @@ function _fill_second_sigint_local_kill_list!()
         ospid = _local_drive_worker_ospid(wid)
         ospid === nothing && continue
         n >= _SECOND_SIGINT_KILL_CAP && break
-        group = UInt8(0)
-        if Sys.isunix()
-            if ccall(:setpgid, Cint, (Cint, Cint), ospid, ospid) == 0
-                group = UInt8(1)
-            end
-        end
+        group = Sys.isunix() && ccall(:setpgid, Cint, (Cint, Cint), ospid, ospid) == 0
         n += 1
-        _SECOND_SIGINT_KILL_PIDS[n] = ospid
-        _SECOND_SIGINT_KILL_GROUP[n] = group
+        _HANDLER_WORDS[_WORD_KILL_COUNT + n] = group ? -ospid : ospid
     end
-    _SECOND_SIGINT_KILL_COUNT[] = n
+    _HANDLER_WORDS[_WORD_KILL_COUNT] = n
     return nothing
 end
 
 function _kill_second_sigint_local_workers!()
-    n = _SECOND_SIGINT_KILL_COUNT[]
-    n == 0 && return nothing
-    GC.@preserve _SECOND_SIGINT_KILL_PIDS _SECOND_SIGINT_KILL_GROUP begin
-        for i in 1:n
-            pid = _SECOND_SIGINT_KILL_PIDS[i]
-            target = _SECOND_SIGINT_KILL_GROUP[i] != 0 ? -pid : pid
-            ccall(:kill, Cint, (Cint, Cint), target, _SIGKILL)
-        end
-    end
-    return nothing
-end
-
-# Async-signal-safe twin of [`_kill_second_sigint_local_workers!`](@ref).
-function _kill_second_sigint_local_workers_signal_safe!()
-    n = _SECOND_SIGINT_KILL_COUNT[]
-    i = 1
-    while i <= n
-        pid = _SECOND_SIGINT_KILL_PIDS[i]
-        if _SECOND_SIGINT_KILL_GROUP[i] != 0
-            ccall(:kill, Cint, (Cint, Cint), -pid, _SIGKILL)
-        else
-            ccall(:kill, Cint, (Cint, Cint), pid, _SIGKILL)
-        end
-        i += 1
+    for i in 1:_HANDLER_WORDS[_WORD_KILL_COUNT]
+        ccall(:kill, Cint, (Cint, Cint), _HANDLER_WORDS[_WORD_KILL_COUNT + i], _SIGKILL)
     end
     return nothing
 end
@@ -231,35 +270,8 @@ function _second_sigint_message()::String
     return "Cleanup skipped after a second interrupt. Run `$(cli_m()) help drive` for flags."
 end
 
-# Installed only after the first interrupt. `kill` + `write` + `_exit` (no alloc).
-function _second_sigint_handler(_signum::Cint)::Cvoid
-    # Not armed: the call from `_second_sigint_cfun` that compiles this.
-    _SECOND_SIGINT_ARMED[] || return
-    _kill_second_sigint_local_workers_signal_safe!()
-    bytes = _SECOND_SIGINT_BYTES
-    if !isempty(bytes)
-        ccall(:write, Cssize_t, (Cint, Ptr{UInt8}, Csize_t), 2, pointer(bytes), sizeof(bytes))
-    end
-    return ccall(:_exit, Union{}, (Cint,), Cint(130))
-end
-
-# Created at runtime. A top-level `@cfunction` is baked into the package image
-# and is not a valid handler after load.
-const _SECOND_SIGINT_CFUN = Ref{Ptr{Cvoid}}(C_NULL)
-
 # `signal` returns `SIG_ERR` on failure. `C_NULL` is `SIG_DFL`, a real disposition.
 const _SIG_ERR = reinterpret(Ptr{Cvoid}, -1)
-
-function _second_sigint_cfun()::Ptr{Cvoid}
-    ptr = _SECOND_SIGINT_CFUN[]
-    ptr == C_NULL || return ptr
-    ptr = @cfunction(_second_sigint_handler, Cvoid, (Cint,))
-    # Julia compiles a `@cfunction` on its first call. Inside a signal that
-    # deadlocks when the interrupted thread is compiling, so call it here.
-    _SECOND_SIGINT_ARMED[] || ccall(ptr, Cvoid, (Cint,), Cint(2))
-    _SECOND_SIGINT_CFUN[] = ptr
-    return ptr
-end
 
 """First Ctrl-C: remember it, and make the next Ctrl-C exit 130 immediately."""
 function _accept_drive_sigint!()
@@ -336,11 +348,12 @@ end
 
 function _arm_second_sigint!()
     _SECOND_SIGINT_ARMED[] && return nothing
-    isdefined(Base, :CANCEL_TOKEN) || _second_sigint_cfun()
     _fill_second_sigint_local_kill_list!()
     empty!(_SECOND_SIGINT_BYTES)
     append!(_SECOND_SIGINT_BYTES, codeunits(_second_sigint_message()))
     push!(_SECOND_SIGINT_BYTES, UInt8('\n'))
+    _HANDLER_WORDS[_WORD_LINE] = Int(pointer(_SECOND_SIGINT_BYTES))
+    _HANDLER_WORDS[_WORD_LINE + 1] = length(_SECOND_SIGINT_BYTES)
     # The bytes are published before the press can exit the process.
     _SECOND_SIGINT_ARMED[] = true
     if isdefined(Base, :CANCEL_TOKEN)
@@ -348,12 +361,8 @@ function _arm_second_sigint!()
         # against cleanup on this thread. Stay on the cancel path.
         Base.exit_on_sigint(false)
     else
-        _block_helper_sigint!()
-        # `jl_exit` from this thread deadlocks inside cleanup. Block SIGINT
-        # here so the listener's thread runs the hard-exit handler.
-        _block_this_thread_sigint!()
         old = ccall(
-            :signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _second_sigint_cfun(),
+            :signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _sigint_handler(2),
         )
         if old == _SIG_ERR
             _SECOND_SIGINT_ARMED[] = false
@@ -377,16 +386,6 @@ function _disarm_second_sigint!()
     end
     # `C_NULL` is `SIG_DFL` and must be put back. `SIG_ERR` is never stored.
     ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _OLD_SIGINT_HANDLER[])
-    return nothing
-end
-
-# Julia blocks SIGINT on its threads, and a new thread starts with the mask of the one that
-# makes it. libuv makes all threads of its pool at the first call, so one call here, before
-# this thread takes SIGINT, keeps it off all of them, however large the pool is.
-function _block_helper_sigint!()
-    _POOL_SIGINT_BLOCKED[] && return nothing
-    @threadcall(:getpid, Cint, ())
-    _POOL_SIGINT_BLOCKED[] = true
     return nothing
 end
 
@@ -497,69 +496,21 @@ function _deliver_main_sigint(cond)
     return nothing
 end
 
-# Linux only. On macOS all threads of Julia keep SIGINT blocked, and its own listener
-# (kqueue) runs the handler. Ctrl-C is missed there when this thread takes the signal.
-function _change_this_thread_sigint!(how::Cint)
-    Sys.isapple() && return nothing
-    set = zeros(UInt8, 128)
-    GC.@preserve set begin
-        ccall(:sigemptyset, Cint, (Ptr{UInt8},), set)
-        ccall(:sigaddset, Cint, (Ptr{UInt8}, Cint), set, Cint(2))
-        ccall(:pthread_sigmask, Cint, (Cint, Ptr{UInt8}, Ptr{Cvoid}), how, set, C_NULL)
-    end
-    return nothing
-end
-
-# `SIG_BLOCK` is 0 and `SIG_UNBLOCK` is 1 on Linux.
-_block_this_thread_sigint!() = _change_this_thread_sigint!(Cint(0))
-_unblock_this_thread_sigint!() = _change_this_thread_sigint!(Cint(1))
-
-function _main_sigint_handler(_signum::Cint)::Cvoid
-    # Async-signal-safe: wake the event loop only. `jl_throw` from a signal
-    # handler is not safe (same class as `jl_exit`); under load the drive task
-    # can be in a sigatomic region and a throw leaves cleanup hung. Delivery
-    # goes through `_deliver_main_sigint` on the AsyncCondition.
-    handle = _MAIN_HANDLE[]
-    handle == C_NULL && return
-    ccall(:uv_async_send, Cint, (Ptr{Cvoid},), handle)
-    return
-end
-
-const _MAIN_SIGINT_CFUN = Ref{Ptr{Cvoid}}(C_NULL)
-
-function _main_sigint_cfun()::Ptr{Cvoid}
-    ptr = _MAIN_SIGINT_CFUN[]
-    ptr == C_NULL || return ptr
-    ptr = @cfunction(_main_sigint_handler, Cvoid, (Cint,))
-    # Compiled here and not inside the signal, as in `_second_sigint_cfun`.
-    probe = Base.AsyncCondition()
-    _MAIN_HANDLE[] = probe.handle
-    ccall(ptr, Cvoid, (Cint,), Cint(2))
-    _MAIN_HANDLE[] = C_NULL
-    close(probe)
-    _MAIN_SIGINT_CFUN[] = ptr
-    return ptr
-end
-
 function _install_main_task_sigint!()
     if isdefined(Base, :CANCEL_TOKEN)
         return nothing
     end
     _MAIN_SIGINT_INSTALLED[] && return nothing
-    _block_helper_sigint!()
-    _unblock_this_thread_sigint!()
-    handler = _main_sigint_cfun()
-    _second_sigint_cfun()
     _WORKER_INTERRUPT_TASK[] = nothing
     _WORKER_INTERRUPT_SENT[] = false
     _MAIN_SIGINT_DELIVERED[] = false
     _MAIN_SIGINT_TASK[] = current_task()
     cond = Base.AsyncCondition(_deliver_main_sigint)
     _MAIN_SIGINT_ASYNC[] = cond
-    _MAIN_HANDLE[] = cond.handle
-    old = ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), handler)
+    _HANDLER_WORDS[_WORD_HANDLE] = Int(cond.handle)
+    old = ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _sigint_handler(1))
     if old == _SIG_ERR
-        _MAIN_HANDLE[] = C_NULL
+        _HANDLER_WORDS[_WORD_HANDLE] = 0
         _MAIN_SIGINT_TASK[] = nothing
         _MAIN_SIGINT_ASYNC[] = nothing
         close(cond)
@@ -573,12 +524,10 @@ end
 function _restore_main_task_sigint!()
     _MAIN_SIGINT_INSTALLED[] || return nothing
     _MAIN_SIGINT_INSTALLED[] = false
-    _MAIN_HANDLE[] = C_NULL
+    _HANDLER_WORDS[_WORD_HANDLE] = 0
     if !_SECOND_SIGINT_ARMED[]
         # `C_NULL` is `SIG_DFL` and must be put back. `SIG_ERR` is never stored.
         ccall(:signal, Ptr{Cvoid}, (Cint, Ptr{Cvoid}), Cint(2), _JULIA_SIGINT_HANDLER[])
-        # Julia's listener `sigwait`s. Leave SIGINT blocked on this thread.
-        _block_this_thread_sigint!()
     end
     cond = _MAIN_SIGINT_ASYNC[]
     _MAIN_SIGINT_ASYNC[] = nothing

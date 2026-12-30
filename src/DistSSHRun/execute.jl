@@ -1443,6 +1443,29 @@ function _mark_drive_hosts_collect_pending!(
     return _write_drive_host_states!(:collect_pending, output_dir, log_dir, now)
 end
 
+"""The ssh workers that are in the run now, for [`_with_host_watch`](@ref)."""
+function _drive_watched_processes()::Vector{_WatchedProcess}
+    tag = _DRIVE_LAUNCH_TAG[]
+    found = _WatchedProcess[]
+    isempty(tag) && return found
+    for (host, ids) in DRIVE_HOST_WORKER_IDS, id in ids
+        host == PARENT_HOST_NAME && continue
+        worker = get(Distributed.map_pid_wrkr, id, nothing)
+        worker isa Distributed.Worker || continue
+        pid = worker.config.ospid
+        pid isa Integer || continue
+        # Distributed reads EOF then and takes the worker out, as for a connection that closed.
+        push!(
+            found, _WatchedProcess(
+                host, "Worker $id", tag, Int(pid),
+                () -> id in workers(),
+                () -> foreach(close, unique((worker.r_stream, worker.w_stream))),
+            ),
+        )
+    end
+    return found
+end
+
 """Workers that this run has already named as gone."""
 const DRIVE_GONE_WORKERS_NAMED = Set{Int}()
 

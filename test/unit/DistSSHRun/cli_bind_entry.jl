@@ -42,11 +42,11 @@ end
         write(joinpath(proj, "Project.toml"), "name = \"CliBindEntry\"\n")
         _sync_test_project_manifest!(proj)
         script = joinpath(proj, "job.jl")
-        write(
+        _write_driver(
             script,
             """
             using Distributed
-            pmap(identity, 1:2)
+            main() = pmap(identity, 1:2)
             """,
         )
         hosts_path = joinpath(tmp, "hosts.toml")
@@ -125,7 +125,7 @@ end
             write(joinpath(proj, "Project.toml"), "name = \"CliBindEntry\"\n")
             _sync_test_project_manifest!(proj)
             script = joinpath(proj, "job.jl")
-            write(script, "map(identity, 1:2)\n")
+            _write_driver(script, "map(identity, 1:2)\nmain() = nothing\n")
             bindir, logp = _recording_ssh_bin(tmp)
             path = bindir * ":" * get(ENV, "PATH", "")
             env = _cli_bind_test_env(path, logp, proj)

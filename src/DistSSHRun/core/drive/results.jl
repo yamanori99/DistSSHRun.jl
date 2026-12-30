@@ -21,6 +21,31 @@ function drive_sentinel_for_host(base::AbstractString, host::AbstractString)::St
     return string(base, "_", String(take!(buf)))
 end
 
+"""
+Shell command that writes the sentinel and waits until a new file is newer than it.
+
+File times have steps: whole seconds on some disks, milliseconds on others. A result written in
+the same step as the sentinel would not be newer, so it would not be collected. Exit code 75:
+no newer file in about 10 seconds.
+"""
+function _place_sentinel_sh(sentinel::AbstractString)::String
+    file = DistSSHRun._remote_shell_path_word(sentinel)
+    # Collect leaves out every name that starts with the sentinel's.
+    probe = DistSSHRun._remote_shell_path_word(string(sentinel, ".probe"))
+    return """
+    touch $file || exit 1
+    tries=0
+    while [ "\$tries" -lt 100 ]; do
+      touch $probe || exit 1
+      if [ -n "\$(find $probe -newer $file)" ]; then rm -f $probe; exit 0; fi
+      tries=\$((tries + 1))
+      sleep 0.1
+    done
+    rm -f $probe
+    exit 75
+    """
+end
+
 function place_drive_sentinels!(
         successful_hosts::Vector{String},
         script_dir::String,
@@ -56,19 +81,30 @@ function place_drive_sentinels!(
                 remote_early_abs = remote_early_abs::String
                 pq = DistSSHRun._remote_shell_path_word(remote_early_abs)
                 host_sentinel = drive_sentinel_for_host(sentinel_name, host)
-                sn = DistSSHRun._remote_shell_path_word(joinpath(remote_early_abs, host_sentinel))
                 run(
                     pipeline(
                         DistSSHRun._host_sync_remote_shell_cmd(host, "mkdir -p $pq"),
                         stdout = devnull, stderr = devnull
                     )
                 )
-                run(
+                placed = run(
                     pipeline(
-                        DistSSHRun._host_sync_remote_shell_cmd(host, "touch $sn"),
+                        ignorestatus(
+                            DistSSHRun._host_sync_remote_shell_cmd(
+                                host, _place_sentinel_sh(joinpath(remote_early_abs, host_sentinel)),
+                            )
+                        ),
                         stdout = devnull, stderr = devnull
                     )
                 )
+                if placed.exitcode == 75
+                    print_warn(
+                        "File times on $host do not move forward in $remote_early_abs. " *
+                            "Results of this run may not be found and copied.\n",
+                    )
+                elseif !success(placed)
+                    throw(ProcessFailedException(placed))
+                end
             catch e
                 DistSSHRun._rethrow_missing_host_tool(e)
                 print_warn("sentinel on $host: $(sprint(showerror, e))\n")
@@ -296,6 +332,9 @@ function collect_drive_results!(
     dup_lock = ReentrantLock()
     guard_of = Dict(g.root => g for g in guards)
     escape_warns = String[]
+    say_left_out(host, rels) = isempty(rels) || lock(dup_lock) do
+        push!(escape_warns, DistSSHRun._git_left_out_line(host, rels))
+    end
     claimed = Dict{Tuple{String, String}, Tuple{String, String}}()
 
     DistSSHRun.map_host_jobs(hosts_u) do i, host
@@ -325,6 +364,7 @@ function collect_drive_results!(
                 host_sentinel = drive_sentinel_for_host(sentinel_name, host)
                 remote_sentinel = joinpath(remote_rd_abs, host_sentinel)
                 err_buf = IOBuffer()
+                left_out = String[]
                 try
                     remote_find_raw = try
                         pq = DistSSHRun._remote_shell_path_word(remote_rd_abs)
@@ -355,9 +395,11 @@ function collect_drive_results!(
                         rel = DistSSHRun._rel_below(remote_rd_abs, lp)
                         isempty(rel) && continue
                         startswith(rel, "..") && continue
-                        # `find -newer` still lists `.git/` when the collect root
-                        # contains the project. `drive_collect_tree` already skips it.
-                        _collect_rel_is_git(rel) && continue
+                        git = DistSSHRun._git_part_of_rel(rel)
+                        if git !== nothing
+                            push!(left_out, git)
+                            continue
+                        end
                         push!(rel_lines, rel)
                     end
 
@@ -389,16 +431,17 @@ function collect_drive_results!(
                         if isempty(uniq)
                             continue
                         end
-                        DistSSHRun._pull_tar_rels!(
+                        total_for_host += DistSSHRun._pull_tar_rels!(
                             host, remote_rd_abs, local_abs, uniq;
                             julia_bin = DistSSHRun._pull_remote_julia(host, julia),
                             place = (src, rel) -> _place_result!(guard_of[local_abs], host, src, rel),
+                            left_out = left_out,
                         )
-                        total_for_host += length(uniq)
                     end
                 catch e
                     host_err === nothing && (host_err = e)
                 finally
+                    say_left_out(host, left_out)
                     try
                         rq = DistSSHRun._remote_shell_path_word(remote_sentinel)
                         run(

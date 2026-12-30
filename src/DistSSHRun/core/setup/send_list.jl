@@ -151,18 +151,32 @@ function _copy_pulled_rels!(
         rels::AbstractVector{<:AbstractString};
         place = nothing,
     )
+    refused = String[]
+    repositories = String[]
     for rel in rels
         src = joinpath(tmp, rel)
         ispath(src) || islink(src) || continue
         _collect_dest_escapes_root(local_root, rel) && throw(
             ArgumentError("collect path escapes $local_root: $rel"),
         )
+        repository = _dest_repository(local_root, rel)
+        if repository !== nothing
+            push!(refused, String(rel))
+            push!(repositories, repository)
+            continue
+        end
         if place === nothing
             _copy_collected_path!(src, joinpath(local_root, rel))
         else
             place(src, rel)
         end
     end
+    isempty(refused) || throw(
+        ArgumentError(
+            "$(length(refused)) file(s) were not copied, such as $(repr(first(refused))): " *
+                "$(join(unique!(repositories), ", ")) is a git repository on this machine. Collect into another folder.",
+        ),
+    )
     return nothing
 end
 
@@ -204,6 +218,7 @@ function _refuse_one_file_names(names::Vector{String}, host::AbstractString, dir
     return nothing
 end
 
+"""Extract the tree of `host` into the empty `dest`. Returns the git repositories that were removed from it."""
 function _extract_remote_tar!(
         host::AbstractString,
         remote_dir::AbstractString,
@@ -211,7 +226,7 @@ function _extract_remote_tar!(
         julia_bin::AbstractString,
         rels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
         allow_external_symlinks::Bool = false,
-    )
+    )::Vector{String}
     mkpath(dest)
     isempty(readdir(dest)) || throw(ArgumentError("tar extract dest is not empty: $dest"))
     blob_dir = mktempdir()
@@ -238,11 +253,13 @@ function _extract_remote_tar!(
         )
         _refuse_one_file_names(String[h.path for h in Tar.list(blob) if h.type !== :directory], host, dest)
         Tar.extract(blob, dest)
+        # Here, and not on the host, so that it holds for every way to collect.
+        removed = _remove_git_from_results!(dest)
         _finish_extracted_tree!(dest; allow_external_symlinks = allow_external_symlinks)
+        return removed
     finally
         rm(blob_dir; force = true, recursive = true)
     end
-    return nothing
 end
 
 """Those of `rels` that are not in the folder `dir`."""
@@ -272,7 +289,8 @@ end
 
 Extract lands in an empty directory. Remote mtimes are not kept. Modes are
 `0644`, or `0755` when the remote file is executable. Throws when one of `rels`
-did not arrive, after the others are copied.
+did not arrive, after the others are copied. A git repository is not copied; its
+paths are added to `left_out`. Returns the number of copied paths.
 """
 function _pull_tar_rels!(
         host::AbstractString,
@@ -282,25 +300,29 @@ function _pull_tar_rels!(
         julia_bin::AbstractString,
         allow_external_symlinks::Bool = false,
         place = nothing,
-    )
-    isempty(rels) && return nothing
+        left_out::Vector{String} = String[],
+    )::Int
+    isempty(rels) && return 0
     tmp = mktempdir()
     try
-        _extract_remote_tar!(
+        removed = _extract_remote_tar!(
             host, remote_dir, tmp;
             julia_bin = julia_bin,
             rels = rels,
             allow_external_symlinks = allow_external_symlinks,
         )
-        _refuse_one_file_names(String.(rels), host, local_root)
-        _copy_pulled_rels!(tmp, local_root, rels; place = place)
-        _require_arrived(rels, _missing_rels(tmp, rels), host, remote_dir)
+        append!(left_out, removed)
+        wanted = _without_removed(rels, removed)
+        _refuse_one_file_names(wanted, host, local_root)
+        _copy_pulled_rels!(tmp, local_root, wanted; place = place)
+        _require_arrived(wanted, _missing_rels(tmp, wanted), host, remote_dir)
+        return length(wanted)
     finally
         rm(tmp; force = true, recursive = true)
     end
-    return nothing
 end
 
+"""Copy the tree `remote_dir`. Returns the copied paths. `left_out` as in [`_pull_tar_rels!`](@ref)."""
 function _pull_tar_tree!(
         host::AbstractString,
         remote_dir::AbstractString,
@@ -308,14 +330,16 @@ function _pull_tar_tree!(
         julia_bin::AbstractString,
         allow_external_symlinks::Bool = false,
         drop_rels::AbstractVector{<:AbstractString} = String[],
+        left_out::Vector{String} = String[],
     )
     tmp = mktempdir()
     try
-        _extract_remote_tar!(
+        removed = _extract_remote_tar!(
             host, remote_dir, tmp;
             julia_bin = julia_bin,
             allow_external_symlinks = allow_external_symlinks,
         )
+        append!(left_out, removed)
         drop = Set(String.(drop_rels))
         rels = String[r for r in _extracted_rel_paths(tmp) if !(r in drop)]
         _refuse_one_file_names(String.(rels), host, local_root)
@@ -326,6 +350,10 @@ function _pull_tar_tree!(
     end
 end
 
+"""Those of `rels` that are not one of `removed` or below one."""
+function _without_removed(rels::AbstractVector{<:AbstractString}, removed::Vector{String})::Vector{String}
+    return String[rel for rel in rels if !any(r -> rel == r || startswith(rel, r * "/"), removed)]
+end
 
 function _join_send_rel(prefix::AbstractString, rel::AbstractString)::String
     p = String(prefix)

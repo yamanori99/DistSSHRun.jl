@@ -59,6 +59,13 @@ While a script runs, `go` and `drive` open a new ssh connection to each host eve
 end the run: it goes on if the network comes back before ssh gives up (10 minutes,
 `DISTSSH_WAIT_PEER_SILENT`).
 
+The same connection looks for the processes that the run waits for: the workers of
+`drive`, and the slots of `go`. When one is gone but its ssh connection stays open,
+the run names it and does not wait for it any longer. It must have been seen before
+and be missing twice, 15 seconds apart. `drive` then goes on as after any lost
+worker. A slot of `go` that had finished its script counts as finished, and its
+results are copied. When the host cannot tell (it needs `ps`), the run says so and waits.
+
 `cancel!` reaps the workers tagged with the run's own job id, here and on the
 hosts listed in `kit.hosts`. `setup cleanup --job-id ID` does the same for
 that job id on the listed hosts. Nothing here ends the workers of every run on
@@ -79,7 +86,10 @@ pkg> add DistSSHRun
 Julia **1.13+**. Hosts need **`ssh`**. Collect, `collect!`, and go slot
 pull-back use stdlib Tar over SSH. The remote Julia executable is `--julia`,
 or auto-detect. Original mtimes are not kept. Pull-back `touch`es extracted
-files. Ship does not `touch`; files keep the extract-time mtime. A
+files. A git repository among the results is not copied: every `.git`, and a
+file `HEAD` that git would take for the head of a repository. The other results
+are copied, and a warning names what stayed on the host. Results are also not
+written into a git repository of this machine. Ship does not `touch`; files keep the extract-time mtime. A
 non-executable file arrives as mode `0644`, and an executable file as
 `0755`. `setup ship-tree` ships regular files read-only: `0444` by
 default and `0555` when the source had execute permission, in a folder
@@ -296,6 +306,13 @@ using DistSSHRun
 go!("job.jl")
 ```
 
+A script for `drive` defines `main()` without arguments. `drive` loads the script,
+starts the workers, and then calls `main()`. Code outside of `main()` runs before
+the workers start, on this machine only. A script without `main()` is an error.
+Two more functions are called when the script has them: `init_output_dir!(args)`
+before the workers start, and `prepare_workers!()` before `main()`. One of these
+names with other arguments is an error.
+
 ## Collect, worker env, and provenance
 
 `drive` collect after `main()` takes files that were written, moved, or copied
@@ -408,6 +425,42 @@ some other repository.
 - `drive` ends workers that an earlier run left, on the hosts that
   `.distssh/launches/` in the project names. A project folder from someone else can
   name hosts there, so look into it before you run it.
+
+## Continue a stopped `drive`
+
+`drive` does not take up a run that stopped, and it refuses an `--output-dir` that
+has files: old results could be taken for new ones. The script can keep its finished
+parts itself, one file for each item, in a folder outside of the project and of
+`--output-dir`:
+
+```julia
+using Distributed, Serialization
+
+@everywhere compute(i) = i^2    # the long calculation of one item
+
+function main()
+    parts = ENV["PARTS"]        # an absolute path on this machine
+    mkpath(parts)
+    file(i) = joinpath(parts, "$i.jls")
+    todo = filter(i -> !isfile(file(i)), 1:1000)
+    asyncmap(todo; ntasks = nworkers()) do i
+        result = remotecall_fetch(compute, default_worker_pool(), i)
+        serialize(file(i) * ".tmp", result)
+        mv(file(i) * ".tmp", file(i))    # a file with the final name is whole
+    end
+    all_results = [deserialize(file(i)) for i in 1:1000]
+    write(joinpath(ENV["DISTSSH_OUTPUT_DIR"], "sum.txt"), string(sum(all_results)))
+end
+```
+
+```bash
+PARTS=/data/parts julia -m DistSSHRun drive --env PARTS --output-dir out/1 '2*host1' job.jl
+# It stopped. The same command with a new output folder does the items that are missing:
+PARTS=/data/parts julia -m DistSSHRun drive --env PARTS --output-dir out/2 '2*host1' job.jl
+```
+
+Use a new parts folder after a change of the code or of an input. `drive` does not
+compare the parts with either.
 
 ## Delete and prune
 
