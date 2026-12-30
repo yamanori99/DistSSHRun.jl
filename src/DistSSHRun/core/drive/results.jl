@@ -230,7 +230,7 @@ end
 
 """Claim `rel` for `host`, or say which name already has that file on this machine's disk.
 
-The same name from two hosts is not a clash here ([`_collect_dup_warning_lines`](@ref)).
+The same name from two hosts is not a clash here ([`_place_result!`](@ref)).
 """
 function _collect_one_file_clash!(
         claimed::Dict{Tuple{String, String}, Tuple{String, String}},
@@ -245,32 +245,6 @@ function _collect_one_file_clash!(
     return "$(repr(String(rel))) is one file with $(repr(first_rel)) of $first_host on this machine's disk."
 end
 
-function _collect_dup_warning_lines(
-        dup_hosts::Dict{Tuple{String, String}, Vector{String}},
-    )::Vector{String}
-    dups = Pair{String, Vector{String}}[]
-    for ((_, rel), hs) in dup_hosts
-        u = sort!(unique(hs))
-        length(u) < 2 && continue
-        push!(dups, rel => u)
-    end
-    # Same relative path under two collect roots sorts by the host list too.
-    sort!(dups)
-    lines = String[]
-    isempty(dups) && return lines
-    push!(
-        lines,
-        "$(length(dups)) result path(s) came from more than one host. The last transfer remains.",
-    )
-    if DistSSHRun.kit_host_jobs(invocation_process_env()) > 1
-        push!(lines, "With DISTSSH_JOBS>1, which host's bytes remain is unspecified.")
-    end
-    for (rel, hs) in dups[1:min(end, 10)]
-        push!(lines, "  $rel ($(join(hs, ", ")))")
-    end
-    return lines
-end
-
 function collect_drive_results!(
         successful_hosts::Vector{String},
         script_dir::String,
@@ -279,6 +253,7 @@ function collect_drive_results!(
         path_anchor::String,
         project_root::AbstractString;
         julia::Union{Nothing, AbstractString} = nothing,
+        guards::Vector{_CollectGuard} = _open_collect_guards(script_dir, project_root),
     )
     results_dir = DistSSHRun.resolve_drive_output_dir(script_dir)
 
@@ -307,7 +282,7 @@ function collect_drive_results!(
     errs = Vector{Any}(undef, n_hosts)
     fill!(errs, nothing)
     dup_lock = ReentrantLock()
-    dup_hosts = Dict{Tuple{String, String}, Vector{String}}()
+    guard_of = Dict(g.root => g for g in guards)
     escape_warns = String[]
     claimed = Dict{Tuple{String, String}, Tuple{String, String}}()
 
@@ -404,17 +379,13 @@ function collect_drive_results!(
                             end
                             push!(uniq, rel)
                         end
-                        lock(dup_lock) do
-                            for rel in uniq
-                                push!(get!(() -> String[], dup_hosts, (local_abs, rel)), host)
-                            end
-                        end
                         if isempty(uniq)
                             continue
                         end
                         DistSSHRun._pull_tar_rels!(
                             host, remote_rd_abs, local_abs, uniq;
                             julia_bin = DistSSHRun._pull_remote_julia(host, julia),
+                            place = (src, rel) -> _place_result!(guard_of[local_abs], host, src, rel),
                         )
                         total_for_host += length(uniq)
                     end
@@ -449,9 +420,6 @@ function collect_drive_results!(
     for line in escape_warns
         print_warn(line * "\n")
     end
-    for line in _collect_dup_warning_lines(dup_hosts)
-        print_warn(line * "\n")
-    end
 
     collect_ok = true
     host_results = Vector{DistSSHRun.HostRunResult}(undef, n_hosts)
@@ -459,6 +427,10 @@ function collect_drive_results!(
         host = hosts_u[i]
         total_for_host = totals[i]
         host_err = errs[i]
+        not_copied = sum(g -> count(k -> k.host == host, g.kept), guards; init = 0)
+        if host_err === nothing && not_copied > 0
+            host_err = ErrorException("$not_copied result(s) not copied, see below")
+        end
         write_both("  $host: ")
         if host_err !== nothing
             collect_ok = false
@@ -476,5 +448,6 @@ function collect_drive_results!(
         ", ",
     )
     writeln_field("Results", coll_disp)
+    _print_kept_files(guards, path_anchor)
     return collect_ok, host_results
 end

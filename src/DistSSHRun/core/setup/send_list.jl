@@ -141,11 +141,15 @@ function _copy_collected_path!(src::AbstractString, dest::AbstractString)
     return nothing
 end
 
-"""Copy extracted relative paths into `local_root`. A symlink parent that leaves the root is refused."""
+"""Copy extracted relative paths into `local_root`. A symlink parent that leaves the root is refused.
+
+`place(src, rel)` copies in place of the plain copy, which replaces a local file.
+"""
 function _copy_pulled_rels!(
         tmp::AbstractString,
         local_root::AbstractString,
-        rels::AbstractVector{<:AbstractString},
+        rels::AbstractVector{<:AbstractString};
+        place = nothing,
     )
     for rel in rels
         src = joinpath(tmp, rel)
@@ -153,7 +157,11 @@ function _copy_pulled_rels!(
         _collect_dest_escapes_root(local_root, rel) && throw(
             ArgumentError("collect path escapes $local_root: $rel"),
         )
-        _copy_collected_path!(src, joinpath(local_root, rel))
+        if place === nothing
+            _copy_collected_path!(src, joinpath(local_root, rel))
+        else
+            place(src, rel)
+        end
     end
     return nothing
 end
@@ -249,6 +257,7 @@ function _pull_tar_rels!(
         rels::AbstractVector{<:AbstractString};
         julia_bin::AbstractString,
         allow_external_symlinks::Bool = false,
+        place = nothing,
     )
     isempty(rels) && return nothing
     tmp = mktempdir()
@@ -260,7 +269,7 @@ function _pull_tar_rels!(
             allow_external_symlinks = allow_external_symlinks,
         )
         _refuse_one_file_names(String.(rels), host, local_root)
-        _copy_pulled_rels!(tmp, local_root, rels)
+        _copy_pulled_rels!(tmp, local_root, rels; place = place)
     finally
         rm(tmp; force = true, recursive = true)
     end
@@ -286,10 +295,10 @@ function _pull_tar_tree!(
         rels = String[r for r in _extracted_rel_paths(tmp) if !(r in drop)]
         _refuse_one_file_names(String.(rels), host, local_root)
         _copy_pulled_rels!(tmp, local_root, rels)
+        return rels
     finally
         rm(tmp; force = true, recursive = true)
     end
-    return nothing
 end
 
 

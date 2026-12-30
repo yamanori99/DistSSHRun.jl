@@ -305,6 +305,15 @@ that does not rewrite those files prints `(nothing to collect)`. Use
 already exist. A new `setup ship-tree` starts an empty tree; files left
 from an earlier ship do not carry over.
 
+Collecting replaces a local file only when a run left it there and nobody
+changed it since. When a result of an earlier run was changed, `drive` stops
+before the script starts and names the file. A new result stays out when the
+file in its place is of another kind: made by hand, written here during the run,
+or from another host in the same run (the same bytes from two hosts are fine). It
+goes to `.distssh/not-copied/`, and `drive` fails with the names. The size and
+the write time tell whether a file changed. `drive --collect-overwrite` still
+replaces everything.
+
 On a host, the slots of one `go` are in a `launch-<id>` folder that is new in
 each run, inside the batch folder. `go` pull-back is the slot output directory only
 (`DISTSSH_OUTPUT_DIR`). Project-relative files outside that slot stay

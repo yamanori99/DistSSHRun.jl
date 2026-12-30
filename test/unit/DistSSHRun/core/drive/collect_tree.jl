@@ -309,7 +309,8 @@ end
                 end
                 @test ok
                 @test all(h -> h.ok, hrs)
-                @test occursin("more than one host", captured)
+                # Both hosts see one tree, so the second copy has the same bytes.
+                @test !occursin("not copied", captured)
                 @test !any(
                     f -> startswith(f, ".drive_sentinel_"),
                     Iterators.flatten((files for (_, _, files) in walkdir(out)))
@@ -377,6 +378,104 @@ end
             end
         end
         one_file(dir) = DistSSHRun._one_file_on_disk(dir, "Result.txt", "result.txt")
+
+        @testset "the same name from two hosts" begin
+            two_hosts() do state, proj, out
+                on(host, name) = joinpath(state, host, "proj", "out", name)
+                captured, (ok, hrs) = collect_after(proj) do
+                    for (host, text) in ("child-1" => "one", "child-2" => "two")
+                        write(on(host, "r.txt"), text)
+                        write(on(host, "same.txt"), "same")
+                    end
+                end
+                @test !ok
+                @test hrs[1].ok
+                @test !hrs[2].ok
+                @test read(joinpath(out, "r.txt"), String) == "one"
+                @test read(joinpath(out, "same.txt"), String) == "same"
+                @test occursin("r.txt of child-2: child-1 has another result with this name", captured)
+                @test !occursin("same.txt", captured)
+                # The other one is not lost.
+                kept = String[]
+                for (dir, _, files) in walkdir(joinpath(proj, ".distssh", "not-copied")), f in files
+                    push!(kept, read(joinpath(dir, f), String))
+                end
+                @test kept == ["two"]
+            end
+        end
+
+        @testset "a file that no run left stays" begin
+            two_hosts() do state, proj, out
+                data = mkpath(joinpath(proj, "data"))
+                there = mkpath(joinpath(state, "child-1", "proj", "data"))
+                mkpath(joinpath(state, "child-2", "proj", "data"))
+                here(name) = joinpath(data, name)
+                # One `drive`: what the hosts and the script write, and the check before it.
+                function run_once(; remote = (), here_too = ())
+                    guards = DistSSHRun._open_collect_guards(proj, proj)
+                    stopped = Ref(false)
+                    said, _ = _capture_stdio() do _, _
+                        stopped[] = DistSSHRun._error_changed_results(guards, proj)
+                    end
+                    stopped[] && return (; ok = false, stopped = true, said)
+                    hosts = ["child-1", "child-2"]
+                    base = DistSSHRun.place_drive_sentinels!(hosts, proj, false, proj)
+                    sleep(0.05)
+                    for (name, text) in remote
+                        write(joinpath(there, name), text)
+                    end
+                    for (name, text) in here_too
+                        write(here(name), text)
+                    end
+                    said2, (ok, _) = _capture_stdio() do _, _
+                        DistSSHRun.collect_drive_results!(
+                            hosts, proj, base, false, proj, proj; julia = julia, guards = guards,
+                        )
+                    end
+                    DistSSHRun._close_collect_guards!(guards)
+                    return (; ok, stopped = false, said = said * said2)
+                end
+                withenv("DISTSSH_COLLECT_DIRS" => relpath(data, proj)) do
+                    write(here("notes.txt"), "by hand")
+                    r = run_once(; remote = ["r.txt" => "run 1", "notes.txt" => "from the host"])
+                    @test !r.ok
+                    @test occursin("Files already in data stay", r.said)
+                    @test occursin("notes.txt of child-1: the file here is not a result that a run left", r.said)
+                    @test read(here("notes.txt"), String) == "by hand"
+                    @test read(here("r.txt"), String) == "run 1"
+
+                    # A result that nobody touched is replaced, as before.
+                    r = run_once(; remote = ["r.txt" => "run 2"])
+                    @test r.ok
+                    @test read(here("r.txt"), String) == "run 2"
+
+                    # The script on this machine made it last time, a host makes it now.
+                    r = run_once(; here_too = ["moved.txt" => "here"])
+                    @test r.ok
+                    r = run_once(; remote = ["moved.txt" => "on the host"])
+                    @test r.ok
+                    @test read(here("moved.txt"), String) == "on the host"
+
+                    # Both in one run.
+                    r = run_once(; remote = ["both.txt" => "host"], here_too = ["both.txt" => "script"])
+                    @test !r.ok
+                    @test occursin("both.txt of child-1: a file with this name was written here during the run", r.said)
+                    @test read(here("both.txt"), String) == "script"
+
+                    # Edited by hand: nothing runs.
+                    write(here("r.txt"), "run 2, corrected")
+                    r = run_once(; remote = ["r.txt" => "run 3"])
+                    @test r.stopped
+                    @test occursin("data/r.txt", r.said)
+                    @test read(here("r.txt"), String) == "run 2, corrected"
+                    mv(here("r.txt"), here("r-corrected.txt"))
+                    r = run_once(; remote = ["r.txt" => "run 3"])
+                    @test r.ok
+                    @test read(here("r.txt"), String) == "run 3"
+                    @test read(here("r-corrected.txt"), String) == "run 2, corrected"
+                end
+            end
+        end
 
         @testset "names that differ in letter case" begin
             two_hosts() do state, proj, out
@@ -520,23 +619,6 @@ end
         long = DistSSHRun._collect_find_failure("h", ErrorException("x"), "e"^300)
         @test endswith(long.msg, "…")
         @test length(long.msg) < 400
-        lines = withenv("DISTSSH_JOBS" => "1") do
-            DistSSHRun._collect_dup_warning_lines(
-                Dict(
-                    ("root", "b.txt") => ["z", "a", "a"],
-                    ("root", "a.txt") => ["m", "a"],
-                    ("root-b", "same.txt") => ["m", "b"],
-                    ("root-a", "same.txt") => ["z", "a"]
-                )
-            )
-        end
-        @test lines == [
-            "4 result path(s) came from more than one host. The last transfer remains.",
-            "  a.txt (a, m)",
-            "  b.txt (a, z)",
-            "  same.txt (a, z)",
-            "  same.txt (b, m)",
-        ]
         @test DistSSHRun._collect_escape_line("out/x", "/tmp/root") ==
             "Warning: skipping out/x; it would write outside /tmp/root."
     end

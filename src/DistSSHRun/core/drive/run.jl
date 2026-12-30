@@ -678,6 +678,7 @@ function _run_drive_parsed_locked!(
     # than once per process (tests; long-lived services).
     drive_atexit_cleanup = nothing
     launch = nothing
+    collect_guards = nothing
     kit_out = DistSSHRun.resolve_drive_output_dir(script_dir)
     kit_log = enable_log ? DistSSHRun.resolve_drive_log_dir(log_dir, script_dir) : nothing
     DistSSHRun._set_kit_progress_sidecar!(kit_out)
@@ -840,6 +841,11 @@ function _run_drive_parsed_locked!(
 
         ENV["DISTSSH_INTERNAL_RUNNER"] = "1"
         skip_collect = DistSSHBase.env_flag("DISTSSH_SKIP_COLLECT", ENV; default = false)
+        guards = _open_collect_guards(script_dir, project_root)
+        if !skip_collect && !isempty(successful_hosts) && _error_changed_results(guards, path_anchor)
+            return 1
+        end
+        collect_guards = guards
         sentinel_placed = place_drive_sentinels!(
             successful_hosts, script_dir, skip_collect, project_root,
         )
@@ -870,7 +876,7 @@ function _run_drive_parsed_locked!(
         DistSSHRun._mark_drive_hosts_collect_pending!(kit_out, kit_log)
         collect_ok, collect_hosts = collect_drive_results!(
             successful_hosts, script_dir, sentinel_name, skip_collect, path_anchor, project_root;
-            julia = julia_exe,
+            julia = julia_exe, guards = guards,
         )
         resolved_hosts !== nothing && (resolved_hosts[] = collect_hosts)
         if !best_effort && !collect_ok
@@ -885,6 +891,12 @@ function _run_drive_parsed_locked!(
         end
         if resolved_log_dir !== nothing
             resolved_log_dir[] = enable_log ? DistSSHRun.resolve_drive_log_dir(log_dir, script_dir) : nothing
+        end
+        # Also after a failed script: what it wrote here belongs to a run.
+        try
+            collect_guards === nothing || _close_collect_guards!(collect_guards)
+        catch e
+            print_warn("The list of results for the next run was not written: $(sprint(showerror, e))\n")
         end
         progress_done!(; ok = progress_ok)
         # Replay any job-stdout capture (log-enabled `:progress`, worker sync).
