@@ -169,6 +169,18 @@ function _caller_token_cancelled()::Bool
     end
 end
 
+"""True from the moment Ctrl-C reached this run, seen from any task. Ctrl-C ends workers too."""
+function _run_got_sigint()::Bool
+    _MAIN_SIGINT_DELIVERED[] && return true
+    _drive_was_interrupted() && return true
+    if isdefined(Base, :CANCEL_TOKEN) && isdefined(Base, :iscancelled)
+        tok = _FRAME_CANCEL_TOKEN[]
+        return tok isa Base.CancellationToken && Base.iscancelled(tok)
+    else
+        return false
+    end
+end
+
 """True when `e` says that a worker process ended, wrappers opened."""
 function _is_worker_exit(e)::Bool
     e isa Distributed.ProcessExitedException && return true

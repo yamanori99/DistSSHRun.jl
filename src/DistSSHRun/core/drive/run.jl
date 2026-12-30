@@ -860,9 +860,11 @@ function _run_drive_parsed_locked!(
 
         ENV["DISTSSH_INTERNAL_RUNNER"] = "1"
         kit_progress_step!("run")
-        DistSSHRun._with_host_watch(successful_hosts) do
-            _drive_cancellable() do
-                run_driver_script!(enable_log; script_main = script_hooks.main)
+        DistSSHRun._naming_gone_workers(kit_out, kit_log) do
+            DistSSHRun._with_host_watch(successful_hosts) do
+                _drive_cancellable() do
+                    run_driver_script!(enable_log; script_main = script_hooks.main)
+                end
             end
         end
         if !best_effort

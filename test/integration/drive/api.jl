@@ -319,3 +319,45 @@ end
         @test !occursin("prior to its definition", read(err_path, String))
     end
 end
+
+@testset "a worker that dies during main is named" begin
+    _mktemp_host() do proj
+        _write_host_project!(proj, "DriveLostWorker")
+        script = joinpath(proj, "job.jl")
+        write(
+            script, """
+            using Distributed
+            function main()
+                w = last(workers())
+                pid = remotecall_fetch(getpid, w)
+                run(`kill -9 \$pid`)
+                return remotecall_fetch(sleep, w, 60)
+            end
+            """
+        )
+        out, logs = joinpath(proj, "out"), joinpath(proj, "logs")
+        prev = DistSSHRun.kit_verbosity()
+        err = Ref{Any}(nothing)
+        said, _ = try
+            _capture_stderr() do
+                try
+                    DistSSHRun.drive!(
+                        script; head_workers = 2, project = proj, output_dir = out, log_dir = logs,
+                        verbosity = :quiet, reuse_main = true
+                    )
+                catch e
+                    err[] = e
+                end
+            end
+        finally
+            DistSSHRun.set_kit_verbosity!(prev)
+        end
+        @test DistSSHRun._is_worker_exit(err[])
+        line = r"Worker \d+ on parent is no longer in the run: .* \(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\)"
+        @test count(line, said) == 1
+        log = only(filter(f -> endswith(f, ".log"), readdir(logs; join = true)))
+        @test count(line, read(log, String)) == 1
+        row = only(DistSSHRun.drive_host_status(out))
+        @test (row.workers, row.lost) == (1, 1)
+    end
+end
