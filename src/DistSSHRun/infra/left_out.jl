@@ -78,14 +78,15 @@ function _ignored_by_git(dir::AbstractString, rels::Vector{String})::Vector{Pair
     function ask(args, input)
         answer, complaint = IOBuffer(), IOBuffer()
         cmd = setenv(DistSSHBase._git_cmd(args), env; dir = String(dir))
-        proc = run(pipeline(ignorestatus(cmd); stdin = IOBuffer(input), stdout = answer, stderr = complaint))
+        proc = run(pipeline(ignorestatus(cmd); stdin = input, stdout = answer, stderr = complaint))
         return proc.exitcode, String(take!(answer)), strip(String(take!(complaint)))
     end
     found = Pair{String, String}[]
-    code, inside, _ = ask(["rev-parse", "--is-inside-work-tree"], "")
+    code, inside, _ = ask(["rev-parse", "--is-inside-work-tree"], devnull)
     code == 0 && strip(inside) == "true" || return found
     # `./` keeps a name such as `:!x` from being read as pathspec magic.
-    code, out, err = ask(["check-ignore", "-v", "-z", "--stdin"], join(("./" * rel * "\0" for rel in rels)))
+    names = IOBuffer(join("./" * rel * "\0" for rel in rels))
+    code, out, err = ask(["check-ignore", "-v", "-z", "--stdin"], names)
     code in (0, 1) || throw(ErrorException("git check-ignore failed in $dir: $err"))
     # Four fields for each path: file of the rule, line, pattern, path.
     fields = split(out, '\0')
