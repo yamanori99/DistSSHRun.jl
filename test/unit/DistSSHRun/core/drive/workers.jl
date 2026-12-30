@@ -118,7 +118,10 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
                     names = ("sleep", "program", "fetch", "compute")
                     @test timedwait(() -> all(n -> said(n) == "started", names), 60.0; pollint = 0.05) === :ok
                     sleep(0.5)
-                    @test DistSSHRun._interrupt_waiting_items([waits, computes]) == [waits]
+                    asked = DistSSHRun._interrupt_waiting_items([waits, computes])
+                    @test asked.signal == [computes]
+                    @test timedwait(() -> all(istaskdone, asked.calls), 60.0; pollint = 0.05) === :ok
+                    @test fetch(only(asked.calls)) == 3
                     @test timedwait(() -> istaskdone(fetched), 10.0; pollint = 0.05) === :ok
                     @test timedwait(5.0; pollint = 0.05) do
                         return all(n -> said(n) == "InterruptException", names[1:3])
