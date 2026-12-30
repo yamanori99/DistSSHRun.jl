@@ -1518,6 +1518,11 @@ using Dates
                 @test r.printed == "2500\n"
             end
 
+            # A PATH without the system tools does not stop the check on this machine.
+            withenv("PATH" => state) do
+                @test DistSSHRun._write_problem(nothing, state; at_end = false) == (nothing, nothing)
+            end
+
             # The disk fills up while the script runs. Julia does not tell the script.
             full = joinpath(state, "bin", "full")
             write(

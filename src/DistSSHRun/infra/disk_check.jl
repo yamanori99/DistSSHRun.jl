@@ -12,7 +12,9 @@ empty=\$(find . -type f -size 0 ! -name julia.stdout.log ! -name '.drive_sentine
 
 # 1 MiB. Exit 3 means that results may not fit, and stderr says why.
 function _write_check_sh(dir_q::AbstractString; at_end::Bool)::String
+    # A caller may have a PATH without the system tools.
     return """
+    PATH="\${PATH:+\$PATH:}/usr/bin:/bin"
     d=$dir_q
     f="\$d/.distssh-write-check-\$\$"
     if why=\$(mkdir -p "\$d" 2>&1 && dd if=/dev/zero of="\$f" bs=65536 count=16 2>&1); then
@@ -46,7 +48,7 @@ function _write_problem(
         err = IOBuffer()
         proc = run(
             pipeline(
-                ignorestatus(`sh -c $(_write_check_sh(posix_quote(String(dir)); at_end = at_end))`);
+                ignorestatus(`/bin/sh -c $(_write_check_sh(posix_quote(String(dir)); at_end = at_end))`);
                 stdin = devnull, stdout = out, stderr = err,
             ),
         )
