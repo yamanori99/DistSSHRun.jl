@@ -485,6 +485,25 @@ using Dates
         )
         @test occursin("DISTSSH_INTERNAL_PROVENANCE_SLOT", with_args)
 
+        # The script gets every argument as given, like on this machine.
+        _with_tempdir() do d
+            args = ["  a b ", "~/data", "~", "", "it's", "\$HOME", "*", "a\tb\nc"]
+            julia = joinpath(d, "julia")
+            write(
+                julia, """
+                #!/bin/sh
+                while [ "\$1" != job.jl ]; do shift; done
+                shift
+                for a; do printf '%s\\0' "\$a"; done > got
+                """
+            )
+            chmod(julia, 0o755)
+            write(joinpath(d, "job.jl"), "")
+            cmd = DistSSHRun._go_remote_slot_shell_inner(d, "slot", "job.jl", args, julia, 1)
+            run(pipeline(Cmd(["sh", "-c", cmd]); stdout = devnull, stderr = devnull))
+            @test split(read(joinpath(d, "got"), String), '\0')[1:(end - 1)] == args
+        end
+
         withenv("DISTSSH_JOB_ID" => "repro-1") do
             tagged = DistSSHRun._go_remote_slot_shell_inner(
                 "~/proj",
