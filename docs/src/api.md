@@ -223,6 +223,7 @@ Queue calls the names below on `DistSSHRun.DistSSHShip`.
 DistSSHShip
 DistSSHShip.ShipProject
 DistSSHShip.resolve_ship_project
+DistSSHShip.gitignore_left_out
 DistSSHShip.gitignore_paths
 DistSSHShip.selected_paths
 DistSSHShip.pack_paths

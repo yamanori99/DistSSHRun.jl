@@ -756,6 +756,8 @@ function _run_drive_parsed_locked!(
             end
         end
 
+        isempty(host_names) ||
+            DistSSHRun.warn_left_out_of_ship(proj_dir; script = remote_argv ? nothing : script_path)
         ssh_preflight_hosts = String[String(h) for (h, _) in hosts]
         if !isempty(ssh_preflight_hosts)
             if !preflight_setup_ssh(ssh_preflight_hosts) && !best_effort

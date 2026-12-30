@@ -232,6 +232,7 @@ using .DistSSHHeartbeat: install_and_start_heartbeat!, stop_heartbeat_on_workers
 include("DistSSHRun/infra/ship_list.jl")
 include("DistSSHRun/infra/ship.jl")
 include("DistSSHRun/infra/ship_dest.jl")
+include("DistSSHRun/infra/left_out.jl")
 include("DistSSHRun/infra/source_selection.jl")
 include("DistSSHRun/infra/deploy_record.jl")
 include("DistSSHRun/infra/run_inputs.jl")

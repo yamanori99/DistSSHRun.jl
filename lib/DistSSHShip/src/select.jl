@@ -188,11 +188,28 @@ function _git_ignored(
 end
 
 """Relative paths under `root` that `.gitignore` keeps, not yet sorted."""
-function gitignore_paths(root::AbstractString)::Vector{String}
+gitignore_paths(root::AbstractString)::Vector{String} = _gitignore_walk(root).kept
+
+"""
+Relative paths under `root` that `.gitignore` leaves out, sorted. A directory that is
+left out is one entry with a trailing `/`, and its contents are not listed.
+"""
+function gitignore_left_out(root::AbstractString)::Vector{String}
+    root_c = canonical_local_path(root)
+    return sort!(
+        String[
+            isdir(joinpath(root_c, rel)) && !islink(joinpath(root_c, rel)) ? rel * "/" : rel
+                for rel in _gitignore_walk(root_c).left_out
+        ],
+    )
+end
+
+function _gitignore_walk(root::AbstractString)::@NamedTuple{kept::Vector{String}, left_out::Vector{String}}
     root_c = canonical_local_path(root)
     # When `.shipignore` exists, it will fully replace `.gitignore` for ship here (same syntax).
     return _with_ignore_git_dir() do git_dir
         out = String[]
+        left_out = String[]
         level = String[""]
         # One git process per directory level. An ignored directory is not entered.
         while !isempty(level)
@@ -215,14 +232,17 @@ function gitignore_paths(root::AbstractString)::Vector{String}
             ignored = _git_ignored(git_dir, root_c, rels)
             empty!(level)
             for rel in rels
-                rel in ignored && continue
+                if rel in ignored
+                    push!(left_out, rel)
+                    continue
+                end
                 _reject_newline(rel)
                 push!(out, rel)
                 child = joinpath(root_c, rel)
                 isdir(child) && !islink(child) && push!(level, rel)
             end
         end
-        return out
+        return (kept = out, left_out = left_out)
     end
 end
 
