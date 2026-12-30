@@ -1257,8 +1257,7 @@ end
             has_disk = first(on_host("mountpoint -q /small")).exitcode == 0
             has_disk || @test_skip "no small disk on $(host)"
             has_disk && _with_tempdir() do job
-                _write_host_project!(job, "FullDisk")
-                _develop_kit!(job)
+                _stage_ssh_e2e_remote_host!(job)
                 # Outside the project: `go` refuses a project that changed after the ship.
                 outside = mktempdir()
                 script = joinpath(job, "full_disk.jl")
