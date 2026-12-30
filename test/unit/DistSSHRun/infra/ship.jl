@@ -14,6 +14,24 @@ using TOML
     @test_throws ArgumentError DistSSHRun.validate_expanded_remote_root("/home/u", "/home/u")
 end
 
+@testset "ship-tree refuses a dangerous deploy root before it packs" begin
+    _with_tempdir() do proj
+        # Not a project: packing it would give another error.
+        for root in ("~", "/", "/var", "/home/u/../app")
+            want = try
+                DistSSHRun._checked_remote_dest(root)
+                nothing
+            catch e
+                sprint(showerror, e)
+            end
+            @test want isa String
+            @test_throws want DistSSHRun.ship_tree!(proj, ["host1"], root)
+            session = DistSSHRun.DistSSHSession(project = proj, workers = ["host1"], remote = root, quiet = true)
+            @test_throws want DistSSHRun.sync!(session; mode = :ship_tree)
+        end
+    end
+end
+
 @testset "ship-tree refuses a repeated host" begin
     err = try
         DistSSHRun.ship_tree!("/tmp", ["h", "h"], "/remote/app")

@@ -1622,6 +1622,7 @@ function ship_tree!(
         julia = nothing,
         await_inputs::Bool = true,
     )::ShipTreeResult
+    _checked_remote_dest(deploy_root)
     _refuse_pack_with_declared_inputs!(pack)
     return _ship_tree_to_hosts!(
         pack, hosts, deploy_root;
@@ -1664,6 +1665,7 @@ function ship_tree!(
     isempty(hosts) && throw(ArgumentError("ship-tree: no hosts"))
     length(unique(hosts)) == length(hosts) ||
         throw(ArgumentError("ship-tree: hosts must be unique"))
+    _checked_remote_dest(deploy_root)
     warn_project_sshflags(canonical_local_path(project))
     pack = _pack_project_tree(
         project;
