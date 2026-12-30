@@ -366,6 +366,10 @@ again. Two keys change this for one input:
 
 Data that is not listed there is not noticed.
 
+A results folder of `drive` outside the project has the same absolute path on every
+machine. When a host does not have it and cannot create it, `drive` says that
+nothing is collected from there. Workers cannot write to it on that host either.
+
 Julia does not tell a script that a disk is full: `write` returns, and the file
 is empty or cut. `go` and `drive` therefore write a test file of 1 MiB where the
 results go, on each host and here, before the script starts and after it ends.
