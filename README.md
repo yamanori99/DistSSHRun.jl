@@ -19,6 +19,15 @@ Supported on **macOS, Linux, and WSL2 Ubuntu** (not native Windows).
 The longer guide is the
 [DistSSHKit manual](https://yamanori99.github.io/DistSSHKit.jl/stable/).
 
+> [!NOTE]
+> **Roadmap.** DistSSHRun is pre-1.0; minor releases may break things.
+> - **0.2.0 (next)**: more reliable runs and result collection. Hosts no
+>   longer clone or pull your project from a git repository; your local copy
+>   is sent over SSH instead (`setup ship-tree` replaces `setup --clone`,
+>   `--sync`, and `--pull`).
+> - **0.3.0**: a smaller, simpler package. The command line moves to
+>   DistSSHKit. An easier way to run from the REPL is being designed.
+
 ## Install
 
 ```julia
