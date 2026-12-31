@@ -66,6 +66,7 @@ end
             _runtest_include("unit/DistSSHRun/messages/placement.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "messages", "placement.jl"))
             _runtest_include("unit/DistSSHRun/infra/git_in_results.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "git_in_results.jl"))
             _runtest_include("unit/DistSSHRun/infra/remote.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "remote.jl"))
+            _runtest_include("unit/DistSSHRun/infra/programs.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "programs.jl"))
             _runtest_include("unit/DistSSHRun/infra/distributed.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "distributed.jl"))
             _runtest_include("unit/DistSSHRun/infra/loaded_identity.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "loaded_identity.jl"))
             _runtest_include("unit/DistSSHRun/drive.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "drive.jl"))

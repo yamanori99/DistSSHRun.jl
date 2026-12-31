@@ -19,10 +19,13 @@ const _GO_HANDSHAKE_FRAME_PREFIX_S = string(_GO_HANDSHAKE_FRAME_PREFIX)
 # task gets no turn while the script computes without a yield. The command line
 # is compared before each signal, because the pid can belong to another process
 # by then. Ctrl-C also reaches this process on the controller, so INT is ignored.
-# The slot's `PATH` may lack `sh`, `ps`, and `cat`.
+# The slot's `PATH` may lack `sh`, `ps`, and `cat`. The programs that the slot started
+# end after it.
 const _GO_SLOT_WATCH_SH = """
+$(_PROGRAMS_SH)
 trap '' INT HUP
 PATH="\$PATH:/usr/bin:/bin"
+group=\$(distssh_own_group "\$1")
 until cat > /dev/null; do sleep 1; done
 slot_is_up() {
   case "\$(ps -ww -o args= -p "\$1" 2> /dev/null)" in
@@ -30,13 +33,15 @@ slot_is_up() {
   esac
   return 1
 }
-slot_is_up "\$1" && kill -TERM "\$1"
+programs=
+slot_is_up "\$1" && programs=\$(distssh_programs "\$1" "" "\$group") && kill -TERM "\$1"
 n=0
 while slot_is_up "\$1"; do
   n=\$((n + 1))
   [ "\$n" -gt 5 ] && { kill -KILL "\$1"; break; }
   sleep 1
 done
+distssh_end_programs "\$programs"
 """
 
 const _GO_HANDSHAKE_LOADER_SRC = let writer = _LOADED_WIRE_WRITER,

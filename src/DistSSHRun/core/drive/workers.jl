@@ -73,16 +73,30 @@ function _begin_drive_launch!(
         )
     end
     DistSSHRun._DRIVE_LAUNCH_TAG[] = tag
+    empty!(_DRIVE_PROGRAMS)
+    _DRIVE_SCRIPT_RUNS[] = false
     return _DriveLaunch(tag, names, dir, release, Ref(false))
 end
 
-"""End the workers with `tag` on `hosts`. Returns the hosts that did not answer."""
-function _pkill_launch!(tag::AbstractString, hosts::AbstractVector{<:AbstractString})::Vector{String}
+"""
+End the workers with `tag` on `hosts`, and what is left of `programs`, which got SIGTERM before.
+Returns the hosts that did not answer.
+"""
+function _pkill_launch!(
+        tag::AbstractString,
+        hosts::AbstractVector{<:AbstractString},
+        programs::Dict{String, String} = Dict{String, String}(),
+    )::Vector{String}
     DistSSHRun._pkill_local_tagged_workers!(tag)
+    seconds() = clamp(ceil(Int, _DRIVE_PROGRAMS_TERM_AT[] + DistSSHRun._PROGRAMS_TERM_S - time()), 0, DistSSHRun._PROGRAMS_TERM_S)
+    here = get(programs, PARENT_HOST_NAME, "")
+    isempty(strip(here)) || DistSSHRun._run_programs_here(DistSSHRun._kill_listed_argv(here, seconds()))
     isempty(hosts) && return String[]
-    cmd = DistSSHRun._remote_tagged_pkill_sh(tag)
+    cmds = Pair{String, String}[
+        String(h) => DistSSHRun._remote_end_tagged_sh(tag; before = get(programs, h, ""), seconds = seconds()) for h in hosts
+    ]
     results = try
-        DistSSHRun._run_ssh_hosts!(Pair{String, String}[String(h) => cmd for h in hosts], DistSSHRun._REAP_SSH_PHASE_S)
+        DistSSHRun._run_ssh_hosts!(cmds, DistSSHRun._REAP_SSH_PHASE_S)
     catch e
         e isa InterruptException && rethrow()
         @warn "Could not run ssh to end workers" exception = e
@@ -96,7 +110,9 @@ function _end_drive_launch!(launch::Union{Nothing, _DriveLaunch})
     (launch === nothing || launch.ended[]) && return nothing
     launch.ended[] = true
     DistSSHRun._DRIVE_LAUNCH_TAG[] == launch.tag && (DistSSHRun._DRIVE_LAUNCH_TAG[] = "")
-    missed = _pkill_launch!(launch.tag, launch.hosts)
+    programs = copy(_DRIVE_PROGRAMS)
+    empty!(_DRIVE_PROGRAMS)
+    missed = _pkill_launch!(launch.tag, union(launch.hosts, setdiff(keys(programs), [PARENT_HOST_NAME])), programs)
     launch.release()
     if isempty(missed)
         launch.dir === nothing || rm(launch.dir; force = true, recursive = true)
@@ -600,6 +616,74 @@ function _interrupt_endpoint(pid::Integer)
     return nothing
 end
 
+# What the workers of this `drive` had started when Ctrl-C reached them, by host. SIGINT can
+# end a worker, and then nothing tells whose programs they were.
+const _DRIVE_PROGRAMS = Dict{String, String}()
+# When they got SIGTERM. The time that the workers take to end counts for them too.
+const _DRIVE_PROGRAMS_TERM_AT = Ref(0.0)
+
+# True while the script of a `drive`, or the function of `cluster`, runs.
+const _DRIVE_SCRIPT_RUNS = Ref(false)
+
+"""Run `f`, the script of this run. When it does not return, the run counts as stopped."""
+function _with_drive_script(f)
+    _DRIVE_SCRIPT_RUNS[] = true
+    value = f()
+    _DRIVE_SCRIPT_RUNS[] = false
+    _let_programs_stay()
+    return value
+end
+
+# Runs on a worker. SIGUSR1 has another number on macOS and the BSDs.
+const _LET_PROGRAMS_STAY = quote
+    let pid = tryparse(Int, get(ENV, $(DistSSHRun._DRIVE_WATCH_PID_ENV), ""))
+        pid === nothing || ccall(:kill, Cint, (Cint, Cint), pid, Sys.isbsd() ? 30 : 10)
+        nothing
+    end
+end
+
+"""Tell the watchers of the SSH workers that the script has ended by itself."""
+function _let_programs_stay()
+    pids = filter(pid -> _interrupt_endpoint(pid) isa Tuple, intersect(workers(), _drive_owned_worker_ids()))
+    calls = Task[_ask_worker(Core.eval, pid, Main, _LET_PROGRAMS_STAY) for pid in pids]
+    timedwait(() -> all(istaskdone, calls), 5.0; pollint = 0.02)
+    return nothing
+end
+
+"""
+Send SIGTERM to the programs that the workers of a stopped run started. Call while the workers
+are up. [`_end_drive_launch!`](@ref) kills those that stay.
+
+After a script that ended by itself this does nothing: what it left running is only named.
+"""
+function _term_drive_programs!()
+    tag = DistSSHRun._DRIVE_LAUNCH_TAG[]
+    isempty(tag) && return nothing
+    _drive_was_interrupted() || _DRIVE_SCRIPT_RUNS[] || return nothing
+    hosts = Set{String}(keys(_DRIVE_PROGRAMS))
+    for pid in intersect(workers(), _drive_owned_worker_ids())
+        endpoint = _interrupt_endpoint(pid)
+        endpoint === :local && push!(hosts, PARENT_HOST_NAME)
+        endpoint isa Tuple && push!(hosts, String(endpoint[1]))
+    end
+    isempty(hosts) && return nothing
+    pattern = DistSSHRun._kit_job_pkill_regex(tag)
+    argv(host) = DistSSHRun._term_programs_argv(pattern, get(_DRIVE_PROGRAMS, host, ""))
+    if PARENT_HOST_NAME in hosts
+        _DRIVE_PROGRAMS[PARENT_HOST_NAME] = DistSSHRun._run_programs_here(argv(PARENT_HOST_NAME))
+        delete!(hosts, PARENT_HOST_NAME)
+    end
+    pairs = Pair{String, String}[host => DistSSHRun._programs_line(argv(host)) for host in sort!(collect(hosts))]
+    outs = [IOBuffer() for _ in pairs]
+    results = isempty(pairs) ? DistSSHRun._SSHHostResult[] : _run_ssh_hosts!(pairs, _INTERRUPT_SSH_PHASE_S; outs = outs)
+    for (result, out) in zip(results, outs)
+        # Without an answer the list from before stays, and the end of the launch names the host.
+        _ssh_phase_exit_code(result) == 0 && (_DRIVE_PROGRAMS[result.host] = String(take!(out)))
+    end
+    _DRIVE_PROGRAMS_TERM_AT[] = time()
+    return nothing
+end
+
 """Remote `kill -INT` text for julia pids on one host.
 
 `ospids` are `WorkerConfig.ospid`. The worker reports `getpid()` in
@@ -610,18 +694,26 @@ function _interrupt_kill_shell(ospids::Vector{Int})::String
     return String("kill -INT " * join(string.(ospids), " ") * " || true")
 end
 
-"""One bounded `kill -INT` ssh per host. A failure is logged, not thrown."""
+"""One bounded `kill -INT` ssh per host. It first notes the programs of the run there. A failure is logged, not thrown."""
 function _interrupt_ssh_phase!(
         ssh::AbstractDict{<:AbstractString, <:AbstractVector{Int}},
     )
+    tag = DistSSHRun._DRIVE_LAUNCH_TAG[]
     pairs = Pair{String, String}[]
     for (ssh_endpoint, ospids) in ssh
         isempty(ospids) && continue
-        push!(pairs, String(ssh_endpoint) => _interrupt_kill_shell(Int[Int(pid) for pid in ospids]))
+        shell = _interrupt_kill_shell(Int[Int(pid) for pid in ospids])
+        if !isempty(tag)
+            list = DistSSHRun._programs_line(DistSSHRun._list_programs_argv(DistSSHRun._kit_job_pkill_regex(tag)))
+            shell = string(list, "; ", shell)
+        end
+        push!(pairs, String(ssh_endpoint) => shell)
     end
     isempty(pairs) && return nothing
-    results = _run_ssh_hosts!(pairs, _INTERRUPT_SSH_PHASE_S)
-    for result in results
+    outs = [IOBuffer() for _ in pairs]
+    results = _run_ssh_hosts!(pairs, _INTERRUPT_SSH_PHASE_S; outs = outs)
+    for (result, out) in zip(results, outs)
+        isempty(tag) || (_DRIVE_PROGRAMS[result.host] = String(take!(out)))
         _ssh_phase_exit_code(result) == 0 && continue
         @error "Error sending a Ctrl-C to workers on $(result.host)"
     end
@@ -713,6 +805,11 @@ That ssh is bounded by [`_INTERRUPT_SSH_PHASE_S`](@ref) and capped at
 """
 function _interrupt_workers_grouped(pids)
     start = time()
+    tag = DistSSHRun._DRIVE_LAUNCH_TAG[]
+    if !isempty(tag) && any(pid -> _interrupt_endpoint(pid) === :local, pids)
+        argv = DistSSHRun._list_programs_argv(DistSSHRun._kit_job_pkill_regex(tag))
+        _DRIVE_PROGRAMS[PARENT_HOST_NAME] = DistSSHRun._run_programs_here(argv)
+    end
     asked = _interrupt_waiting_items(pids)
     rows = [(pid, _interrupt_endpoint(pid)) for pid in asked.signal]
     groups = _group_interrupt_targets(rows)
@@ -780,6 +877,8 @@ function register_worker_cleanup!(launch::Union{Nothing, _DriveLaunch} = nothing
             end
         end
 
+        # Also when no worker is left: SIGINT may have ended them.
+        _term_drive_programs!()
         if nprocs() > 1
             _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
         end

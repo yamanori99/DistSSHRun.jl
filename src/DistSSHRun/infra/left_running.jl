@@ -2,13 +2,10 @@
 #
 # A file that such a process still writes is collected cut off, and nothing shows it.
 # Which process to wait for is not visible from outside, and one that never ends would
-# keep the run from ending. So the run does not wait. It names them.
+# keep the run from ending. So the run does not wait. It names them. A run that is
+# stopped ends them (`programs.jl`).
 
 const _LEFT_RUNNING_FILE = "left-running.txt"
-
-# The watcher that runs next to a slot or a worker, and what it starts.
-const _GO_SLOT_WATCH_NAME = "distssh-go-slot-watch"
-const _DRIVE_WATCH_NAME = "distssh-drive-watch"
 
 # Evaluated in the process of the slot or worker, which may not have this package: a
 # function of the processes that were there before. It gives one line for each process

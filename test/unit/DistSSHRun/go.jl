@@ -347,7 +347,7 @@ using Dates
                 tag = match(r"distsshkit-job:(go-[A-Za-z0-9]+)", launch).captures[1]
                 kills = filter(c -> occursin("pkill", c), commands)
                 @test length(kills) == 1
-                @test occursin(DistSSHRun._remote_tagged_pkill_sh(tag), only(kills))
+                @test occursin(DistSSHRun._remote_end_tagged_sh(tag), only(kills))
             end
         end
     end

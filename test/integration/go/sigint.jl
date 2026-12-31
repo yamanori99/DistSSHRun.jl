@@ -19,7 +19,8 @@ using Test
                 end
             end
             write(joinpath(ENV["DISTSSH_OUTPUT_DIR"], "started"), "")
-            ENV["DISTSSH_WORKER_RANK"] == "1" ? spin(1.0) : sleep(90)
+            sh = "echo \\\$\\\$ > \$(joinpath(ENV["DISTSSH_OUTPUT_DIR"], "program")); exec sleep 100"
+            ENV["DISTSSH_WORKER_RANK"] == "1" ? spin(1.0) : run(`/bin/sh -c \$sh`)
             """
         )
         out = joinpath(proj, "out")
@@ -28,6 +29,10 @@ using Test
         started() = isdir(out) && count(d -> isfile(joinpath(out, d, "started")), readdir(out)) == 2
         @test timedwait(() -> started() || !process_running(proc), 300.0; pollint = 0.25) === :ok
         @test started()
+        # Julia does not end the program of an interrupted `run`.
+        program() = [joinpath(out, d, "program") for d in readdir(out) if isfile(joinpath(out, d, "program"))]
+        @test timedwait(() -> length(program()) == 1 && endswith(read(only(program()), String), "\n"), 30.0; pollint = 0.1) === :ok
+        pid = parse(Int, read(only(program()), String))
         kill(proc, Base.SIGINT)
         stopped = timedwait(() -> !process_running(proc), 60.0; pollint = 0.25)
         stopped === :ok || kill(proc, Base.SIGKILL)
@@ -40,6 +45,8 @@ using Test
         end
         @test stopped === :ok
         @test proc.exitcode == 130
+        @test timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 5.0; pollint = 0.05) === :ok
+        ccall(:kill, Cint, (Cint, Cint), pid, 9)
         @test occursin("Interrupted. Stopping the slots...", combined)
         _assert_no_leaked_processes(_leak_guard_tag("integration/go/sigint.jl"); label = "go SIGINT")
     end

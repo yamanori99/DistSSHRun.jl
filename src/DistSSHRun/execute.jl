@@ -1676,7 +1676,7 @@ function _reap_remote_hosts!(job_id::AbstractString, hosts::AbstractVector{<:Abs
         push!(seen, h)
     end
     isempty(seen) && return nothing
-    remote = _remote_tagged_pkill_sh(job_id)
+    remote = _remote_end_tagged_sh(job_id)
     pairs = Pair{String, String}[host => remote for host in seen]
     results = try
         _run_ssh_hosts!(pairs, _REAP_SSH_PHASE_S)
@@ -1745,7 +1745,7 @@ const _SIGNAL_KILL_WAIT_S = 1.0
 
 # Fixed default for `interrupt_grace`. Not computed at runtime.
 # It covers SSH connect, `_WORKER_ANSWER_S`, `_INTERRUPT_SETTLE_S`, `_HEARTBEAT_STOP_S`,
-# and `_RMPROCS_WAITFOR_S`, plus margin for a slow disk. A unit test
+# and `_RMPROCS_WAITFOR_S`, which holds `_PROGRAMS_TERM_S`, plus margin for a slow disk. A unit test
 # checks that this constant still does.
 const _INTERRUPT_GRACE_DEFAULT_S = 30.0
 

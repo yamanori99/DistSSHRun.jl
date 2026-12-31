@@ -921,7 +921,9 @@ function _run_drive_parsed_locked!(
         DistSSHRun._naming_gone_workers(kit_out, kit_log) do
             DistSSHRun._with_host_watch(successful_hosts; watched = DistSSHRun._drive_watched_processes) do
                 _drive_cancellable() do
-                    run_driver_script!(enable_log; script_main = script_hooks.main)
+                    _with_drive_script() do
+                        run_driver_script!(enable_log; script_main = script_hooks.main)
+                    end
                 end
             end
         end
