@@ -14,17 +14,21 @@ table starts open.
 
 ## Flagged
 
-- 1.13: go method new -> 610.3 ms: Tuple{DistSSHRun.var"#_go_run!##8#_go_run!##9"{Int64, DistSSHRun._GoSlotStop, Base.Channel{Nothing},...
-- 1.14-pre: go method new -> 425.6 ms: Tuple{DistSSHRun.var"#_go_run!##8#_go_run!##9"{Base.RefValue{Bool}, Array{String, 1}, String, Base.R...
-- nightly: julia 1.15.0-DEV.1595 -> 1.15.0-DEV.1636
-- nightly: go method new -> 478.1 ms: Tuple{typeof(DistSSHRun._noncancellable), DistSSHRun.var"#482#483"{Bool, DistSSHRun.var"#579#580"{Ar...
+- 1.13: go method new -> 1963.7 ms: Tuple{typeof(Core.kwcall), NamedTuple{(:head_slots, :project, :quiet, :verbosity, :args, :path_ancho...
+- 1.13: go method new -> 664.9 ms: Tuple{DistSSHRun.var"#_go_run!##12#_go_run!##13"{Int64, DistSSHRun._GoSlotStop, Base.Channel{Nothing...
+- 1.13: drive method new -> 320.9 ms: Tuple{typeof(Core.kwcall), NamedTuple{(:script_hooks,), Tuple{NamedTuple{(:init_output_dir!, :prepar...
+- 1.14-pre: go method new -> 2068.7 ms: Tuple{typeof(Core.kwcall), NamedTuple{(:head_slots, :project, :quiet, :verbosity, :args, :path_ancho...
+- 1.14-pre: go method new -> 604.2 ms: Tuple{DistSSHRun.var"#_go_run!##12#_go_run!##13"{Base.RefValue{Bool}, Array{String, 1}, String, Base...
+- 1.14-pre: drive method new -> 405.8 ms: Tuple{typeof(Core.kwcall), NamedTuple{(:script_hooks,), Tuple{NamedTuple{(:init_output_dir!, :prepar...
+- nightly: julia 1.15.0-DEV.1636 -> 1.15.0-DEV.1655
+- nightly: go method new -> 771.6 ms: Tuple{typeof(DistSSHRun._noncancellable), DistSSHRun.var"#530#531"{Bool, DistSSHRun.var"#655#656"{Ar...
+- nightly: drive method new -> 269.7 ms: Tuple{typeof(Core.kwcall), NamedTuple{(:script_hooks,), Tuple{NamedTuple{(:init_output_dir!, :prepar...
 
 <details open>
 <summary>1.13</summary>
 
 | date | commit | version | julia | os | arch | src files | code lines | full s | pkg s | using s | help s | go s | drive s | hostinfo s | pool s | demo-list s | progress s | setup-req s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10-31 | b4a3520 | 0.2.0-DEV | 1.13.3 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23811 | 25.25 | 22.22 | 0.41 | 0.85 | 6.96 | 19.88 |  |  |  |  |  |
 | 2026-11-01 | e3c6fad | 0.2.0-DEV | 1.13.3 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23941 | 26.83 | 21.89 | 0.42 | 0.88 | 7.16 | 19.2 |  |  |  |  |  |
 | 2026-11-02 | 9c50eb4 | 0.2.0-DEV | 1.13.3 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 24.51 | 21.36 | 0.39 | 0.82 | 6.77 | 18.8 |  |  |  |  |  |
 | 2026-11-03 | 849c482 | 0.2.0-DEV | 1.13.3 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 22.59 | 19.99 | 0.38 | 0.79 | 6.42 | 17.99 |  |  |  |  |  |
@@ -54,6 +58,7 @@ table starts open.
 | 2026-12-28 | 3d4efc4 | 0.2.0-DEV | 1.13.5 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 29.76 | 26.97 | 0.4 | 0.83 | 8.08 | 17.87 | 2.36 | 2.24 | 0.95 | 1.15 | 2.6 |
 | 2026-12-29 | 3d4efc4 | 0.2.0-DEV | 1.13.6 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 33.78 | 30.7 | 0.52 | 0.96 | 8.81 | 19.68 | 2.67 | 2.6 | 1.1 | 1.32 | 3.12 |
 | 2026-12-30 | 50cedf2 | 0.2.0-DEV | 1.13.6 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 33058 | 29.7 | 26.95 | 0.43 | 0.85 | 7.6 | 18.13 | 2.39 | 2.25 | 0.98 | 1.18 | 2.73 |
+| 2026-12-31 | 007b7b6 | 0.2.0-DEV | 1.13.6 | Ubuntu 26.04.1 LTS | x86_64 | 109 | 35077 | 29.87 | 26.91 | 0.39 | 0.79 | 7.89 | 17.54 | 2.17 | 2.03 | 0.9 | 1.08 | 2.57 |
 
 </details>
 
@@ -81,7 +86,6 @@ table starts open.
 
 | date | commit | version | julia | os | arch | src files | code lines | full s | pkg s | using s | help s | go s | drive s | hostinfo s | pool s | demo-list s | progress s | setup-req s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10-31 | b4a3520 | 0.2.0-DEV | 1.14.0-alpha2 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23811 | 16.33 | 11.95 | 0.27 | 0.53 | 2.77 | 8.61 |  |  |  |  |  |
 | 2026-11-01 | e3c6fad | 0.2.0-DEV | 1.14.0-alpha2 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23941 | 20.85 | 15.27 | 0.33 | 0.61 | 3.39 | 10.24 |  |  |  |  |  |
 | 2026-11-02 | 9c50eb4 | 0.2.0-DEV | 1.14.0-alpha2 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 17.65 | 12.25 | 0.28 | 0.53 | 2.81 | 8.85 |  |  |  |  |  |
 | 2026-11-03 | 849c482 | 0.2.0-DEV | 1.14.0-alpha2 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 18.51 | 13.59 | 0.32 | 0.61 | 3.18 | 9.74 |  |  |  |  |  |
@@ -111,6 +115,7 @@ table starts open.
 | 2026-12-28 | 3d4efc4 | 0.2.0-DEV | 1.14.0-rc2 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 24.9 | 20.46 | 0.34 | 0.49 | 3.25 | 13.67 | 0.93 | 0.93 | 0.54 | 0.64 | 1.63 |
 | 2026-12-29 | 3d4efc4 | 0.2.0-DEV | 1.14.0-rc2 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 23.88 | 19.64 | 0.3 | 0.46 | 2.98 | 12.53 | 0.83 | 0.82 | 0.49 | 0.56 | 1.46 |
 | 2026-12-30 | 50cedf2 | 0.2.0-DEV | 1.14.0-rc2 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 33058 | 20.69 | 16.77 | 0.26 | 0.42 | 2.5 | 11.32 | 0.79 | 0.81 | 0.45 | 0.53 | 1.34 |
+| 2026-12-31 | 007b7b6 | 0.2.0-DEV | 1.14.0-rc2 | Ubuntu 26.04.1 LTS | x86_64 | 109 | 35077 | 26.08 | 22.1 | 0.3 | 0.44 | 3.5 | 13.03 | 0.83 | 0.82 | 0.51 | 0.55 | 1.52 |
 
 </details>
 
@@ -119,7 +124,6 @@ table starts open.
 
 | date | commit | version | julia | os | arch | src files | code lines | full s | pkg s | using s | help s | go s | drive s | hostinfo s | pool s | demo-list s | progress s | setup-req s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10-31 | b4a3520 | 0.2.0-DEV | 1.15.0-DEV.309 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23811 | 21.06 | 15.43 | 0.26 | 0.55 | 3.32 | 10.26 |  |  |  |  |  |
 | 2026-11-01 | e3c6fad | 0.2.0-DEV | 1.15.0-DEV.326 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 23941 | 20.66 | 15.19 | 0.25 | 0.56 | 3.59 | 10.19 |  |  |  |  |  |
 | 2026-11-02 | 9c50eb4 | 0.2.0-DEV | 1.15.0-DEV.363 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 16.16 | 11.96 | 0.21 | 0.48 | 2.68 | 8.77 |  |  |  |  |  |
 | 2026-11-03 | 849c482 | 0.2.0-DEV | 1.15.0-DEV.402 | Ubuntu 26.04.1 LTS | x86_64 | 77 | 24281 | 16.03 | 12.0 | 0.21 | 0.47 | 2.72 | 8.68 |  |  |  |  |  |
@@ -149,6 +153,7 @@ table starts open.
 | 2026-12-28 | 3d4efc4 | 0.2.0-DEV | 1.15.0-DEV.1545 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 12.56 | 9.58 | 0.22 | 0.33 | 1.94 | 6.56 | 0.55 | 0.57 | 0.38 | 0.41 | 1.0 |
 | 2026-12-29 | 3d4efc4 | 0.2.0-DEV | 1.15.0-DEV.1595 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 32571 | 18.58 | 14.28 | 0.29 | 0.42 | 2.72 | 7.45 | 0.73 | 0.71 | 0.44 | 0.54 | 1.43 |
 | 2026-12-30 | 50cedf2 | 0.2.0-DEV | 1.15.0-DEV.1636 | Ubuntu 26.04.1 LTS | x86_64 | 102 | 33058 | 14.19 | 10.93 | 0.21 | 0.33 | 2.12 | 6.86 | 0.57 | 0.58 | 0.34 | 0.41 | 1.09 |
+| 2026-12-31 | 007b7b6 | 0.2.0-DEV | 1.15.0-DEV.1655 | Ubuntu 26.04.1 LTS | x86_64 | 109 | 35077 | 20.18 | 16.17 | 0.28 | 0.41 | 3.08 | 7.89 | 0.71 | 0.68 | 0.43 | 0.51 | 1.38 |
 
 </details>
 
