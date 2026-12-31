@@ -145,7 +145,8 @@ function _fill_second_sigint_local_kill_list!()
         ospid = _local_drive_worker_ospid(wid)
         ospid === nothing && continue
         n >= _SECOND_SIGINT_KILL_CAP && break
-        group = Sys.isunix() && ccall(:setpgid, Cint, (Cint, Cint), ospid, ospid) == 0
+        # A local worker leads a group of its own, with the programs that it started.
+        group = Sys.isunix() && ccall(:getpgid, Cint, (Cint,), ospid) == ospid
         n += 1
         _HANDLER_WORDS[_WORD_KILL_COUNT + n] = group ? -ospid : ospid
     end
@@ -461,6 +462,7 @@ function _interrupt_workers_if_main_waits!(cond)
             _WORKER_INTERRUPT_SENT[] = true
             _interrupt_drive_workers!()
             if waits()
+                _end_drive_programs!()
                 _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
             end
         end

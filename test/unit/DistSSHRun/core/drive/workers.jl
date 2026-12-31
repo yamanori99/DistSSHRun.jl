@@ -648,7 +648,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
                   case "\$a" in lab|gone) host=\$a ;; esac
                   last=\$a
                 done
-                printf '%s %s\\n' "\$host" "\$last" >> '$log'
+                printf '%s %s\\n' "\$host" "\$(printf %s "\$last" | tr '\\n' ' ')" >> '$log'
                 [ "\$host" = gone ] && exit 255
                 exit 1
                 """,

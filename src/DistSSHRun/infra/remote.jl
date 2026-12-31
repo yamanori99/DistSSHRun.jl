@@ -92,10 +92,12 @@ end
 
 function _pkill_pattern!(pattern::AbstractString)
     Sys.isunix() || return nothing
+    programs = _run_programs_here(_list_programs_argv(pattern))
     try
         run(pipeline(Cmd(["pkill", "-9", "-f", String(pattern)]); stdout = devnull, stderr = devnull))
     catch
     end
+    isempty(programs) || _run_programs_here(_end_listed_argv(programs))
     return nothing
 end
 
@@ -142,7 +144,7 @@ function _kit_job_pkill_regex(job_id::AbstractString)::String
     return string("(--eval=#|-L )(.*", other, ")?", _pkill_regex_no_self(mark), "(", other, "|\$)")
 end
 
-"""Kill local processes whose argv contains this run's job mark. No-op if `job_id` is unset."""
+"""Kill local processes whose argv contains this run's job mark, and the programs that they started."""
 function _pkill_local_tagged_workers!(job_id::AbstractString)
     _pkill_pattern!(_kit_job_pkill_regex(job_id))
     return nothing
@@ -154,12 +156,17 @@ function _remote_tagged_pkill_sh(job_id::AbstractString)::String
     return "pkill -9 -f $(posix_quote(pattern))"
 end
 
+"""The command above, which also ends the programs that those processes started."""
+function _remote_end_tagged_sh(job_id::AbstractString)::String
+    return _programs_line(_kill_with_programs_argv(_kit_job_pkill_regex(job_id), _remote_tagged_pkill_sh(job_id)))
+end
+
 """SSH `pkill -f` for this run's job mark only (never `julia.*--worker`)."""
 function _pkill_remote_tagged_workers!(host::String, job_id::AbstractString)::Bool
     if !_remote_ssh_ok(host)
         return false
     end
-    inner = _remote_tagged_pkill_sh(job_id)
+    inner = _remote_end_tagged_sh(job_id)
     try
         run_ssh(
             pipeline(_host_sync_remote_shell_cmd(host, inner); stdout = devnull, stderr = devnull);

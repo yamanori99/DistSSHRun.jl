@@ -453,12 +453,17 @@ end
 # host: Distributed closes the worker's stdin, and the controller may drop its end
 # of that pipe while the run is healthy. No sshd above the worker (another ssh
 # server): no watch. The command line is compared before a signal, because the pid
-# can belong to another process by then.
+# can belong to another process by then. The programs that the worker started end after it,
+# unless SIGUSR1 said that the script had ended by itself.
+const _DRIVE_WATCH_PID_ENV = "DISTSSH_INTERNAL_DRIVE_WATCH_PID"
 const _DRIVE_WORKER_WATCH_SH = """
+$(_PROGRAMS_SH)
 tag=\$1
 shift
 (
   trap '' INT HUP
+  stay=
+  trap 'stay=1' USR1
   PATH="\$PATH:/usr/bin:/bin"
   up=\$PPID
   while :; do
@@ -468,9 +473,15 @@ shift
     up=\$(ps -o ppid= -p "\$up" 2> /dev/null | tr -d ' ')
     [ "\${up:-0}" -gt 1 ] || exit 0
   done
+  group=\$(distssh_own_group "\$\$")
+  programs=
+  end_programs() {
+    [ -n "\$stay" ] || distssh_end_programs "\$programs
+\$(distssh_programs "\$\$" "" "\$group")"
+  }
   kill -0 "\$up" 2> /dev/null || exit 0
   while kill -0 "\$up" 2> /dev/null; do
-    kill -0 "\$\$" 2> /dev/null || exit 0
+    kill -0 "\$\$" 2> /dev/null || { end_programs; exit 0; }
     sleep 1
   done
   worker_is_up() {
@@ -479,14 +490,16 @@ shift
     esac
     return 1
   }
-  worker_is_up "\$\$" && kill -TERM "\$\$"
+  worker_is_up "\$\$" && programs=\$(distssh_programs "\$\$" "" "\$group") && kill -TERM "\$\$"
   n=0
   while worker_is_up "\$\$"; do
     n=\$((n + 1))
     [ "\$n" -gt 5 ] && { kill -KILL "\$\$"; break; }
     sleep 1
   done
+  end_programs
 ) < /dev/null > /dev/null 2>&1 &
+export $(_DRIVE_WATCH_PID_ENV)=\$!
 exec "\$@"
 """
 

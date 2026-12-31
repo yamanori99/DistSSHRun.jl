@@ -100,7 +100,7 @@ function cluster(
                                         launched = sort!(collect(_drive_owned_worker_ids()))
                                         handle = Cluster(report, launched)
                                         return _drive_cancellable() do
-                                            return f(handle)
+                                            return _with_drive_script(() -> f(handle))
                                         end
                                     finally
                                         _teardown_drive_workers_after_run!(drive_atexit_cleanup)

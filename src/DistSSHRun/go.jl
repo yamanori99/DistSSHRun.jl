@@ -794,7 +794,7 @@ gets one warning with the command to run later. Never throws.
 """
 function _go_reap_remote_slots!(slots::AbstractVector{Pair{String, String}})
     isempty(slots) && return nothing
-    cmds = Pair{String, String}[host => _remote_tagged_pkill_sh(tag) for (host, tag) in slots]
+    cmds = Pair{String, String}[host => _remote_end_tagged_sh(tag) for (host, tag) in slots]
     reached = try
         _pkill_host_reached.(_run_ssh_hosts!(cmds, _REAP_SSH_PHASE_S))
     catch
@@ -819,12 +819,16 @@ function _go_stop_slots!(stop::_GoSlotStop)
     _progress_release_line!()
     writeln_both("\nInterrupted. Stopping the slots...")
     procs = copy(stop.procs)
+    pids = join([string(getpid(proc)) for proc in procs if process_running(proc)], " ")
+    # Before the slots end: then nothing tells whose programs they were.
+    programs = isempty(pids) ? "" : _run_programs_here(_programs_argv("distssh_programs \"\$1\" \"\" \"\"", pids))
     for (sig, seconds) in ((Base.SIGTERM, _GO_STOP_LOCAL_S), (Base.SIGKILL, 1.0))
         for proc in procs
             process_running(proc) && kill(proc, sig)
         end
         timedwait(() -> !any(process_running, procs), seconds; pollint = 0.05)
     end
+    isempty(programs) || _run_programs_here(_end_listed_argv(programs))
     _go_reap_remote_slots!(stop.remote)
     return nothing
 end

@@ -234,3 +234,44 @@ end
         end
     end
 end
+
+# Julia does not end the program of an interrupted `run`. One item waits for its program, the
+# other has left one in the background, and its worker is idle.
+@testset "SIGINT ends the programs that the script started" begin
+    _mktemp_host() do proj
+        _write_host_project!(proj, "DriveSigintPrograms")
+        script = joinpath(proj, "job.jl")
+        write(
+            script, """
+            using Distributed
+            function main()
+                dir = @__DIR__
+                pmap(1:2) do i
+                    sh = "echo \\\$\\\$ > \$dir/program.\$i; exec sleep 100"
+                    run(`/bin/sh -c \$sh`; wait = i == 1)
+                    nothing
+                end
+            end
+            """
+        )
+        proc, reader = _start_subprocess(_kit_drive_cmd(; script, host_root = proj, head_workers = 2))
+        files = [joinpath(proj, "program.$i") for i in 1:2]
+        started() = all(f -> isfile(f) && endswith(read(f, String), "\n"), files)
+        @test timedwait(() -> started() || !process_running(proc), 300.0; pollint = 0.1) === :ok
+        @test started()
+        pids = [parse(Int, read(f, String)) for f in files]
+        try
+            kill(proc, Base.SIGINT)
+            stopped = timedwait(() -> !process_running(proc), 60.0; pollint = 0.25)
+            stopped === :ok || kill(proc, Base.SIGKILL)
+            wait(proc)
+            proc.exitcode == 130 || println(stderr, fetch(reader))
+            @test proc.exitcode == 130
+            for pid in pids
+                @test timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 5.0; pollint = 0.05) === :ok
+            end
+        finally
+            foreach(pid -> ccall(:kill, Cint, (Cint, Cint), pid, 9), pids)
+        end
+    end
+end
