@@ -264,8 +264,9 @@ hashing for a ship finishes under `setup ship-tree` before selection.
 When a run is stopped (Ctrl-C, `cancel!`, an item that fails, a controller that
 dies), the programs that its script started, such as with `run`, end with it.
 They get SIGTERM after the `catch` and `finally` of the script, and SIGKILL 3 s
-later. A program in a session of its own (`detach`, `setsid`) stays. When the
-script ends by itself, a program that it leaves running is only named.
+later. To let one go on after a stop, give it a session of its own:
+``run(detach(`program`); wait = false)`` in Julia, or `setsid` in a shell. When
+the script ends by itself, a program that it leaves running is only named.
 
 `cancel!` records how the stop ended. `DistSSHJobResult.stop`
 is `:within_grace` when the process exited after one SIGINT and before
