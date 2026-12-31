@@ -670,20 +670,36 @@ end
     @test_throws "no such host" DistSSHRun._wait_outside_sigint(() -> throw(ArgumentError("no such host")), undo)
     @test_throws ArgumentError DistSSHRun._wait_outside_sigint(() -> throw(ArgumentError("no such host")), undo)
 
+    function interrupted(join)
+        main = @async DistSSHRun._wait_outside_sigint(join, undo)
+        yield()
+        yield()
+        schedule(main, InterruptException(); error = true)
+        wait(main; throw = false)
+        @test main.exception isa InterruptException
+        return nothing
+    end
+    # A worker that comes too late does not stay.
     joined = Base.Event()
-    main = @async DistSSHRun._wait_outside_sigint(undo) do
-        wait(joined)
+    interrupted() do
+        DistSSHRun._noncancellable(() -> wait(joined))
         return [7]
     end
-    yield()
-    schedule(main, InterruptException(); error = true)
-    wait(main; throw = false)
-    @test main.exception isa InterruptException
-    # A worker that comes too late does not stay.
     @test !isready(undone)
     notify(joined)
     @test timedwait(() -> isready(undone), 10.0) === :ok
     @test take!(undone) == [7]
+
+    # `addprocs` waits for a worker that never answers, and holds the lock that `rmprocs` needs.
+    if isdefined(Base, :CANCEL_TOKEN)
+        cluster = ReentrantLock()
+        interrupted() do
+            lock(() -> wait(Base.Event()), cluster)
+            return [8]
+        end
+        @test timedwait(() -> !islocked(cluster), 10.0) === :ok
+        @test !isready(undone)
+    end
 end
 
 @testset "read-only worker project precompile warns and launch continues" begin
