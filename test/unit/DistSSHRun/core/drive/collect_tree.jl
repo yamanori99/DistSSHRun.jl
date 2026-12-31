@@ -368,6 +368,8 @@ end
                       exit 255
                     fi
                     HOME='$state'/\$host; export HOME
+                    # A path that a host cannot have.
+                    last=\$(printf '%s' "\$last" | sed "s#/[^ ']*/only-here#/dev/null/only-here#g")
                     exec /bin/sh -c "\$last"
                     """,
                 )
@@ -579,6 +581,31 @@ end
                 @test occursin("1 of 2 result file(s) are empty (0 bytes): empty.bin", said)
                 @test occursin("Free when the script ended: 20 MiB on this machine.", said)
                 @test isempty(DistSSHRun._END_NOTES)
+            end
+        end
+
+        @testset "a results folder that only this machine can have" begin
+            two_hosts() do state, proj, out
+                here = joinpath(state, "only-here")
+                withenv("DISTSSH_OUTPUT_DIR" => here) do
+                    said, placed = _capture_stdio() do _, _
+                        DistSSHRun.place_drive_sentinels!(["child-1"], proj, false, proj)
+                    end
+                    @test placed isa String
+                    @test !occursin("sentinel on", said)
+                    captured, (ok, hrs) = collect_after(proj) do
+                        write(joinpath(mkpath(here), "main.txt"), "from main")
+                    end
+                    @test ok
+                    @test all(h -> h.ok, hrs)
+                    @test occursin(r"child-1 has no \S*/only-here, so nothing is collected", captured)
+                    @test read(joinpath(here, "main.txt"), String) == "from main"
+                end
+                # Inside the project it is an error.
+                captured, (ok, _) = collect_after(proj) do
+                    rm(joinpath(state, "child-1", "proj", "out"); recursive = true)
+                end
+                @test !ok
             end
         end
 

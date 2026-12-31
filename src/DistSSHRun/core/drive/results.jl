@@ -65,6 +65,7 @@ function place_drive_sentinels!(
     for local_rd in collect_roots_sentinel
         _early_local = DistSSHRun.canonical_local_path(local_rd)
         for host in unique(successful_hosts)
+            remote_early_abs = nothing
             try
                 snap = let sel = DistSSHRun.active_source_selection()
                     sel === nothing ? nothing : sel.ship_id
@@ -107,6 +108,9 @@ function place_drive_sentinels!(
                 end
             catch e
                 DistSSHRun._rethrow_missing_host_tool(e)
+                # Said when the results are collected.
+                remote_early_abs isa String &&
+                    _host_lacks_outside_root(host, local_rd, repo_ra, remote_early_abs) && continue
                 print_warn("sentinel on $host: $(sprint(showerror, e))\n")
             end
         end
@@ -115,6 +119,26 @@ function place_drive_sentinels!(
     isempty(problems) && return sentinel_name
     println_fatal(DistSSHRun._write_problem_error(problems; at_end = false))
     return nothing
+end
+
+"""
+Whether `root` is outside the project and `host` does not have it.
+
+Such a root has the same absolute path on a host. `/var/folders/...` of macOS cannot be
+created on Linux, for example. A worker cannot have written there, so there is nothing to
+collect, and that is not an error. `drive` tried to create it before the script started.
+"""
+function _host_lacks_outside_root(
+        host::AbstractString,
+        root::AbstractString,
+        repo::AbstractString,
+        there::AbstractString,
+    )::Bool
+    here = DistSSHRun.canonical_local_path(root)
+    (here == repo || startswith(here, string(rstrip(repo, '/'), "/"))) && return false
+    word = DistSSHRun._remote_shell_path_word(there)
+    # 0 there, 1 not there. Anything else is ssh, which the caller has to see.
+    return first(DistSSHRun._remote_shell_status_parts(String(host), "test -d $(word)")) == 1
 end
 
 """
@@ -138,7 +162,9 @@ function _drive_write_problems(
                 DistSSHRun.canonical_local_path(root), repo, String[host]; ship_id = ship_id,
             )
             abs_there = ensure_remote_abs_path(host, there)
-            abs_there === nothing || push!(places, (host, String(abs_there)))
+            abs_there === nothing && continue
+            _host_lacks_outside_root(host, root, repo, abs_there) && continue
+            push!(places, (host, String(abs_there)))
         catch e
             push!(problems, DistSSHRun._no_answer_problem("$(host):$(root)", e))
         end
@@ -367,6 +393,7 @@ function collect_drive_results!(
     dup_lock = ReentrantLock()
     guard_of = Dict(g.root => g for g in guards)
     escape_warns = String[]
+    not_there = String[]
     say_left_out(host, rels) = isempty(rels) || lock(dup_lock) do
         push!(escape_warns, DistSSHRun._git_left_out_line(host, rels))
     end
@@ -386,8 +413,8 @@ function collect_drive_results!(
                     local_abs, repo_ra, String[String(host)];
                     ship_id = snap,
                 )
-                remote_rd_abs = ensure_remote_abs_path(host, remote_rd_collect)
-                if remote_rd_abs === nothing
+                resolved_rd = ensure_remote_abs_path(host, remote_rd_collect)
+                if resolved_rd === nothing
                     host_err === nothing && (
                         host_err = ErrorException(
                             "cannot resolve remote collect root on $host",
@@ -395,7 +422,13 @@ function collect_drive_results!(
                     )
                     continue
                 end
-                remote_rd_abs = remote_rd_abs::String
+                remote_rd_abs = resolved_rd::String
+                if _host_lacks_outside_root(host, local_rd, repo_ra, remote_rd_abs)
+                    lock(dup_lock) do
+                        push!(not_there, "$(host) has no $(remote_rd_abs), so nothing is collected from there")
+                    end
+                    continue
+                end
                 host_sentinel = drive_sentinel_for_host(sentinel_name, host)
                 remote_sentinel = joinpath(remote_rd_abs, host_sentinel)
                 err_buf = IOBuffer()
@@ -501,6 +534,7 @@ function collect_drive_results!(
         errs[i] = host_err
     end
 
+    foreach(line -> print_warn(line * "\n"), sort!(not_there))
     sort!(unique!(escape_warns))
     for line in escape_warns
         print_warn(line * "\n")
