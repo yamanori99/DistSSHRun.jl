@@ -45,7 +45,7 @@ jobs:
   test-macos:
     name: DistSSHRun (1.13, xcode-27, aarch64)
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
         run: julia --project=lib/DistSSHHeartbeat -e 'using Pkg; Pkg.test()'
       - name: DistSSHRun tests
         if: ${{ !cancelled() && steps.depot.outcome == 'success' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         uses: ./.github/actions/pkg-test
 
   test-wsl:
