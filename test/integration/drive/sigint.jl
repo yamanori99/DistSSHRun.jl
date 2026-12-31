@@ -311,7 +311,7 @@ end
             proc.exitcode == 130 || println(stderr, fetch(reader))
             @test proc.exitcode == 130
             for pid in pids
-                @test timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 5.0; pollint = 0.05) === :ok
+                @test _process_ends(pid)
             end
         finally
             foreach(pid -> ccall(:kill, Cint, (Cint, Cint), pid, 9), pids)

@@ -15,10 +15,6 @@ function _programs_worker(dir::AbstractString, id::AbstractString, body::Abstrac
 end
 
 _programs_pid(dir, name) = parse(Int, read(joinpath(dir, name), String))
-# A process of `init` that has ended is gone for `kill`, but maybe not at once.
-function _programs_gone(pid)
-    return timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 5.0; pollint = 0.02) === :ok
-end
 
 @testset "programs of a stopped run" begin
     pattern(id) = DistSSHRun._kit_job_pkill_regex(id)
@@ -50,10 +46,10 @@ end
                     DistSSHRun._pkill_pattern!(pattern(id))
                     @test timedwait(() -> !process_running(worker), 5.0) === :ok
                     for name in names
-                        @test _programs_gone(pids[name])
+                        @test _process_ends(pids[name])
                     end
                     @test process_running(other)
-                    @test DistSSHRun.kit_pid_alive(kept)
+                    @test !_process_has_ended(kept)
                 finally
                     foreach(kill9, values(pids))
                     kill9(kept)
@@ -71,17 +67,17 @@ end
             try
                 before = DistSSHRun._run_programs_here(DistSSHRun._list_programs_argv(pattern(id)))
                 kill9(child)
-                @test _programs_gone(child)
+                @test _process_ends(child)
                 @test process_running(worker)
                 kill(worker, 9)
                 @test timedwait(() -> !process_running(worker), 5.0) === :ok
-                @test DistSSHRun.kit_pid_alive(second)
+                @test !_process_has_ended(second)
                 # Nothing tells any more whose program it is, except the list from before.
                 DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
                 sleep(0.2)
-                @test DistSSHRun.kit_pid_alive(second)
+                @test !_process_has_ended(second)
                 DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), before))
-                @test _programs_gone(second)
+                @test _process_ends(second)
             finally
                 foreach(kill9, (child, second))
             end
@@ -99,11 +95,11 @@ end
                 left = DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
                 @test occursin(Regex("^$(stubborn) ", "m"), left)
                 sleep(0.2)
-                @test DistSSHRun.kit_pid_alive(stubborn)
+                @test !_process_has_ended(stubborn)
                 kill(worker, 9)
                 command = DistSSHRun._kill_with_programs_argv(pattern(id), "exit_code() { return 1; }; exit_code"; before = left)
                 @test DistSSHRun.DistSSHBase.shell_status(run(ignorestatus(Cmd(command)))) == 1
-                @test _programs_gone(stubborn)
+                @test _process_ends(stubborn)
             finally
                 kill9(stubborn)
                 process_running(worker) && kill(worker, 9)
@@ -122,11 +118,11 @@ end
                 child, own = _programs_pid(dir, "child"), _programs_pid(dir, "own")
                 try
                     DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
-                    @test _programs_gone(child)
-                    @test DistSSHRun.kit_pid_alive(own)
+                    @test _process_ends(child)
+                    @test !_process_has_ended(own)
                     # The same number with another group is another process.
                     DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), "$(own) 1"))
-                    @test DistSSHRun.kit_pid_alive(own)
+                    @test !_process_has_ended(own)
                 finally
                     foreach(kill9, (child, own))
                 end

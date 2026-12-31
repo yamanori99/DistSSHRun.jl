@@ -167,6 +167,17 @@ if !isdefined(@__MODULE__, :_test_root)
         end
     end
 
+    # `kill(pid, 0)` still finds a process that has ended until its parent asks for the exit
+    # code. The first process of a container may never do that.
+    function _process_has_ended(pid::Integer)::Bool
+        DistSSHRun.kit_pid_alive(pid) || return true
+        return startswith(readchomp(ignorestatus(`ps -o stat= -p $pid`)), "Z")
+    end
+
+    function _process_ends(pid::Integer; seconds::Real = 5.0)::Bool
+        return timedwait(() -> _process_has_ended(pid), Float64(seconds); pollint = 0.05) === :ok
+    end
+
     function _test_skip_unless_unix()::Bool
         Sys.isunix() && return true
         @test_skip "requires Unix (script/kill)"
