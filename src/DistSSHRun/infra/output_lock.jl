@@ -342,6 +342,10 @@ function _output_lock_shell_helpers()::String
         "DistSSHRun $(maj).$(minr)"|"DistSSHRun $(maj).$(minr)."*) ;;
         *) return 0 ;;
       esac
+      # Owners on the calling machine that have ended ([`_released_lock_owners`](@ref)).
+      if printf '%s\\n' "\${_distssh_released:-}" | grep -qxF "\$_rec_host \$_rec_pid \$_rec_start"; then
+        return 1
+      fi
       _rec_here=\$(hostname)
       [ "\$_rec_host" = "\$_rec_here" ] || return 0
       _alive=0
@@ -384,7 +388,11 @@ function _output_lock_hold_shell_helpers()::String
         _distssh_unlink_if_same() {
           _path=\$1
           _obs=\$2
-          _tok="\${_path}.stale.\$\$"
+          # One name for each dead record, so only one process removes that record.
+          # The name stays until the lock is gone. A name that is left over (its
+          # process was killed here) is given up after a minute.
+          _tok="\${_path}.stale.\$(printf '%s' "\$_obs" | cksum | tr -cd '0-9')"
+          [ -z "\$(find "\$_tok" -maxdepth 0 -cmin +1 2>/dev/null)" ] || rm -f "\$_tok"
           ln "\$_path" "\$_tok" 2>/dev/null || return 1
           _cur=\$(cat "\$_tok" 2>/dev/null) || {
             rm -f "\$_tok"
@@ -396,9 +404,11 @@ function _output_lock_hold_shell_helpers()::String
           fi
           _i1=\$(stat -c '%i' "\$_path" 2>/dev/null || stat -f '%i' "\$_path" 2>/dev/null)
           _i2=\$(stat -c '%i' "\$_tok" 2>/dev/null || stat -f '%i' "\$_tok" 2>/dev/null)
-          rm -f "\$_tok"
-          [ -n "\$_i1" ] && [ "\$_i1" = "\$_i2" ] || return 1
-          rm -f "\$_path"
+          if [ -z "\$_i1" ] || [ "\$_i1" != "\$_i2" ]; then
+            rm -f "\$_tok"
+            return 1
+          fi
+          rm -f "\$_path" "\$_tok"
           return 0
         }
         _distssh_write_lock() {
@@ -459,6 +469,47 @@ function _output_lock_hold_shell_helpers()::String
           return 0
         }
         """
+end
+
+"""
+Shell that gives the lock in `dir_word` to this process, on this machine. The shell that has
+it must run this. `setup prune` then keeps the directory until this process has collected.
+"""
+function output_lock_hand_over_shell(dir_word::AbstractString, id::AbstractString = "")::String
+    start = _output_lock_start_hex(getpid())
+    start === nothing && return ":"
+    text = _output_lock_text(_output_lock_host(), getpid(), start, id)
+    return """
+    if grep -qx "pid=\$\$" $dir_word/$_OUTPUT_LOCK_NAME 2>/dev/null; then
+      printf '%s' $(posix_quote(text)) > $dir_word/$_OUTPUT_LOCK_NAME.\$\$ &&
+        mv -f $dir_word/$_OUTPUT_LOCK_NAME.\$\$ $dir_word/$_OUTPUT_LOCK_NAME ||
+        rm -f $dir_word/$_OUTPUT_LOCK_NAME.\$\$
+    fi"""
+end
+
+"""Shell that removes the lock in `dir_word` when this process has it."""
+function output_lock_drop_shell(dir_word::AbstractString)::String
+    start = _output_lock_start_hex(getpid())
+    start === nothing && return ":"
+    lock = "$dir_word/$_OUTPUT_LOCK_NAME"
+    return "if grep -qx 'pid=$(getpid())' $lock 2>/dev/null && " *
+        "grep -qx 'start=$start' $lock; then rm -f $lock; fi"
+end
+
+"""
+Lines `host pid start` of the lock owners in `text` (lock files, one after the other) that ran
+on this machine and have ended. A host cannot see that by itself.
+"""
+function _released_lock_owners(text::AbstractString)::String
+    host = _output_lock_host()
+    owners = String[]
+    for body in split(String(text), r"^(?=writer=)"m; keepempty = false)
+        rec = _parse_output_lock(body)
+        rec === nothing && continue
+        (rec.host == host && !_output_lock_blocks(rec, host)) || continue
+        push!(owners, "$(rec.host) $(rec.pid) $(rec.start)")
+    end
+    return join(unique(owners), '\n')
 end
 
 """Statement that writes `.distssh.lock` in a remote directory word. `id` may be empty."""

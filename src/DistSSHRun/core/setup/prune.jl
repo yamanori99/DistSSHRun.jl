@@ -201,7 +201,6 @@ function prune_kit_leaves(
         cli_println()
     end
 
-    cmd = _prune_remote_shell(remote_path; older_days = older_days, id = id)
     succeeded = 0
     failed = 0
     host_results = HostResult[]
@@ -210,6 +209,17 @@ function prune_kit_leaves(
         err_buf = IOBuffer()
         try
             kit_spin!("  $host: ") do
+                locks = read(
+                    pipeline(
+                        _host_sync_remote_shell_cmd(host, _list_locks_shell(remote_path));
+                        stderr = err_buf,
+                    ),
+                    String,
+                )
+                cmd = _prune_remote_shell(
+                    remote_path;
+                    older_days = older_days, id = id, released = _released_lock_owners(locks),
+                )
                 read(pipeline(_host_sync_remote_shell_cmd(host, cmd); stderr = err_buf), String)
                 return nothing
             end
@@ -230,8 +240,16 @@ function prune_kit_leaves(
     return (; host_op_result(succeeded = succeeded, failed = failed)..., hosts = host_results)
 end
 
+"""Shell that prints every lock file under `remote_path`."""
+function _list_locks_shell(remote_path::AbstractString)::String
+    pq = _remote_shell_path_word(remote_path)
+    return "[ ! -d $pq ] || find $pq/ -name $_OUTPUT_LOCK_NAME -type f -exec cat {} + 2>/dev/null || true"
+end
+
+"""`released` has the lock owners that ended on this machine ([`_released_lock_owners`](@ref))."""
 function _prune_remote_shell(
         remote_path::AbstractString;
+        released::AbstractString = "",
         older_days::Union{Nothing, Integer} = nothing,
         id::Union{Nothing, AbstractString} = nothing,
     )::String
@@ -250,6 +268,7 @@ function _prune_remote_shell(
     root=$pq
     older=$older_q
     id=$idq
+    _distssh_released=$(posix_quote(released))
     [ -d "\$root" ] || exit 0
     if test -L "\$root"; then
       printf 'refusing to prune symlink %s\\n' $pq >&2
@@ -429,6 +448,16 @@ function _prune_remote_shell(
       [ -n "\$_obs" ] && [ -f "\$_lk" ] && _distssh_unlink_if_same "\$_lk" "\$_obs"
       _distssh_restore_mtime "\$_leaf" "\$_when"
     }
+    # A run that another machine started. Only that machine can tell whether it ended.
+    _distssh_foreign_owner() {
+      find "\$1" -name .distssh.lock -type f 2>/dev/null | while IFS= read -r _f; do
+        _distssh_one_blocks "\$_f" || continue
+        _distssh_lock_complete "\$_f" || continue
+        [ "\$_rec_host" != "\$(hostname)" ] || continue
+        printf ' (a run on %s has not collected it. If that run has ended, prune from %s)' "\$_rec_host" "\$_rec_host"
+        break
+      done
+    }
     _distssh_rm_fail=0
     while IFS= read -r _child; do
       if [ -L "\$_child" ]; then
@@ -477,7 +506,7 @@ function _prune_remote_shell(
     rm -f "\$_distssh_victims"
     if [ -s "\$_distssh_refused" ]; then
       while IFS= read -r _child; do
-        printf 'refusing to prune live lock %s\\n' "\$_child" >&2
+        printf 'refusing to prune live lock %s%s\\n' "\$_child" "\$(_distssh_foreign_owner "\$_child")" >&2
       done < "\$_distssh_refused"
       rm -f "\$_distssh_refused"
       exit 1

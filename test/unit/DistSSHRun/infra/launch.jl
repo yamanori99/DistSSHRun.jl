@@ -663,29 +663,6 @@ using TOML
     end
 end
 
-@testset "Ctrl-C ends the wait for new workers, not their connections" begin
-    undone = Channel{Vector{Int}}(1)
-    undo(ids) = put!(undone, ids)
-    @test DistSSHRun._wait_outside_sigint(() -> [7], undo) == [7]
-    @test_throws "no such host" DistSSHRun._wait_outside_sigint(() -> throw(ArgumentError("no such host")), undo)
-    @test_throws ArgumentError DistSSHRun._wait_outside_sigint(() -> throw(ArgumentError("no such host")), undo)
-
-    joined = Base.Event()
-    main = @async DistSSHRun._wait_outside_sigint(undo) do
-        wait(joined)
-        return [7]
-    end
-    yield()
-    schedule(main, InterruptException(); error = true)
-    wait(main; throw = false)
-    @test main.exception isa InterruptException
-    # A worker that comes too late does not stay.
-    @test !isready(undone)
-    notify(joined)
-    @test timedwait(() -> isready(undone), 10.0) === :ok
-    @test take!(undone) == [7]
-end
-
 @testset "read-only worker project precompile warns and launch continues" begin
     julia = joinpath(Sys.BINDIR, Base.julia_exename())
     _with_tempdir() do proj

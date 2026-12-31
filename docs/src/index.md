@@ -503,10 +503,11 @@ candidates. A
 missing stamp (older trees) still uses structural checks only.
 
 `prune` refuses a folder that a live run holds with its output lock
-(`.distssh.lock`): the results folders of a `drive` on each host, a `go` slot,
-and the `runs/<kind>/<leaf>` folder of a run on the machine where it runs. A
+(`.distssh.lock`): the results folders of a `drive` on each host, a `go` slot
+(until its results are collected), and the `runs/<kind>/<leaf>` folder of a run on the machine where it runs. A
 folder in `.distssh` that only your script knows about has no lock. Wait until
-such a run has ended.
+such a run has ended. The lock names the machine that started the run. When that
+run ended without collecting (it was killed), run `prune` from that machine.
 
 From Julia, `setup!(session, :delete; confirm_path)` and `:prune` follow
 the same rule. `session.yes` does not delete. One SSH host accepts a

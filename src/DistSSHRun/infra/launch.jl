@@ -254,76 +254,48 @@ function worker_addprocs_blas_kwargs()::NamedTuple
     return (enable_threaded_blas = true,)
 end
 
-"""
-Run `join`, which calls `addprocs`. Ctrl-C ends only the wait for it.
-
-With task cancellation (Julia 1.15), the tasks that `Distributed` starts here for the messages
-of the workers would take the Ctrl-C of the caller too. All connections would end with it, and
-an item could not save its state.
-"""
-function _join_workers(join)::Vector{Int}
-    return isdefined(Base, :CANCEL_TOKEN) ? _wait_outside_sigint(join, rmprocs) : join()
-end
-
-"""Run `f` in a task that Ctrl-C does not reach, and wait for it. `undo` gets a result that comes after Ctrl-C."""
-function _wait_outside_sigint(f, undo)
-    task = @async _noncancellable(f)
-    try
-        wait(task; throw = false)
-    catch
-        @async _noncancellable(() -> undo(fetch(task)))
-        rethrow()
-    end
-    istaskfailed(task) && throw(task.exception)
-    return fetch(task)
-end
-
 function _addprocs_one_local(julia_bin, flags, env)
-    return _join_workers() do
-        _requested_worker_blas_count() === nothing && return addprocs(
-            1;
-            exename = julia_bin,
-            exeflags = flags,
-            env = env,
-            topology = topology_for_launch(),
-        )
-        return addprocs(
-            1;
-            exename = julia_bin,
-            exeflags = flags,
-            env = env,
-            topology = topology_for_launch(),
-            enable_threaded_blas = true,
-        )
-    end
+    _requested_worker_blas_count() === nothing && return addprocs(
+        1;
+        exename = julia_bin,
+        exeflags = flags,
+        env = env,
+        topology = topology_for_launch(),
+    )
+    return addprocs(
+        1;
+        exename = julia_bin,
+        exeflags = flags,
+        env = env,
+        topology = topology_for_launch(),
+        enable_threaded_blas = true,
+    )
 end
 
 function _addprocs_one_ssh(machine, exename, sshflags, project, flags, env)
-    return _join_workers() do
-        _requested_worker_blas_count() === nothing && return addprocs(
-            [(machine, 1)];
-            exename = exename,
-            sshflags = sshflags,
-            dir = project,
-            tunnel = ssh_tunnel_enabled(),
-            cmdline_cookie = false,
-            exeflags = flags,
-            env = env,
-            topology = topology_for_launch(),
-        )
-        return addprocs(
-            [(machine, 1)];
-            exename = exename,
-            sshflags = sshflags,
-            dir = project,
-            tunnel = ssh_tunnel_enabled(),
-            cmdline_cookie = false,
-            exeflags = flags,
-            env = env,
-            topology = topology_for_launch(),
-            enable_threaded_blas = true,
-        )
-    end
+    _requested_worker_blas_count() === nothing && return addprocs(
+        [(machine, 1)];
+        exename = exename,
+        sshflags = sshflags,
+        dir = project,
+        tunnel = ssh_tunnel_enabled(),
+        cmdline_cookie = false,
+        exeflags = flags,
+        env = env,
+        topology = topology_for_launch(),
+    )
+    return addprocs(
+        [(machine, 1)];
+        exename = exename,
+        sshflags = sshflags,
+        dir = project,
+        tunnel = ssh_tunnel_enabled(),
+        cmdline_cookie = false,
+        exeflags = flags,
+        env = env,
+        topology = topology_for_launch(),
+        enable_threaded_blas = true,
+    )
 end
 
 const _WORKER_PKG_UUID = Base.UUID("44cfe95a-1eb2-52ea-b672-e2afdf69b78f")

@@ -121,16 +121,7 @@ const _EMPTY_DRIVE_HOSTS = Tuple{String, Union{Int, Nothing}}[]
                 try
                     # A call that waits (`remotecall`) and one inside `pmap` (`remotecall_fetch`).
                     remote_do(Core.eval, waits, Main, item("sleep", :(sleep(100))))
-                    # Julia does not end the program of an interrupted `run`, so the item does.
-                    program = quote
-                        proc = run(`sleep 100`; wait = false)
-                        try
-                            wait(proc)
-                        finally
-                            kill(proc)
-                        end
-                    end
-                    remotecall(Core.eval, waits, Main, item("program", program))
+                    remotecall(Core.eval, waits, Main, item("program", :(run(`sleep 100`))))
                     fetched = @async remotecall_fetch(Core.eval, waits, Main, item("fetch", :(sleep(100))))
                     # `GC.safepoint` is where SIGINT arrives, and nothing here lets another task run.
                     remotecall(
