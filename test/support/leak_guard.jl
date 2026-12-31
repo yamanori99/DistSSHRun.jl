@@ -27,6 +27,8 @@ if !isdefined(@__MODULE__, :_DISTSSH_TEST_LEAK_TAG)
 
     function _leak_guard_orphan_reparented(row::ProcessRow)::Bool
         row.ppid == getpid() && return false
+        # Process 1 takes over orphans. In a container it can be a `julia`.
+        row.ppid == 1 && return true
         _leak_guard_julia_parent(row.ppid) && return false
         return true
     end
