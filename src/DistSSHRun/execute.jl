@@ -1745,7 +1745,7 @@ const _SIGNAL_KILL_WAIT_S = 1.0
 
 # Fixed default for `interrupt_grace`. Not computed at runtime.
 # It covers SSH connect, `_WORKER_ANSWER_S`, `_INTERRUPT_SETTLE_S`, `_HEARTBEAT_STOP_S`,
-# `_PROGRAMS_TERM_S`, and `_RMPROCS_WAITFOR_S`, plus margin for a slow disk. A unit test
+# and `_RMPROCS_WAITFOR_S`, which holds `_PROGRAMS_TERM_S`, plus margin for a slow disk. A unit test
 # checks that this constant still does.
 const _INTERRUPT_GRACE_DEFAULT_S = 30.0
 

@@ -1681,8 +1681,8 @@ end
             DistSSHRun._WORKER_ANSWER_S +
             DistSSHRun._INTERRUPT_SETTLE_S +
             DistSSHRun._HEARTBEAT_STOP_S +
-            DistSSHRun._PROGRAMS_TERM_S +
-            DistSSHRun._RMPROCS_WAITFOR_S +
+            # The programs of the script get their time while the workers end.
+            max(DistSSHRun._PROGRAMS_TERM_S, DistSSHRun._RMPROCS_WAITFOR_S) +
             margin
         @test DistSSHRun._SIGNAL_KILL_WAIT_S == 1.0
         withenv(

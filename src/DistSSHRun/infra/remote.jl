@@ -157,8 +157,9 @@ function _remote_tagged_pkill_sh(job_id::AbstractString)::String
 end
 
 """The command above, which also ends the programs that those processes started."""
-function _remote_end_tagged_sh(job_id::AbstractString)::String
-    return _programs_line(_kill_with_programs_argv(_kit_job_pkill_regex(job_id), _remote_tagged_pkill_sh(job_id)))
+function _remote_end_tagged_sh(job_id::AbstractString; before::AbstractString = "", seconds::Integer = 0)::String
+    pattern = _kit_job_pkill_regex(job_id)
+    return _programs_line(_kill_with_programs_argv(pattern, _remote_tagged_pkill_sh(job_id); before, seconds))
 end
 
 """SSH `pkill -f` for this run's job mark only (never `julia.*--worker`)."""

@@ -78,13 +78,25 @@ function _begin_drive_launch!(
     return _DriveLaunch(tag, names, dir, release, Ref(false))
 end
 
-"""End the workers with `tag` on `hosts`. Returns the hosts that did not answer."""
-function _pkill_launch!(tag::AbstractString, hosts::AbstractVector{<:AbstractString})::Vector{String}
+"""
+End the workers with `tag` on `hosts`, and what is left of `programs`, which got SIGTERM before.
+Returns the hosts that did not answer.
+"""
+function _pkill_launch!(
+        tag::AbstractString,
+        hosts::AbstractVector{<:AbstractString},
+        programs::Dict{String, String} = Dict{String, String}(),
+    )::Vector{String}
     DistSSHRun._pkill_local_tagged_workers!(tag)
+    seconds() = clamp(ceil(Int, _DRIVE_PROGRAMS_TERM_AT[] + DistSSHRun._PROGRAMS_TERM_S - time()), 0, DistSSHRun._PROGRAMS_TERM_S)
+    here = get(programs, PARENT_HOST_NAME, "")
+    isempty(strip(here)) || DistSSHRun._run_programs_here(DistSSHRun._kill_listed_argv(here, seconds()))
     isempty(hosts) && return String[]
-    cmd = DistSSHRun._remote_end_tagged_sh(tag)
+    cmds = Pair{String, String}[
+        String(h) => DistSSHRun._remote_end_tagged_sh(tag; before = get(programs, h, ""), seconds = seconds()) for h in hosts
+    ]
     results = try
-        DistSSHRun._run_ssh_hosts!(Pair{String, String}[String(h) => cmd for h in hosts], DistSSHRun._REAP_SSH_PHASE_S)
+        DistSSHRun._run_ssh_hosts!(cmds, DistSSHRun._REAP_SSH_PHASE_S)
     catch e
         e isa InterruptException && rethrow()
         @warn "Could not run ssh to end workers" exception = e
@@ -98,7 +110,9 @@ function _end_drive_launch!(launch::Union{Nothing, _DriveLaunch})
     (launch === nothing || launch.ended[]) && return nothing
     launch.ended[] = true
     DistSSHRun._DRIVE_LAUNCH_TAG[] == launch.tag && (DistSSHRun._DRIVE_LAUNCH_TAG[] = "")
-    missed = _pkill_launch!(launch.tag, launch.hosts)
+    programs = copy(_DRIVE_PROGRAMS)
+    empty!(_DRIVE_PROGRAMS)
+    missed = _pkill_launch!(launch.tag, union(launch.hosts, setdiff(keys(programs), [PARENT_HOST_NAME])), programs)
     launch.release()
     if isempty(missed)
         launch.dir === nothing || rm(launch.dir; force = true, recursive = true)
@@ -605,6 +619,8 @@ end
 # What the workers of this `drive` had started when Ctrl-C reached them, by host. SIGINT can
 # end a worker, and then nothing tells whose programs they were.
 const _DRIVE_PROGRAMS = Dict{String, String}()
+# When they got SIGTERM. The time that the workers take to end counts for them too.
+const _DRIVE_PROGRAMS_TERM_AT = Ref(0.0)
 
 # True while the script of a `drive`, or the function of `cluster`, runs.
 const _DRIVE_SCRIPT_RUNS = Ref(false)
@@ -635,35 +651,36 @@ function _let_programs_stay()
 end
 
 """
-End the programs that the workers of a stopped run started. Call while the workers are up.
+Send SIGTERM to the programs that the workers of a stopped run started. Call while the workers
+are up. [`_end_drive_launch!`](@ref) kills those that stay.
 
 After a script that ended by itself this does nothing: what it left running is only named.
 """
-function _end_drive_programs!()
-    before = copy(_DRIVE_PROGRAMS)
-    empty!(_DRIVE_PROGRAMS)
+function _term_drive_programs!()
     tag = DistSSHRun._DRIVE_LAUNCH_TAG[]
     isempty(tag) && return nothing
     _drive_was_interrupted() || _DRIVE_SCRIPT_RUNS[] || return nothing
-    hosts = Set{String}(keys(before))
+    hosts = Set{String}(keys(_DRIVE_PROGRAMS))
     for pid in intersect(workers(), _drive_owned_worker_ids())
         endpoint = _interrupt_endpoint(pid)
         endpoint === :local && push!(hosts, PARENT_HOST_NAME)
         endpoint isa Tuple && push!(hosts, String(endpoint[1]))
     end
+    isempty(hosts) && return nothing
     pattern = DistSSHRun._kit_job_pkill_regex(tag)
-    argv(host) = DistSSHRun._end_programs_argv(pattern, get(before, host, ""))
-    here = PARENT_HOST_NAME in hosts ?
-        (@async DistSSHRun._run_programs_here(argv(PARENT_HOST_NAME))) : nothing
-    delete!(hosts, PARENT_HOST_NAME)
-    pairs = Pair{String, String}[host => DistSSHRun._programs_line(argv(host)) for host in sort!(collect(hosts))]
-    results = isempty(pairs) ? DistSSHRun._SSHHostResult[] :
-        _run_ssh_hosts!(pairs, _INTERRUPT_SSH_PHASE_S + DistSSHRun._PROGRAMS_TERM_S)
-    for result in results
-        _ssh_phase_exit_code(result) == 0 && continue
-        print_warn("$(result.host): could not end the programs that the script started there. They may still run.\n")
+    argv(host) = DistSSHRun._term_programs_argv(pattern, get(_DRIVE_PROGRAMS, host, ""))
+    if PARENT_HOST_NAME in hosts
+        _DRIVE_PROGRAMS[PARENT_HOST_NAME] = DistSSHRun._run_programs_here(argv(PARENT_HOST_NAME))
+        delete!(hosts, PARENT_HOST_NAME)
     end
-    here === nothing || wait(here)
+    pairs = Pair{String, String}[host => DistSSHRun._programs_line(argv(host)) for host in sort!(collect(hosts))]
+    outs = [IOBuffer() for _ in pairs]
+    results = isempty(pairs) ? DistSSHRun._SSHHostResult[] : _run_ssh_hosts!(pairs, _INTERRUPT_SSH_PHASE_S; outs = outs)
+    for (result, out) in zip(results, outs)
+        # Without an answer the list from before stays, and the end of the launch names the host.
+        _ssh_phase_exit_code(result) == 0 && (_DRIVE_PROGRAMS[result.host] = String(take!(out)))
+    end
+    _DRIVE_PROGRAMS_TERM_AT[] = time()
     return nothing
 end
 
@@ -861,7 +878,7 @@ function register_worker_cleanup!(launch::Union{Nothing, _DriveLaunch} = nothing
         end
 
         # Also when no worker is left: SIGINT may have ended them.
-        _end_drive_programs!()
+        _term_drive_programs!()
         if nprocs() > 1
             _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
         end

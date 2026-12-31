@@ -78,19 +78,22 @@ distssh_still() {
     BEGIN { n = split(ENVIRON["DISTSSH_INTERNAL_LIST"], lines, "\\n"); for (nr = 1; nr <= n; nr++) want[lines[nr]] = 1 }
     ((\$1 " " \$2) in want) && \$3 !~ /^Z/ { print \$1 }'
 }
-distssh_end_programs() {
-  [ -n "\$1" ] || return 0
-  for distssh_pid in \$(distssh_still "\$1"); do kill -TERM "\$distssh_pid" 2> /dev/null; done
+distssh_signal() {
+  for distssh_pid in \$(distssh_still "\$1"); do kill "-\$2" "\$distssh_pid" 2> /dev/null; done
+}
+distssh_kill_after() {
   distssh_n=0
   while [ -n "\$(distssh_still "\$1")" ]; do
     distssh_n=\$((distssh_n + 1))
-    if [ "\$distssh_n" -gt $(_PROGRAMS_TERM_S) ]; then
-      for distssh_pid in \$(distssh_still "\$1"); do kill -KILL "\$distssh_pid" 2> /dev/null; done
-      break
-    fi
+    [ "\$distssh_n" -gt "\$2" ] && { distssh_signal "\$1" KILL; break; }
     sleep 1
   done
   return 0
+}
+distssh_end_programs() {
+  [ -n "\$1" ] || return 0
+  distssh_signal "\$1" TERM
+  distssh_kill_after "\$1" $(_PROGRAMS_TERM_S)
 }
 """
 
@@ -103,16 +106,26 @@ end
 
 _programs_line(argv::Vector{String})::String = join(posix_quote.(argv), " ")
 
-"""Run the shell command `kill`, which ends the processes that match `pattern`, and then end their programs. The exit code is that of `kill`."""
-function _kill_with_programs_argv(pattern::AbstractString, kill::AbstractString)::Vector{String}
+"""
+Run the shell command `kill`, which ends the processes that match `pattern`, and then end their
+programs. The exit code is that of `kill`. The programs `before` got SIGTERM earlier: those that
+are still there after `seconds` get SIGKILL.
+"""
+function _kill_with_programs_argv(
+        pattern::AbstractString,
+        kill::AbstractString;
+        before::AbstractString = "",
+        seconds::Integer = 0,
+    )::Vector{String}
     return _programs_argv(
         """
         programs=\$(distssh_programs "" "\$1" "")
         eval "\$2"
         code=\$?
         distssh_end_programs "\$programs"
+        [ -z "\$3" ] || distssh_kill_after "\$3" "\$4"
         exit "\$code"
-        """, pattern, kill,
+        """, pattern, kill, before, string(seconds),
     )
 end
 
@@ -121,19 +134,25 @@ function _list_programs_argv(pattern::AbstractString)::Vector{String}
     return _programs_argv("distssh_programs \"\" \"\$1\" \"\"", pattern)
 end
 
-"""End the programs `before`, and those that the processes that match `pattern` have now. The processes stay."""
-function _end_programs_argv(pattern::AbstractString, before::AbstractString)::Vector{String}
+"""Send SIGTERM to the programs `before`, and to those that the processes that match `pattern` have now. The processes stay. Prints these programs."""
+function _term_programs_argv(pattern::AbstractString, before::AbstractString)::Vector{String}
     return _programs_argv(
         """
-        now=\$(distssh_programs "" "\$1" "")
-        distssh_end_programs "\$2
-        \$now"
+        programs="\$2
+        \$(distssh_programs "" "\$1" "")"
+        distssh_signal "\$programs" TERM
+        echo "\$programs"
         """, pattern, before,
     )
 end
 
 """End the programs of a list from [`_list_programs_argv`](@ref)."""
 _end_listed_argv(programs::AbstractString)::Vector{String} = _programs_argv("distssh_end_programs \"\$1\"", programs)
+
+"""SIGKILL for the programs of a list from [`_term_programs_argv`](@ref) that are still there after `seconds`."""
+function _kill_listed_argv(programs::AbstractString, seconds::Integer)::Vector{String}
+    return _programs_argv("distssh_kill_after \"\$1\" \"\$2\"", programs, string(seconds))
+end
 
 """Run one of the commands above on this machine. Returns what it printed, `""` when it failed."""
 function _run_programs_here(argv::Vector{String})::String

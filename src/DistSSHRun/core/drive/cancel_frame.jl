@@ -462,7 +462,7 @@ function _interrupt_workers_if_main_waits!(cond)
             _WORKER_INTERRUPT_SENT[] = true
             _interrupt_drive_workers!()
             if waits()
-                _end_drive_programs!()
+                _term_drive_programs!()
                 _rmprocs_drive_owned_workers!(waitfor = _RMPROCS_WAITFOR_S)
             end
         end

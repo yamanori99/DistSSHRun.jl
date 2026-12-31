@@ -77,12 +77,36 @@ end
                 @test timedwait(() -> !process_running(worker), 5.0) === :ok
                 @test DistSSHRun.kit_pid_alive(second)
                 # Nothing tells any more whose program it is, except the list from before.
-                DistSSHRun._run_programs_here(DistSSHRun._end_programs_argv(pattern(id), ""))
+                DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
+                sleep(0.2)
                 @test DistSSHRun.kit_pid_alive(second)
-                DistSSHRun._run_programs_here(DistSSHRun._end_programs_argv(pattern(id), before))
+                DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), before))
                 @test _programs_gone(second)
             finally
                 foreach(kill9, (child, second))
+            end
+        end
+    end
+
+    @testset "one that ignores SIGTERM is killed later, by the list" begin
+        _with_tempdir() do dir
+            worker = _programs_worker(
+                dir, id, "sh -c 'trap \"\" TERM; echo x > trapped; while :; do sleep 1; done' & echo \$! > stubborn"
+            )
+            @test timedwait(() -> isfile(joinpath(dir, "trapped")), 10.0; pollint = 0.02) === :ok
+            stubborn = _programs_pid(dir, "stubborn")
+            try
+                left = DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
+                @test occursin(Regex("^$(stubborn) ", "m"), left)
+                sleep(0.2)
+                @test DistSSHRun.kit_pid_alive(stubborn)
+                kill(worker, 9)
+                command = DistSSHRun._kill_with_programs_argv(pattern(id), "exit_code() { return 1; }; exit_code"; before = left)
+                @test DistSSHRun.DistSSHBase.shell_status(run(ignorestatus(Cmd(command)))) == 1
+                @test _programs_gone(stubborn)
+            finally
+                kill9(stubborn)
+                process_running(worker) && kill(worker, 9)
             end
         end
     end
@@ -97,11 +121,11 @@ end
                 @test timedwait(() -> isfile(joinpath(dir, "ready2")), 60.0; pollint = 0.05) === :ok
                 child, own = _programs_pid(dir, "child"), _programs_pid(dir, "own")
                 try
-                    DistSSHRun._run_programs_here(DistSSHRun._end_programs_argv(pattern(id), ""))
+                    DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), ""))
                     @test _programs_gone(child)
                     @test DistSSHRun.kit_pid_alive(own)
                     # The same number with another group is another process.
-                    DistSSHRun._run_programs_here(DistSSHRun._end_programs_argv(pattern(id), "$(own) 1"))
+                    DistSSHRun._run_programs_here(DistSSHRun._term_programs_argv(pattern(id), "$(own) 1"))
                     @test DistSSHRun.kit_pid_alive(own)
                 finally
                     foreach(kill9, (child, own))
