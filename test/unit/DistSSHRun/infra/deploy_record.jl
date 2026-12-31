@@ -91,11 +91,13 @@ end
     local_tmp = "/tmp/deploy-record-body.toml"
     remote_abs = "/home/user/proj/.distssh/deploy.toml.tmp"
     host = "user@child-1"
-    argv = DistSSHRun._deploy_record_scp_upload_argv(host, remote_abs, local_tmp)
-    @test argv[1:(end - 2)] == DistSSHRun.DistSSHBase.scp_connection_argv(host)
+    argv, base = _with_ssh_stub_in_path() do
+        (DistSSHRun._deploy_record_scp_upload_argv(host, remote_abs, local_tmp), DistSSHRun.DistSSHBase.scp_connection_argv(host))
+    end
+    @test argv[1:(end - 2)] == base
     @test argv[end - 1] == local_tmp
     @test argv[end] == "user@child-1:$remote_abs"
-    @test length(argv) == length(DistSSHRun.DistSSHBase.scp_connection_argv(host)) + 2
+    @test length(argv) == length(base) + 2
 end
 
 @testset "deploy record tmp path and atomic install script" begin
@@ -137,7 +139,9 @@ end
 
 @testset "deploy record scp host vs path validation" begin
     remote = "/home/a@-b/project/.distssh/deploy.toml.x.tmp"
-    argv = DistSSHRun._deploy_record_scp_upload_argv("user@child-1", remote, "/tmp/body.toml")
+    argv = _with_ssh_stub_in_path() do
+        DistSSHRun._deploy_record_scp_upload_argv("user@child-1", remote, "/tmp/body.toml")
+    end
     @test argv[end] == "user@child-1:$remote"
 end
 

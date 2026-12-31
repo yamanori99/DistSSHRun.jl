@@ -45,7 +45,7 @@ using Test
         end
         @test stopped === :ok
         @test proc.exitcode == 130
-        @test timedwait(() -> !DistSSHRun.kit_pid_alive(pid), 5.0; pollint = 0.05) === :ok
+        @test _process_ends(pid)
         ccall(:kill, Cint, (Cint, Cint), pid, 9)
         @test occursin("Interrupted. Stopping the slots...", combined)
         _assert_no_leaked_processes(_leak_guard_tag("integration/go/sigint.jl"); label = "go SIGINT")
