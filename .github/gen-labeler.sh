@@ -10,8 +10,8 @@
 #     unrelated files (CONTRIBUTING.md → area:test).
 #   - Documenter → area:docs (docs/**)
 #   - GitHub / repo prose → area:project-docs (README, NEWS, changelog.d,
-#     CONTRIBUTING, SECURITY, AGENTS, REVIEW, CODEOWNERS)
-#   - .cursor/**, .github/**, bench/**, codecov.yml, .coderabbit.yaml,
+#     CONTRIBUTING, SECURITY, AGENTS, CODEOWNERS)
+#   - .github/**, bench/**, codecov.yml, .coderabbit.yaml,
 #     .JETLSConfig.toml → area:ci
 #
 # Product tests live only under the trees in `product_test_trees`. Shared
@@ -51,22 +51,17 @@ trap 'rm -f "$tmp"' EXIT
           - "CONTRIBUTING.md"
           - "SECURITY.md"
           - "AGENTS.md"
-          - "REVIEW.md"
           - "CODEOWNERS"
 
 "area:agents":
   - changed-files:
       - any-glob-to-any-file:
-          - ".agents/**"
-          - ".claude/skills"
-          - "docs/src/devdocs/agents/**"
           - "AGENTS.md"
           - "scripts/**"
 
 "area:ci":
   - changed-files:
       - any-glob-to-any-file:
-          - ".cursor/**"
           - ".github/**"
           - "bench/**"
           - "codecov.yml"

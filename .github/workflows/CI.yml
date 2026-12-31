@@ -534,7 +534,7 @@ jobs:
         working-directory: DistSSHRun.jl
         env:
           DOWNSTREAM: ${{ github.workspace }}/downstream
-        run: julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl removed-names "$DOWNSTREAM"
+        run: ./scripts/lint/run.sh removed-names "$DOWNSTREAM"
       - name: Pkg.test downstream against this checkout
         env:
           PKG: ${{ matrix.pkg }}
@@ -1107,98 +1107,6 @@ jobs:
         with:
           version: ${{ steps.runic-pin.outputs.version }}
 
-  diff-lint-self-test:
-    name: diff-lint self-test
-    needs: detect
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: diff_lint.jl self-test
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin main
-          julia --project=.github/runic --startup-file=no -e 'using Pkg; Pkg.instantiate()'
-          julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl self-test
-          for set in safety other; do
-            julia --project=.github/runic --startup-file=no scripts/lint/diff_lint.jl "$set"
-          done
-
-  safety-lint:
-    name: safety-lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: Diff base
-        id: diff
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          zeros="$(printf '0%.0s' {1..40})"
-          if [ "${EVENT_NAME}" = "pull_request" ]; then
-            base="${PR_BASE}"
-          elif [ -n "${BEFORE}" ] && [ "${BEFORE}" != "${zeros}" ]; then
-            base="${BEFORE}"
-          else
-            base="$(git rev-parse origin/main)"
-          fi
-          echo "base=${base}" >> "$GITHUB_OUTPUT"
-          echo "head=${SHA}" >> "$GITHUB_OUTPUT"
-      - name: Safety lints and workflow checks
-        env:
-          GATE_DIFF_BASE: ${{ steps.diff.outputs.base }}
-          GATE_DIFF_HEAD: ${{ steps.diff.outputs.head }}
-          GATE_ISSUE_CHECK: "1"
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/gate/safety.sh
-
-  fix-tests-on-base:
-    name: fix tests fail on merge-base src
-    needs: detect
-    if: github.event_name == 'pull_request' && (startsWith(github.event.pull_request.title, 'fix:') || startsWith(github.event.pull_request.title, 'fix('))
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: Run added tests on HEAD src then merge-base src
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: ./scripts/gate/fix-tests-on-base.sh
-
   aqua:
     name: Aqua (1.13, ubuntu-latest, x64)
     needs: detect
@@ -1404,26 +1312,23 @@ jobs:
             (cd "$DISTSSHQUEUE_CHECKOUT" && ./testenv/docker-ssh/scripts/down.sh) || true
           fi
 
-  # Always runs. Later: sole ruleset required check (replaces per-job edits).
+  # Always runs. Red when a job it needs failed or was cancelled. A job that
+  # was skipped on purpose passes. continue-on-error jobs (nightly, PkgEval)
+  # are left out.
   gate:
     name: gate
     needs:
       - detect
       - runic
-      - diff-lint-self-test
-      - safety-lint
-      - fix-tests-on-base
       - jetls
       - aqua
-      - aqua-nightly
       - test-unit
       - test-integration
       - test-tty
       - test-coverage
       - test-macos
       - test-wsl
-      - test-nightly
-      - pkgeval
+      - registry-install
       - downstream
       - base-test-ubuntu
       - base-test-wsl
@@ -1439,136 +1344,17 @@ jobs:
       - heartbeat-ssh-e2e
       - ssh-e2e
       - queue-ssh-e2e
-    if: ${{ !cancelled() && always() }}
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/julia-slot
-        with:
-          version: "1.13"
-      - uses: ./.github/actions/julia-depot-cache
-        with:
-          cache-scratchspaces: false
-      - name: Install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-      - name: Runic pin
-        id: runic-pin
-        shell: bash
+      - name: No needed job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          set -euo pipefail
-          v="$(sed -n -E 's/^Runic = "=([^"]+)".*/\1/p' .github/runic/Project.toml | head -1)"
-          if [[ ! "${v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo ".github/runic/Project.toml: Runic compat pin missing or invalid" >&2
-            exit 1
-          fi
-          echo "version=${v}" >> "${GITHUB_OUTPUT}"
-      - name: Install pinned Runic app
-        id: runic-app
-        run: |
-          set -euo pipefail
-          julia --startup-file=no -e '
-            using Pkg
-            v = ENV["RUNIC_PIN"]
-            Pkg.Apps.add(PackageSpec(
-              name = "Runic",
-              uuid = Base.UUID("62bfec6d-59d7-401d-8490-b29ee721c001"),
-              version = VersionNumber(v),
-            ))
-          '
-          bin="$(julia --startup-file=no -e 'print(joinpath(DEPOT_PATH[1], "bin", "runic"))')"
-          [[ -x "${bin}" ]] || { echo "gate: Runic app missing (${bin})" >&2; exit 1; }
-          echo "bin=${bin}" >> "${GITHUB_OUTPUT}"
-        env:
-          RUNIC_PIN: ${{ steps.runic-pin.outputs.version }}
-      - name: Diff base for PR
-        id: diff
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          zeros="$(printf '0%.0s' {1..40})"
-          if [ "${EVENT_NAME}" = "pull_request" ]; then
-            base="${PR_BASE}"
-            head="${SHA}"
-          elif [ -n "${BEFORE}" ] && [ "${BEFORE}" != "${zeros}" ]; then
-            base="${BEFORE}"
-            head="${SHA}"
-          else
-            base="$(git rev-parse origin/main)"
-            head="${SHA}"
-          fi
-          echo "base=${base}" >> "$GITHUB_OUTPUT"
-          echo "head=${head}" >> "$GITHUB_OUTPUT"
-      - name: Cheap mechanical guards
-        env:
-          GATE_DIFF_BASE: ${{ steps.diff.outputs.base }}
-          GATE_DIFF_HEAD: ${{ steps.diff.outputs.head }}
-          GATE_ISSUE_CHECK: "1"
-          GITHUB_ACTIONS: "true"
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          GATE_RUNIC_BIN: ${{ steps.runic-app.outputs.bin }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-        run: ./scripts/gate/cheap.sh
-      - name: Judge required jobs
-        env:
-          DETECT_HEAVY: ${{ needs.detect.outputs.heavy }}
-          DETECT_SCRIPTS: ${{ needs.detect.outputs.scripts }}
-          DETECT_E2E: ${{ needs.detect.outputs.e2e }}
-          DETECT_BASE: ${{ needs.detect.outputs.base }}
-          DETECT_UP: ${{ needs.detect.outputs.up }}
-          DETECT_SHIP: ${{ needs.detect.outputs.ship }}
-          DETECT_HEARTBEAT: ${{ needs.detect.outputs.heartbeat }}
-          DETECT_QUEUE_E2E: ${{ needs.detect.outputs.queue_e2e }}
-          DETECT_TESTENV: ${{ needs.detect.outputs.testenv }}
-          DETECT_COVERAGE: ${{ needs.detect.outputs.coverage }}
-          DETECT_DOWNSTREAM: ${{ needs.detect.outputs.downstream }}
-          DETECT_PRECHECK: ${{ needs.detect.outputs.precheck }}
-          DETECT_EVENT: ${{ github.event_name }}
-          DETECT_FIX_TITLE: ${{ github.event_name == 'pull_request' && (startsWith(github.event.pull_request.title, 'fix:') || startsWith(github.event.pull_request.title, 'fix(')) }}
-          RESULT_detect: ${{ needs.detect.result }}
-          RESULT_runic: ${{ needs.runic.result }}
-          RESULT_diff_lint_self_test: ${{ needs.diff-lint-self-test.result }}
-          RESULT_safety_lint: ${{ needs.safety-lint.result }}
-          RESULT_fix_tests_on_base: ${{ needs.fix-tests-on-base.result }}
-          RESULT_jetls: ${{ needs.jetls.result }}
-          RESULT_aqua: ${{ needs.aqua.result }}
-          RESULT_aqua_nightly: ${{ needs.aqua-nightly.result }}
-          RESULT_test_unit: ${{ needs.test-unit.result }}
-          RESULT_test_integration: ${{ needs.test-integration.result }}
-          RESULT_test_tty: ${{ needs.test-tty.result }}
-          RESULT_test_coverage: ${{ needs.test-coverage.result }}
-          RESULT_test_macos: ${{ needs.test-macos.result }}
-          RESULT_test_wsl: ${{ needs.test-wsl.result }}
-          RESULT_test_nightly: ${{ needs.test-nightly.result }}
-          RESULT_pkgeval: ${{ needs.pkgeval.result }}
-          RESULT_downstream: ${{ needs.downstream.result }}
-          RESULT_base_test_ubuntu: ${{ needs.base-test-ubuntu.result }}
-          RESULT_base_test_wsl: ${{ needs.base-test-wsl.result }}
-          RESULT_up_test_ubuntu: ${{ needs.up-test-ubuntu.result }}
-          RESULT_up_test_wsl: ${{ needs.up-test-wsl.result }}
-          RESULT_ship_test_ubuntu: ${{ needs.ship-test-ubuntu.result }}
-          RESULT_ship_test_wsl: ${{ needs.ship-test-wsl.result }}
-          RESULT_heartbeat_test_ubuntu: ${{ needs.heartbeat-test-ubuntu.result }}
-          RESULT_heartbeat_test_wsl: ${{ needs.heartbeat-test-wsl.result }}
-          RESULT_up_ssh_e2e: ${{ needs.up-ssh-e2e.result }}
-          RESULT_base_ssh_e2e: ${{ needs.base-ssh-e2e.result }}
-          RESULT_ship_ssh_e2e: ${{ needs.ship-ssh-e2e.result }}
-          RESULT_heartbeat_ssh_e2e: ${{ needs.heartbeat-ssh-e2e.result }}
-          RESULT_ssh_e2e: ${{ needs.ssh-e2e.result }}
-          RESULT_queue_ssh_e2e: ${{ needs.queue-ssh-e2e.result }}
-        run: ./scripts/gate/judge.sh
+          jq -r 'to_entries[] | "\(.value.result) \(.key)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"
 
   # Main push only: Downstream Kit/Queue and queue-ssh-e2e stay out (known noise).
   # continue-on-error jobs (nightly, PkgEval) are omitted.

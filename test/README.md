@@ -373,9 +373,7 @@ Helpers (via `support.jl`): `_child_julia_env`, `_run_kit_drive` /
   (`--output-incremental`, `--output-incremental=yes`, `--output-o`) with
   reparented away from the test process (init or subreaper, not a live
   Julia parent) are excluded. `--output-incremental=no` is not.
-- Invariant testsets are named `@testset "invariant: <name>"`. Names live in
-  `scripts/check.sh` (`INVARIANT_NAMES`). Add a name there when the tests exist.
-  A second Ctrl-C during `drive` cleanup SIGKILLs this run's local
+- A second Ctrl-C during `drive` cleanup SIGKILLs this run's local
   workers before `_exit` 130, so `integration/drive/sigint.jl` expects
   no tagged survivors on Julia 1.13 as well.
 - `DISTSSH_SSH_E2E` (unset): `1` runs `test/e2e.jl` (needs docker-ssh

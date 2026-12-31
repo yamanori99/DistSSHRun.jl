@@ -7,7 +7,7 @@ using Test
 # in one newline; whether the source itself ends in a newline is pinned in
 # `ends_in_newline`.
 #
-# Each one must also run without DistSSHRun (see the safety skill): no
+# Each one must also run without DistSSHRun (see "Design rules" in CONTRIBUTING.md): no
 # embedded `Module` or `GlobalRef`, and no free name that is a DistSSHRun
 # binding. A name the code binds itself (assignment, argument, loop variable,
 # `using` / `import`) is not free.

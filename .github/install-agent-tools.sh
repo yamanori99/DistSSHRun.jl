@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent Runic + JETLS install. A person runs it, or `.cursor/install.sh` runs it at cloud VM startup.
+# Idempotent Runic + JETLS install. A person runs it.
 # An agent does not start it unless the person asked. OS and CURSOR_AGENT do not grant that.
 # On Linux, the shellcheck package comes from apt.
 # Runic pin: .github/runic/Project.toml [compat] (CI reads the same file). JETLS: jetls-check/action.yml.

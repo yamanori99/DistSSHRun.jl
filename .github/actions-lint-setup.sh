@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install or verify actionlint, zizmor, and pinact at the pins in actions-lint.env.
-# CI sources this from actions-lint.yml; install-agent-tools.sh sources it on the VM.
+# CI sources this from actions-lint.yml; install-agent-tools.sh sources it too.
 # Set ACTIONS_LINT_GO_SYSTEM=1 to install the Go toolchain under /usr/local/go (CI).
 # Otherwise the Go toolchain goes under GO_ROOT (default ~/.local/share/distsshrun-agent-tools/go).
 set -euo pipefail

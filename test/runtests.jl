@@ -115,6 +115,7 @@ end
                 _runtest_include("unit/DistSSHRun/execute.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "execute.jl"))
             end
             _runtest_include("unit/DistSSHRun/provenance.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "provenance.jl"))
+            _runtest_include("unit/DistSSHRun/ssh_argv.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "ssh_argv.jl"))
             _runtest_include("unit/DistSSHRun/child_source.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "child_source.jl"))
             _runtest_include("unit/DistSSHRun/argv/session.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "argv", "session.jl"))
             _runtest_include("unit/DistSSHRun/options/session_env_restore.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "options", "session_env_restore.jl"))

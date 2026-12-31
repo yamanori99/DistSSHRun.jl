@@ -56,6 +56,35 @@ const _RUNTESTS_SRC = read(joinpath(_test_root(), "runtests.jl"), String)
         @test _runtest_short_skip_unguarded(_RUNTESTS_SRC) == String[]
     end
 
+    # A test file that no runtests.jl includes never runs.
+    @testset "every test file is included" begin
+        listed = _runtest_include_paths(_RUNTESTS_SRC)
+        left_out = String[]
+        for group in ("unit", "integration", "tty"), (dir, _, files) in walkdir(joinpath(_test_root(), group))
+            for file in filter(endswith(".jl"), files)
+                rel = replace(relpath(joinpath(dir, file), _test_root()), '\\' => '/')
+                rel == "integration/cli/project_child.jl" && continue # child process of project.jl
+                rel in listed || push!(left_out, rel)
+            end
+        end
+        lib = normpath(_test_root(), "..", "lib")
+        entry = ("runtests.jl", "e2e.jl") # e2e.jl runs with DISTSSH_SSH_E2E=1
+        for pkg in readdir(lib)
+            root = joinpath(lib, pkg, "test")
+            isdir(root) || continue
+            files = [joinpath(d, f) for (d, _, fs) in walkdir(root) for f in fs if endswith(f, ".jl")]
+            files = filter(f -> "fixtures" ∉ splitpath(relpath(f, root)), files)
+            src = join(read.(files, String), '\n')
+            for file in files
+                rel = relpath(file, root)
+                rel in entry && continue
+                quoted = join(repr.(splitpath(rel)), ", ")
+                occursin(quoted * ")", src) || push!(left_out, joinpath("lib", pkg, "test", rel))
+            end
+        end
+        @test left_out == String[]
+    end
+
     @testset "_runtest_assert_planned_executed!" begin
         @test _runtest_assert_planned_executed!(String["a.jl"], String["a.jl"]) === nothing
         @test_throws ErrorException _runtest_assert_planned_executed!(String["a.jl"], String["b.jl"])
