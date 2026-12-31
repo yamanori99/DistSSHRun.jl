@@ -251,7 +251,7 @@ function ship(
             )
             push!(rows, HostResult(host, true, "ship ok"))
         catch e
-            e isa InterruptException && rethrow()
+            DistSSHBase.is_sigint(e) && rethrow()
             push!(rows, HostResult(host, false, sprint(showerror, e)))
         end
     end

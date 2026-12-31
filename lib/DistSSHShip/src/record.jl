@@ -239,7 +239,7 @@ function write_shipment_record(
                     wait = true,
                 )
             catch e
-                e isa InterruptException && rethrow()
+                DistSSHBase.is_sigint(e) && rethrow()
             end
             throw(ArgumentError("ship record: install on $(host) failed"))
         end

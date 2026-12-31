@@ -89,7 +89,8 @@ function juliaup_default_patch(host::AbstractString)::String
         )
         DistSSHBase.shell_status(proc) == 0 || return "-"
         return _juliaup_patch_from_status(String(take!(out_buf)))
-    catch
+    catch e
+        DistSSHBase.is_sigint(e) && rethrow()
         return "-"
     end
 end
@@ -176,8 +177,8 @@ function juliaup_status_lines(
     try
         out = _juliaup_remote_capture(h, _juliaup_status_sh(; missing_ok = !strict))
         return _installed_status_lines(out; channel = ch)
-    catch
-        strict && rethrow()
+    catch e
+        (strict || DistSSHBase.is_sigint(e)) && rethrow()
         return String[]
     end
 end

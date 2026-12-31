@@ -382,6 +382,7 @@ function probe_remote_project_deps(
         )
         return DistSSHBase._append_remote_shell_hint(String(host), code, shown)
     catch e
+        is_sigint(e) && rethrow()
         return "dependency check failed: $(sprint(showerror, e))"
     end
 end

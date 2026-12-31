@@ -168,6 +168,7 @@ function drive_collect_tree(
                 hosts_ok += 1
             end
         catch e
+            DistSSHRun.is_sigint(e) && rethrow()
             reason = sprint(showerror, e)
             _push_collect_skip!(skipped, host, reason)
             print_progress_err("✗ $reason")

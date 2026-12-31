@@ -378,7 +378,7 @@ function _openssl_sha256_ok()::Bool
     ok = try
         _sha256_openssl(_ -> 0) == _SHA256_EMPTY
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         false
     end
     _SHA256_OPENSSL[] = ok
@@ -424,7 +424,8 @@ function _sha256_process(cmd::Cmd)::Union{Nothing, String}
         end
         close(proc)
         wait(proc)
-    catch
+    catch e
+        is_sigint(e) && rethrow()
         return nothing
     end
     DistSSHBase.shell_status(proc) == 0 || return nothing
@@ -456,11 +457,12 @@ function _local_process_snapshot()::Dict{String, String}
     end
 end
 
-"""Fetch one worker. A dead pid returns `error` and does not throw."""
+"""Fetch one worker. A dead pid returns `error` and does not throw. Ctrl-C throws."""
 function _fetch_process_snapshot(pid::Integer)::Dict{String, String}
     return try
         _snapshot_dict(remotecall_fetch(Core.eval, Int(pid), Main, _process_snapshot_expr()))
     catch e
+        _interruptish(e) && rethrow()
         Dict{String, String}("error" => sprint(showerror, e))
     end
 end
@@ -542,9 +544,7 @@ function capture_worker_provenance!()
         end
         _PROVENANCE_WORKERS[] = grouped
     catch e
-        if e isa InterruptException
-            rethrow()
-        end
+        _interruptish(e) && rethrow()
         _PROVENANCE_WORKERS[] = Dict{String, Any}(
             "reason" => Dict{String, Any}("kind" => "capture_failed", "detail" => sprint(showerror, e)),
         )
@@ -614,7 +614,8 @@ function _git_capture_bytes(cmd::Cmd)::Union{Nothing, Vector{UInt8}}
     ok = try
         proc = run(pipeline(ignorestatus(cmd); stdout = out, stderr = devnull))
         DistSSHBase.shell_status(proc) == 0
-    catch
+    catch e
+        is_sigint(e) && rethrow()
         false
     end
     return ok ? take!(out) : nothing
@@ -972,9 +973,7 @@ function assemble_provenance(project::AbstractString = "")::Dict{String, Any}
     return try
         _assemble_provenance(project)
     catch e
-        if e isa InterruptException
-            rethrow()
-        end
+        is_sigint(e) && rethrow()
         Dict{String, Any}(
             "project" => Dict{String, Any}("manifest" => Dict{String, Any}("reason" => "assemble_failed")),
             "workers" => Any[],

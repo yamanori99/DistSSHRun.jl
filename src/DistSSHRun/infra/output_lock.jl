@@ -177,7 +177,7 @@ function output_dir_lock!(
                     end
                 end
             catch e
-                e isa InterruptException && rethrow()
+                is_sigint(e) && rethrow()
                 @debug "output lock: release skipped" exception = (e, catch_backtrace())
             finally
                 rm(token; force = true)

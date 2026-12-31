@@ -698,6 +698,7 @@ function verify_workers_match_shipped_run!(
                     end
                 end
             catch e
+                _interruptish(e) && rethrow()
                 detail = first(split(sprint(showerror, e), '\n'))
                 push!(
                     lines,
@@ -803,6 +804,7 @@ function verify_workers_match_job!(project::AbstractString)
                     end
                 end
             catch e
+                _interruptish(e) && rethrow()
                 detail = first(split(sprint(showerror, e), '\n'))
                 push!(
                     lines,

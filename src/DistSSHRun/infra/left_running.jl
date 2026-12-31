@@ -125,7 +125,7 @@ function warn_workers_left_running(wids::AbstractVector{<:Integer}; timeout::Rea
             left = try
                 remotecall_fetch(Core.eval, w, Main, _LEFT_RUNNING_CALL)::Vector{String}
             catch e
-                e isa InterruptException && rethrow()
+                is_sigint(e) && rethrow()
                 ["?"]
             end
             found[w] = left

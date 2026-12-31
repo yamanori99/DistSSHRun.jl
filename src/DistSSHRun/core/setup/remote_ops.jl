@@ -600,6 +600,7 @@ function _pkg_e_on_remotes(
                         fail_msgs[i] = DistSSHBase._append_remote_shell_hint(host, code, shown)
                     end
                 catch e
+                    is_sigint(e) && rethrow()
                     oks[i] = false
                     fail_msgs[i] = sprint(showerror, e)
                 end

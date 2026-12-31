@@ -127,6 +127,7 @@ function probe_setup_ssh(host::String)::Union{Nothing, String}
         note = isempty(detail) ? "unexpected SSH output: $(repr(strip(out)))" : detail
         return _truncate_ssh_message(note)
     catch e
+        is_sigint(e) && rethrow()
         e isa ArgumentError && return sprint(showerror, e)
         return summarize_ssh_error(e; stderr = String(take!(err_buf)))
     end
@@ -217,12 +218,16 @@ function finish_host_op!(
     return true
 end
 
-"""Print a remote-op failure line using [`summarize_ssh_error`](@ref)."""
+"""
+Print a remote-op failure line using [`summarize_ssh_error`](@ref). Call it in the
+`catch` of one host: Ctrl-C is no failure of a host, and is rethrown.
+"""
 function report_remote_failure(
         err;
         stderr::AbstractString = "",
         host::Union{Nothing, AbstractString} = nothing,
     )
+    is_sigint(err) && rethrow(err)
     detail = summarize_ssh_error(err; stderr = stderr)
     # `:verbose` keeps the `kit_spin!` prefix. `:progress` has no prefix.
     mark = if host !== nothing && !kit_output_detail()

@@ -85,7 +85,8 @@ function _remote_julia_version_setup_ssh(
             String,
         )
         return parse_julia_version_full(out)
-    catch
+    catch e
+        DistSSHBase.is_sigint(e) && rethrow()
         return nothing
     end
 end

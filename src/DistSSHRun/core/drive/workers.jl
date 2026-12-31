@@ -66,7 +66,7 @@ function _begin_drive_launch!(
         write(joinpath(path, _LAUNCH_HOSTS_NAME), join(string.(names, '\n')))
         dir = path
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         print_warn(
             "Could not record this launch in $(_launches_dir(project_root)): $(sprint(showerror, e)). " *
                 "If it is cut off, the next drive cannot end its workers.\n",
@@ -98,7 +98,7 @@ function _pkill_launch!(
     results = try
         DistSSHRun._run_ssh_hosts!(cmds, DistSSHRun._REAP_SSH_PHASE_S)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         @warn "Could not run ssh to end workers" exception = e
         return String.(hosts)
     end
