@@ -45,6 +45,15 @@ _tree(dir) = sort!(
         @test occursin("would remove $(here) (", printed)
         @test occursin("would remove $(there) (", only(result.hosts).message)
         @test preview(:prune; id = "other")[2].hosts[1].message == ""
+        # `--quiet` leaves the list.
+        verbosity = DistSSHRun.kit_verbosity()
+        silent = DistSSHSession(project = project, workers = ["child-1"], remote = deploy, quiet = true)
+        try
+            printed = first(_capture_stdio((_, _) -> setup!(silent, :prune; dry_run = true)))
+            @test occursin("would remove $(here) (", printed)
+        finally
+            DistSSHRun.set_kit_verbosity!(verbosity)
+        end
 
         # What a run uses is refused, as without `dry_run`.
         release = DistSSHRun.output_dir_lock!(used(deploy))

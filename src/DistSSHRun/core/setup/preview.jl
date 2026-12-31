@@ -1,5 +1,12 @@
 # `setup delete`, `prune`, and `cleanup` with `--dry-run`: the same checks, then a list. Nothing is removed or stopped.
 
+"""Print a line of the list, also with `--quiet`: without the list, a dry run says nothing."""
+function _preview_println(line::AbstractString = "")
+    println(stdout, line)
+    _kit_log_writeln(line)
+    return nothing
+end
+
 """One line for each `du -sk` line of `text`."""
 function _would_remove_lines(text::AbstractString)::Vector{String}
     lines = String[]
@@ -25,11 +32,11 @@ function _preview_on_host(host::String, sh::AbstractString)::Tuple{String, Union
 end
 
 function _print_preview!(place::AbstractString, lines::Vector{String}, refused, nothing_text::AbstractString)
-    kit_payload_println("  $(place):")
+    _preview_println("  $(place):")
     for line in lines
-        kit_payload_println("    $(line)")
+        _preview_println("    $(line)")
     end
-    isempty(lines) && refused === nothing && kit_payload_println("    $(nothing_text)")
+    isempty(lines) && refused === nothing && _preview_println("    $(nothing_text)")
     if refused !== nothing
         for line in eachsplit(refused, '\n')
             print_err("    $(line)\n")
@@ -91,7 +98,7 @@ function preview_prune(
         "localhost", lines, isempty(refused) ? nothing : join(sort!(refused), '\n'), "nothing to remove",
     )
     if !isempty(refused)
-        kit_payload_println("  The hosts are not asked: `prune` stops at the leaf in use on this machine.")
+        _preview_println("  The hosts are not asked: `prune` stops at the leaf in use on this machine.")
         here = HostResult(PARENT_HOST_NAME, false, join(refused, '\n'))
         return (; host_op_result(succeeded = 0, failed = 1)..., hosts = [here])
     end
@@ -145,8 +152,8 @@ end
 
 """Last line of a preview. Returns whether every host would do it."""
 function finish_preview!(result)::Bool
-    kit_payload_println()
-    kit_payload_println("Dry run: nothing was removed or stopped.")
+    _preview_println()
+    _preview_println("Dry run: nothing was removed or stopped.")
     result.failed == 0 || print_err("$(result.failed) host(s) would refuse, or did not answer.\n")
     return result.failed == 0
 end

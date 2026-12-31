@@ -497,8 +497,8 @@ without `-y`, the command still asks you to type `delete` or `prune`.
 
 To see first what would go, add `--dry-run`. It asks every host, makes the
 same checks, prints each path with its size, and removes nothing. It needs no
-`--confirm-path`. `setup cleanup --dry-run` lists the processes in the same
-way. From Julia: `setup!(session, :prune; dry_run = true)`.
+`--confirm-path`, and `--quiet` does not hide the list. `setup cleanup --dry-run`
+lists the processes in the same way. From Julia: `setup!(session, :prune; dry_run = true)`.
 
 `delete` also refuses when a present `ships/<ship_id>/run.toml` under the
 deploy root is not DistSSHRun-owned, including a symlink `ships/` or a
