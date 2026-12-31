@@ -75,6 +75,49 @@ end
     end
 end
 
+# The second one arrives while `drive` puts `stdout` back after the script. Either the cleanup
+# runs, or it is skipped with a message and the local workers are killed.
+@testset "two quick SIGINT" begin
+    _mktemp_host() do proj
+        _write_host_project!(proj, "DriveSigintTwice")
+        script = joinpath(proj, "job.jl")
+        write(
+            script, """
+            function main()
+                write(joinpath(@__DIR__, "started"), "")
+                try
+                    sleep(120)
+                finally
+                    write(joinpath(@__DIR__, "left"), "")
+                end
+            end
+            """
+        )
+        # With a log file, as is the default: `stdout` is a pipe while the script runs.
+        cmd = _kit_drive_cmd(; script, host_root = proj, head_workers = 2, log_dir = joinpath(proj, "logs"))
+        proc, reader = _start_subprocess(cmd)
+        there(name) = timedwait(() -> isfile(joinpath(proj, name)) || !process_running(proc), 300.0; pollint = 0.02)
+        @test there("started") === :ok
+        sleep(1)
+        kill(proc, Base.SIGINT)
+        @test there("left") === :ok
+        # The workers hold the pipe of `stdout`, so putting it back takes a second.
+        sleep(0.3)
+        kill(proc, Base.SIGINT)
+        stopped = timedwait(() -> !process_running(proc), 60.0; pollint = 0.25)
+        stopped === :ok || kill(proc, Base.SIGKILL)
+        wait(proc)
+        combined = fetch(reader)
+        said = occursin("Interrupted. Cleaning up workers...", combined) ||
+            occursin("Cleanup skipped after a second interrupt.", combined)
+        said || println(stderr, combined)
+        @test stopped === :ok
+        @test proc.exitcode == 130
+        @test said
+        _assert_no_leaked_processes(_leak_guard_tag("integration/drive/sigint.jl"); label = "two quick SIGINT")
+    end
+end
+
 # The workers start one by one. Ctrl-C there is not a worker that failed to start.
 @testset "drive SIGINT while the workers start" begin
     _mktemp_host() do proj

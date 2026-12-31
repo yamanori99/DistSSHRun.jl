@@ -263,6 +263,11 @@ function run_driver_script!(enable_log::Bool; script_main::Union{Nothing, Method
                 end
                 try
                     call_main()
+                catch e
+                    # Before `stdout` is put back. A second Ctrl-C that interrupts that leaves a
+                    # closed `stdout`, and the cleanup of the run fails at its first line.
+                    _interruptish(e) && _accept_drive_sigint!()
+                    rethrow()
                 finally
                     without_cancel() do
                         flush(stdout)
