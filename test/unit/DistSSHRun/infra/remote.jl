@@ -951,6 +951,76 @@ end
         end
     end
 
+    @testset "a finished slot stays until this process has collected it" begin
+        mktempdir() do d
+            root = joinpath(d, "app")
+            slot = joinpath(root, ".distssh", "go", "batch", "launch", "slot")
+            mkpath(slot)
+            lock_file = joinpath(slot, ".distssh.lock")
+            word = DistSSHRun.posix_quote(slot)
+            prune(; kwargs...) = begin
+                err = IOBuffer()
+                cmd = `sh -c $(DistSSHRun._prune_remote_shell(root; kwargs...))`
+                proc = run(ignorestatus(pipeline(cmd; stdout = devnull, stderr = err)))
+                (proc.exitcode, String(take!(err)))
+            end
+            slot_script = DistSSHRun._output_lock_hold_shell_helpers() *
+                DistSSHRun.output_lock_hold_shell(word) * "\n" *
+                DistSSHRun.output_lock_hand_over_shell(word)
+            # The shell of the slot has ended after this. This process has the lock now.
+            @test success(`sh -c $slot_script`)
+            rec = DistSSHRun._parse_output_lock(read(lock_file, String))
+            @test rec !== nothing && rec.pid == getpid()
+            @test readdir(slot) == [".distssh.lock"]
+            @test first(prune()) == 1
+            @test ispath(lock_file)
+            listed = read(`sh -c $(DistSSHRun._list_locks_shell(root))`, String)
+            @test DistSSHRun._released_lock_owners(listed) == ""
+            @test success(`sh -c $(DistSSHRun.output_lock_drop_shell(word))`)
+            @test !ispath(lock_file)
+
+            # Another machine cannot tell whether the run has ended, and says who can.
+            write(lock_file, DistSSHRun._output_lock_text("other-machine", 999999999, "deadbeef", ""))
+            @test success(`sh -c $(DistSSHRun.output_lock_drop_shell(word))`)
+            @test ispath(lock_file)
+            code, err = prune()
+            @test code == 1
+            @test occursin("a run on other-machine has not collected it", err)
+            @test occursin("prune from other-machine", err)
+            # That machine tells the host that it has ended.
+            @test prune(; released = "other-machine 999999999 deadbeef") == (0, "")
+            @test !ispath(joinpath(root, ".distssh", "go", "batch"))
+        end
+        # Only owners of this machine that have ended.
+        text(args...) = DistSSHRun._output_lock_text(args..., "")
+        me = DistSSHRun._output_lock_host()
+        alive = DistSSHRun._output_lock_start_hex(getpid())
+        locks = text(me, 999999999, "deadbeef") * text("other-machine", 999999999, "deadbeef") *
+            text(me, getpid(), alive) * text(me, getpid(), "deadbeef")
+        @test DistSSHRun._released_lock_owners(locks) ==
+            "$me 999999999 deadbeef\n$me $(getpid()) deadbeef"
+    end
+
+    @testset "a dead lock that two processes take over" begin
+        mktempdir() do d
+            lock_file = joinpath(d, ".distssh.lock")
+            dead = DistSSHRun._output_lock_text(DistSSHRun._output_lock_host(), 999999999, "deadbeef", "")
+            helpers = DistSSHRun._output_lock_hold_shell_helpers()
+            q = DistSSHRun.posix_quote(lock_file)
+            unlink = "$helpers\n_distssh_unlink_if_same $q \"\$(cat $q)\""
+            write(lock_file, dead)
+            # Another process is between its check and its `rm`: it has the name.
+            name = strip(read(`sh -c "printf '%s' \"\$(cat $q)\" | cksum | tr -cd '0-9'"`, String))
+            busy = "$lock_file.stale.$name"
+            hardlink(lock_file, busy)
+            @test !success(`sh -c $unlink`)
+            @test ispath(lock_file)
+            rm(busy)
+            @test success(`sh -c $unlink`)
+            @test isempty(readdir(d))
+        end
+    end
+
     @testset "prune shell refuses a non-regular or newline stamp" begin
         mktempdir() do d
             root = joinpath(d, "app")

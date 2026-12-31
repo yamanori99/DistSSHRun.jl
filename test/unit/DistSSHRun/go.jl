@@ -594,9 +594,16 @@ using Dates
             @test DistSSHRun._go_slot_exitcode(0, exitf, "n1"; scp_failed = false) == 7
 
             # Without a place for the exit code, the script does not start.
+            # In another slot, because the first one stays locked until it is collected.
             started = joinpath(d, "started")
             write(julia, "#!/bin/sh\n: > '$started'\n")
+            slot = joinpath(root, "slot2")
             mkpath(joinpath(slot, ".distssh", "go.exitcode"))
+            inner = withenv("DISTSSH_JOB_ID" => nothing) do
+                DistSSHRun._go_remote_slot_shell_inner(
+                    root, "slot2", "job.jl", String[], julia, 1; exit_nonce = "n1"
+                )
+            end
             said = IOBuffer()
             proc = run(ignorestatus(pipeline(Cmd(["sh", "-c", inner]); stdout = said, stderr = said)))
             @test proc.exitcode == 1

@@ -705,6 +705,8 @@ function _go_remote_slot_shell_inner(
         write_hs,
         hold_exit,
         "{ $jb_launch$job_load$prov_load $rel_q$args_s 2>&1; $write_exit; } | tee $log_q; ",
+        # The results stay here until this process has collected them.
+        output_lock_hand_over_shell(slot_q, job_for_lock), "\n",
         "ec=\$(sed -n '1p' $exit_q 2>/dev/null); ",
         "case \"\$ec\" in ''|*[!0-9]*) ec=127;; esac; exit \$ec",
     )
@@ -971,6 +973,34 @@ function _go_exec_slot!(
     token = slot.kind === :parent ? PARENT_HOST_NAME : String(something(slot.host, slot.label))
     note_go_slot_provenance!(token, slot_dir)
     return (run = run_res, collect = nothing, collect_fail = false)
+end
+
+"""
+Remove the locks that the finished remote slots left for this process. One ssh for each host.
+A lock that stays does no harm here: `setup prune` from this machine sees that the run ended.
+"""
+function _go_drop_slot_locks!(
+        slots::Vector{GoSlot},
+        proj::AbstractString,
+        batch_dir::AbstractString,
+        remote_root::AbstractString,
+        launch::AbstractString,
+    )
+    drops = Dict{String, Vector{String}}()
+    for slot in slots
+        slot.kind === :child || continue
+        slot_rel = _go_remote_slot_rel(proj, joinpath(batch_dir, slot.label), batch_dir, slot.label, launch)
+        word = _remote_shell_path_word(_posix_join(remote_root, slot_rel))
+        push!(get!(drops, slot.host::String, String[]), output_lock_drop_shell(word))
+    end
+    isempty(drops) && return nothing
+    try
+        _run_ssh_hosts!([host => join(lines, '\n') for (host, lines) in drops], _REAP_SSH_PHASE_S)
+    catch e
+        _interruptish(e) && rethrow()
+        @debug "locks of finished slots were left on the hosts" exception = (e, catch_backtrace())
+    end
+    return nothing
 end
 
 """Rsync one successful remote slot after every script has finished."""
@@ -1571,6 +1601,7 @@ function _go_run!(
             catch e
                 _interruptish(e) || rethrow()
                 _go_stop_slots!(stop)
+                _go_drop_slot_locks!(slots, proj, batch_dir, run_rr, launch)
                 completed = true
                 _go_complete!(
                     GoResult(
@@ -1652,6 +1683,7 @@ function _go_run!(
                 slot_rel = _go_remote_slot_rel(proj, slot_dir, batch_dir, slot.label, launch)
                 _go_fetch_slot_provenance!(host, run_rr, slot_rel, slot_dir)
             end
+            _go_drop_slot_locks!(slots, proj, batch_dir, run_rr, launch)
             for slot in slots
                 _warn_go_slot_left_running(slot.label, joinpath(batch_dir, slot.label))
             end
