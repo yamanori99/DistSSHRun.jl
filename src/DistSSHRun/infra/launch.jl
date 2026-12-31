@@ -265,13 +265,25 @@ function _join_workers(join)::Vector{Int}
     return isdefined(Base, :CANCEL_TOKEN) ? _wait_outside_sigint(join, rmprocs) : join()
 end
 
-"""Run `f` in a task that Ctrl-C does not reach, and wait for it. `undo` gets a result that comes after Ctrl-C."""
+"""
+Run `f` in a task of its own, and wait for it. Ctrl-C of the caller ends `f` only while the
+caller waits here. `undo` gets a result that comes in spite of it.
+
+`f` has to end then: `addprocs` holds a lock until the new worker has answered, `rmprocs`
+waits for that lock, and the cleanup may have ended the worker already.
+"""
 function _wait_outside_sigint(f, undo)
-    task = @async _noncancellable(f)
+    source = isdefined(Base, :CANCEL_TOKEN) ? Base.CancellationTokenSource() : nothing
+    token = source === nothing ? nothing : Base.CancellationToken(source)
+    task = @async _with_captured_token(f, token)
     try
         wait(task; throw = false)
     catch
-        @async _noncancellable(() -> undo(fetch(task)))
+        source === nothing || Base.cancel!(source)
+        @async _noncancellable() do
+            wait(task; throw = false)
+            istaskfailed(task) || undo(fetch(task))
+        end
         rethrow()
     end
     istaskfailed(task) && throw(task.exception)
