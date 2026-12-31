@@ -88,6 +88,14 @@ JETLS is the type gate. Do not commit `.vscode/settings.json` to silence the Lan
 
 - Branch from `main`. Squash-merge only. Merged heads are deleted.
 - One reviewable change per PR. Split unless `main` would be broken in between.
+- The check `no silent revert` fails when a file is back to content that `main`
+  has replaced in the last 30 days, and names the commits that are undone. The
+  branch then usually holds an older `main`: rebase it, and keep the version of
+  `main` for every file you did not mean to change. Only when each named commit
+  is undone on purpose, write `[allow-revert]` in the title or in a commit
+  message. To squash a branch yourself, reset to
+  `"$(git merge-base HEAD origin/main)"`, not to `origin/main`, which can have
+  moved.
 - Large plans: discuss in an issue first, then small PRs.
 - The body is
   [`.github/pull_request_template.md`](.github/pull_request_template.md).
@@ -392,6 +400,7 @@ Required to merge (ruleset `main` uses these names). **nightly** jobs are allow-
 - `DistSSHUp (ubuntu-latest → ubuntu-26.04)`
 - `DistSSHShip (ubuntu-latest → ubuntu-26.04)`
 - `PR label`
+- `no silent revert`
 
 Run only on some pull requests:
 

@@ -1,0 +1,33 @@
+name: No silent revert
+
+# Fails a pull request that sets a file back to content that main has replaced in the
+# last 30 days. A branch can hold the files of an older main on top of the newest one:
+# there is no conflict then, and the tests of the lost change are gone with it.
+#
+# `edited` is here because the title can hold `[allow-revert]`. A release empties
+# `changelog.d/`, so that folder does not count.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: no-silent-revert-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  no-silent-revert:
+    name: no silent revert
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: monsiaz/no-silent-revert@c88ab9c2c37dabd70f6915b7c8cd54f09dde0b7c # v0.1.0
+        with:
+          exclude: changelog.d/
