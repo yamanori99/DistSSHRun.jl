@@ -584,7 +584,7 @@ function collect_tree_remote_files_ssh(
     out_buf = IOBuffer()
     run_ssh(
         pipeline(
-            _host_sync_remote_shell_cmd(hp, "find $pq -type f -print0");
+            _host_sync_remote_shell_cmd(hp, "find $pq -type f ! -name $(posix_quote(_OUTPUT_LOCK_NAME * "*")) -print0");
             stdout = out_buf,
             stderr = devnull,
         );

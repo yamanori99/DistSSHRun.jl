@@ -730,6 +730,7 @@ function _run_drive_parsed_locked!(
     drive_atexit_cleanup = nothing
     launch = nothing
     collect_guards = nothing
+    root_locks = Function[]
     kit_out = DistSSHRun.resolve_drive_output_dir(script_dir)
     kit_log = enable_log ? DistSSHRun.resolve_drive_log_dir(log_dir, script_dir) : nothing
     DistSSHRun._set_kit_progress_sidecar!(kit_out)
@@ -895,6 +896,12 @@ function _run_drive_parsed_locked!(
             if !skip_collect && !isempty(joined_hosts) && _error_changed_results(guards, path_anchor)
                 return nothing
             end
+            # The output directory is locked already. These last from run to run.
+            if !skip_collect
+                for guard in guards
+                    guard.file === nothing || push!(root_locks, DistSSHRun.output_dir_lock!(guard.root))
+                end
+            end
             sentinel_placed = place_drive_sentinels!(
                 joined_hosts, script_dir, skip_collect, project_root,
             )
@@ -962,6 +969,7 @@ function _run_drive_parsed_locked!(
         catch e
             print_warn("The list of results for the next run was not written: $(sprint(showerror, e))\n")
         end
+        foreach(release -> release(), root_locks)
         progress_done!(; ok = progress_ok)
         # Replay any job-stdout capture (log-enabled `:progress`, worker sync).
         # `--no-log` drivers print live after `_progress_release_line!` instead.

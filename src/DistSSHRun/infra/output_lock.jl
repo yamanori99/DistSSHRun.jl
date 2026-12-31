@@ -407,8 +407,9 @@ function _output_lock_hold_shell_helpers()::String
           _writer=\$3
           _me=\$4
           _hex=\$5
+          _who=\$6
           _tmp=\$(mktemp "\$_dir/.distssh.lock.XXXXXX") || return 1
-          printf '%s\\n' "writer=\${_writer}" "host=\${_me}" "pid=\$\$" "start=\${_hex}" "id=\${_id}" > "\$_tmp" || {
+          printf '%s\\n' "writer=\${_writer}" "host=\${_me}" "pid=\${_who}" "start=\${_hex}" "id=\${_id}" > "\$_tmp" || {
             rm -f "\$_tmp"
             return 1
           }
@@ -427,13 +428,15 @@ function _output_lock_hold_shell_helpers()::String
         _distssh_hold_lock() {
           _dir=\$1
           _id=\$2
+          # The process that has the directory: this shell, or the one named.
+          _who=\${3:-\$\$}
           [ -d "\$_dir" ] || return 1
-          _hex=\$(_distssh_start_hex \$\$) || return 1
+          _hex=\$(_distssh_start_hex "\$_who") || return 1
           [ -n "\$_hex" ] || return 1
           _me=\$(hostname)
           [ -n "\$_me" ] || return 1
           _writer=$writer_q
-          _distssh_write_lock "\$_dir" "\$_id" "\$_writer" "\$_me" "\$_hex" && return 0
+          _distssh_write_lock "\$_dir" "\$_id" "\$_writer" "\$_me" "\$_hex" "\$_who" && return 0
           _lf="\$_dir/.distssh.lock"
           [ -L "\$_lf" ] && return 1
           [ -f "\$_lf" ] || return 1
@@ -443,7 +446,7 @@ function _output_lock_hold_shell_helpers()::String
           _hstart=\$(printf '%s\\n' "\$_snap" | sed -n 's/^start=//p')
           _hhost=\$(printf '%s\\n' "\$_snap" | sed -n 's/^host=//p')
           _hwriter=\$(printf '%s\\n' "\$_snap" | sed -n 's/^writer=//p')
-          if [ "\$_hpid" = "\$\$" ] && [ "\$_hstart" = "\$_hex" ] && [ "\$_hhost" = "\$_me" ] && [ "\$_hwriter" = "\$_writer" ]; then
+          if [ "\$_hpid" = "\$_who" ] && [ "\$_hstart" = "\$_hex" ] && [ "\$_hhost" = "\$_me" ] && [ "\$_hwriter" = "\$_writer" ]; then
             return 0
           fi
           _obs="\$_snap"
@@ -452,7 +455,7 @@ function _output_lock_hold_shell_helpers()::String
             return 1
           fi
           _distssh_unlink_if_same "\$_lf" "\$_obs" || return 1
-          _distssh_write_lock "\$_dir" "\$_id" "\$_writer" "\$_me" "\$_hex" || return 1
+          _distssh_write_lock "\$_dir" "\$_id" "\$_writer" "\$_me" "\$_hex" "\$_who" || return 1
           return 0
         }
         """

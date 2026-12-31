@@ -609,6 +609,54 @@ end
             end
         end
 
+        @testset "a results folder on a host belongs to one run" begin
+            two_hosts() do state, proj, out
+                leaf = mkpath(joinpath(state, "child-1", "proj", ".distssh", "drive", "job_1"))
+                lock = joinpath(leaf, ".distssh.lock")
+                write(joinpath(leaf, "result.txt"), "not collected yet")
+                worker = run(`sleep 60`; wait = false)
+                other = run(`sleep 60`; wait = false)
+                tag = DistSSHRun._DRIVE_LAUNCH_TAG
+                prev = tag[]
+                hold(proc) = DistSSHRun._hold_host_folder!("child-1", leaf; pid = Int(getpid(proc)))
+                prune() = DistSSHRun.prune_kit_leaves(
+                    ["child-1"], joinpath(state, "child-1", "proj"), proj;
+                    confirm = false, include_local = false,
+                )
+                try
+                    tag[] = "drive-aa"
+                    @test hold(worker) === nothing
+                    # Again, and by another host that sees the same disk.
+                    @test hold(worker) === nothing
+                    @test hold(other) === nothing
+                    _capture_stdio((_, _) -> @test prune().failed == 1)
+                    @test isfile(joinpath(leaf, "result.txt"))
+
+                    tag[] = "drive-bb"
+                    why = hold(other)
+                    @test occursin("another run uses $(leaf) on child-1 (process $(getpid(worker)) on ", why)
+                    kill(worker)
+                    wait(worker)
+                    @test hold(other) === nothing
+                    @test occursin("id=drive-bb", read(lock, String))
+
+                    # Only the run that has it removes it.
+                    release() = run(`sh -c $(DistSSHRun._release_host_folder_sh(leaf))`)
+                    tag[] = "drive-aa"
+                    release()
+                    @test isfile(lock)
+                    tag[] = "drive-bb"
+                    release()
+                    @test !isfile(lock)
+                    _capture_stdio((_, _) -> @test prune().succeeded == 1)
+                    @test !ispath(leaf)
+                finally
+                    tag[] = prev
+                    foreach(p -> process_running(p) && kill(p), (worker, other))
+                end
+            end
+        end
+
         @testset "a disk with file times in whole seconds" begin
             two_hosts() do state, proj, out
                 whole_seconds = "touch -t \"\$(date +%Y%m%d%H%M.%S)\""

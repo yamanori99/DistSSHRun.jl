@@ -502,13 +502,11 @@ checkout you made yourself, has to be removed by hand.
 candidates. A
 missing stamp (older trees) still uses structural checks only.
 
-!!! warning "Do not prune a remote that has a `drive` or a detached job running"
-    `prune` refuses a leaf whose output lock is held by a live run. On an SSH
-    host only a `go` slot takes that lock. A `drive` leaf and a detached
-    `runs/<kind>/<leaf>` leaf there have none, so `prune` can delete them
-    while the run still writes to them. Wait until the run has ended.
-    `--older-than DAYS` leaves newer leaves alone, but it does not check
-    whether a run is live.
+`prune` refuses a folder that a live run holds with its output lock
+(`.distssh.lock`): the results folders of a `drive` on each host, a `go` slot,
+and the `runs/<kind>/<leaf>` folder of a run on the machine where it runs. A
+folder in `.distssh` that only your script knows about has no lock. Wait until
+such a run has ended.
 
 From Julia, `setup!(session, :delete; confirm_path)` and `:prune` follow
 the same rule. `session.yes` does not delete. One SSH host accepts a

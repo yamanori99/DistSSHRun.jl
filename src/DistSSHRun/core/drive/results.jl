@@ -88,6 +88,11 @@ function place_drive_sentinels!(
                         stdout = devnull, stderr = devnull
                     )
                 )
+                held = _hold_host_folder!(host, remote_early_abs)
+                if held !== nothing
+                    println_fatal(held)
+                    return nothing
+                end
                 placed = run(
                     pipeline(
                         ignorestatus(
@@ -440,6 +445,7 @@ function collect_drive_results!(
                         # Exclude every host sentinel for this run (`base_*`), not only
                         # this host's file (shared trees otherwise collect others).
                         nq = DistSSHRun._remote_shell_path_word(sentinel_name * "_*")
+                        lq = DistSSHRun.posix_quote(DistSSHRun._OUTPUT_LOCK_NAME * "*")
                         # `-cnewer` takes a file that got its old time back (`cp -p`,
                         # `mv`, `tar x`). A `find` without it takes the write time only.
                         read(
@@ -447,8 +453,8 @@ function collect_drive_results!(
                                 DistSSHRun._host_sync_remote_shell_cmd(
                                     host,
                                     "if find $sq -cnewer $sq >/dev/null 2>&1; then " *
-                                        "find $pq -type f \\( -newer $sq -o -cnewer $sq \\) ! -name $nq -print0; else " *
-                                        "find $pq -type f -newer $sq ! -name $nq -print0; fi",
+                                        "find $pq -type f \\( -newer $sq -o -cnewer $sq \\) ! -name $nq ! -name $lq -print0; else " *
+                                        "find $pq -type f -newer $sq ! -name $nq ! -name $lq -print0; fi",
                                 );
                                 stderr = err_buf,
                             ),
@@ -514,7 +520,9 @@ function collect_drive_results!(
                         rq = DistSSHRun._remote_shell_path_word(remote_sentinel)
                         run(
                             pipeline(
-                                DistSSHRun._host_sync_remote_shell_cmd(host, "rm -f $rq"),
+                                DistSSHRun._host_sync_remote_shell_cmd(
+                                    host, "rm -f $rq; " * _release_host_folder_sh(remote_rd_abs),
+                                ),
                                 stdout = devnull, stderr = devnull,
                             )
                         )

@@ -113,7 +113,8 @@ function drive_collect_tree(
             julia_bin = DistSSHRun._pull_remote_julia(host, julia)
             if merge
                 copied = DistSSHRun._pull_tar_tree!(
-                    host, host_remote, local_root; julia_bin = julia_bin, left_out = left_out,
+                    host, host_remote, local_root;
+                    julia_bin = julia_bin, drop_rels = String[DistSSHRun._OUTPUT_LOCK_NAME], left_out = left_out,
                 )
                 _remember_collected!(repo_root, local_root, copied)
                 listed = DistSSHRun._without_removed([rel for (_, rel) in remote_files], left_out)
