@@ -128,6 +128,7 @@ if !isdefined(@__MODULE__, :setup_main)
                 opts.mode;
                 extra_files = opts.extra_files,
                 ship_id = opts.ship_id,
+                dry_run = opts.dry_run,
             )
         catch e
             e isa ArgumentError || rethrow()
@@ -242,6 +243,26 @@ if !isdefined(@__MODULE__, :setup_main)
                     cli_println()
                     return Cint(1)
                 end
+            end
+
+            if opts.dry_run
+                # A given `--confirm-path` is checked, but not needed.
+                plan = _setup_confirm_plan(opts.hosts, mode, opts.confirm_paths, op_path)
+                plan isa Cint && return plan
+                if !preflight_setup_ssh(opts.hosts)
+                    print_err("SSH preflight failed. Fix connectivity, then retry.\n")
+                    cli_println()
+                    return Cint(1)
+                end
+                result = mode === :delete ?
+                    DistSSHRun.preview_delete(opts.hosts, op_path, deploy_path) :
+                    DistSSHRun.preview_prune(
+                        opts.hosts, op_path, project;
+                        older_days = opts.older_days,
+                        id = opts.prune_id,
+                        skip_setup = DistSSHRun.setup_log_dir(project),
+                    )
+                return Cint(DistSSHRun.finish_preview!(result) ? 0 : 1)
             end
 
             if mode === :delete

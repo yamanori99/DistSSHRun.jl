@@ -1,13 +1,13 @@
 # Prune `.distssh` and legacy `.distsshkit` {go,drive,setup,runs} leaves without wiping the deploy tree.
 
-"""Remove matching kit leaf dirs under `root`. Returns the number removed."""
-function prune_kit_leaf_dirs!(
+"""Kit leaf dirs under `root` that match. Throws when one is not made by DistSSHRun."""
+function _matching_kit_leaf_dirs(
         root::AbstractString;
         older_days::Union{Nothing, Integer} = nothing,
         id::Union{Nothing, AbstractString} = nothing,
         skip_setup::Union{Nothing, AbstractString} = nothing,
-    )::Int
-    isdir(root) || return 0
+    )::Vector{String}
+    isdir(root) || return String[]
     idn = id === nothing ? nothing : _parse_kit_job_id(String(id))
     skip = skip_setup === nothing ? nothing : realpath(String(skip_setup))
     victims = String[]
@@ -51,6 +51,19 @@ function prune_kit_leaf_dirs!(
         isdir(p) || continue
         _assert_kit_tree_stamps_owned!(p)
     end
+    return victims
+end
+
+"""Remove matching kit leaf dirs under `root`. Returns the number removed."""
+function prune_kit_leaf_dirs!(
+        root::AbstractString;
+        older_days::Union{Nothing, Integer} = nothing,
+        id::Union{Nothing, AbstractString} = nothing,
+        skip_setup::Union{Nothing, AbstractString} = nothing,
+    )::Int
+    victims = _matching_kit_leaf_dirs(
+        root; older_days = older_days, id = id, skip_setup = skip_setup,
+    )
     refused = String[]
     n = 0
     for p in victims
@@ -246,12 +259,17 @@ function _list_locks_shell(remote_path::AbstractString)::String
     return "[ ! -d $pq ] || find $pq/ -name $_OUTPUT_LOCK_NAME -type f -exec cat {} + 2>/dev/null || true"
 end
 
-"""`released` has the lock owners that ended on this machine ([`_released_lock_owners`](@ref))."""
+"""`released` has the lock owners that ended on this machine ([`_released_lock_owners`](@ref)).
+
+With `dry_run`, nothing is removed. The script prints the size in KiB and the path of each
+leaf that would be.
+"""
 function _prune_remote_shell(
         remote_path::AbstractString;
         released::AbstractString = "",
         older_days::Union{Nothing, Integer} = nothing,
         id::Union{Nothing, AbstractString} = nothing,
+        dry_run::Bool = false,
     )::String
     pq = _remote_shell_path_word(remote_path)
     # `$pq` is its own word, same as delete. Do not paste it into double quotes.
@@ -268,6 +286,7 @@ function _prune_remote_shell(
     root=$pq
     older=$older_q
     id=$idq
+    dry_run=$(dry_run ? "1" : "")
     _distssh_released=$(posix_quote(released))
     [ -d "\$root" ] || exit 0
     if test -L "\$root"; then
@@ -468,6 +487,10 @@ function _prune_remote_shell(
       [ -d "\$_child" ] || continue
       if _distssh_tree_blocks "\$_child"; then
         printf '%s\\n' "\$_child" >> "\$_distssh_refused" || _distssh_record_fail
+        continue
+      fi
+      if [ -n "\$dry_run" ]; then
+        du -sk "\$_child"
         continue
       fi
       _born=\$(stat -c '%Y' "\$_child" 2>/dev/null || stat -f '%m' "\$_child" 2>/dev/null || true)

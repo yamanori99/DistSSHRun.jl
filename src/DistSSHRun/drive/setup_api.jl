@@ -26,6 +26,7 @@ function check_setup_options!(
         extra_files::Vector{String} = String[],
         ship_id::Union{Nothing, AbstractString} = nothing,
         job_id::Union{Nothing, AbstractString} = nothing,
+        dry_run::Bool = false,
     )
     if !isempty(extra_files) && mode !== :ship_tree
         throw(ArgumentError("setup! extra_files only applies to :ship_tree"))
@@ -42,6 +43,9 @@ function check_setup_options!(
     end
     job_id !== nothing && mode !== :cleanup && throw(
         ArgumentError("setup! job_id= only applies to :cleanup"),
+    )
+    dry_run && !(mode in (:delete, :prune, :cleanup)) && throw(
+        ArgumentError("setup --dry-run (setup! dry_run=) only applies to delete, prune, and cleanup"),
     )
     return nothing
 end
@@ -65,6 +69,10 @@ Prepare SSH hosts — same jobs as `julia -m DistSSHKit setup …`.
 | `:cleanup` | `cleanup` | Kill tagged workers for `job_id=` (required) |
 | `:prune` | `prune` | `.distssh` (and legacy `.distsshkit`) go/drive/setup/runs leaves. Requires `confirm_path`. `session.cli_session.yes` does not delete. `older_days=`, `id=` |
 | `:remote_root` | `remote-root` | `remote=` must be absolute (`--deploy-root` on the CLI). Creates that directory only when the parent exists |
+
+`dry_run = true` with `:delete`, `:prune`, or `:cleanup` prints what would be removed or
+stopped, and does nothing. It connects to the hosts and makes the same checks. It needs no `confirm_path`.
+The `message` of each host in the result has the list.
 
 API calls do not prompt. The setup CLI prompts unless `--yes` / `DISTSSH_YES`. `:delete` and
 `:prune` authorize only `confirm_path`: a `String` when the session has one
@@ -93,12 +101,14 @@ function setup!(
         confirm_path = nothing,
         allow_external_symlinks::Bool = false,
         extra_files::Vector{String} = String[],
+        dry_run::Bool = false,
     )::SyncResult
     check_setup_options!(
         mode;
         extra_files = extra_files,
         ship_id = ship_id,
         job_id = job_id,
+        dry_run = dry_run,
     )
     snap = ship_id === nothing ? nothing : validate_ship_id(ship_id)
     _setup_bang_preflight!(mode)
@@ -111,7 +121,7 @@ function setup!(
         end
     end
     validate_setup_hosts(hosts; allow_parent = setup_mode_allows_parent(mode))
-    bound_plan = _setup_bind_confirm_path!(session, mode, confirm_path, hosts)
+    bound_plan = _setup_bind_confirm_path!(session, mode, confirm_path, hosts; dry_run = dry_run)
     log_dir = setup_log_dir(session.project)
     step = setup_progress_step_name(mode)
     return with_kit_invocation_env!(session.cli_session.process_env) do
@@ -133,6 +143,7 @@ function setup!(
                         bound_plan = bound_plan,
                         allow_external_symlinks = allow_external_symlinks,
                         extra_files = extra_files,
+                        dry_run = dry_run,
                     )
                 end
             end
@@ -449,7 +460,8 @@ function _setup_bind_confirm_path!(
         session::DistSSHSession,
         mode::Symbol,
         confirm_path,
-        hosts::AbstractVector{<:AbstractString},
+        hosts::AbstractVector{<:AbstractString};
+        dry_run::Bool = false,
     )::Union{Nothing, Dict{String, String}}
     if mode !== :delete && mode !== :prune
         confirm_path === nothing && return nothing
@@ -465,6 +477,7 @@ function _setup_bind_confirm_path!(
     _refuse_depot_target(expected)
     aliases = _setup_ssh_aliases(hosts)
     if confirm_path === nothing
+        dry_run && return Dict(alias => expected for alias in aliases)
         throw(
             ArgumentError(
                 "setup!(session, :$(mode)) requires confirm_path equal to the target $(repr(expected)). " *
@@ -633,6 +646,7 @@ function _setup_one!(
         bound_plan::Union{Nothing, Dict{String, String}} = nothing,
         allow_external_symlinks::Bool = false,
         extra_files::Vector{String} = String[],
+        dry_run::Bool = false,
     )::SyncResult
     _setup_bang_preflight!(mode)
     hosts = _setup_bang_hosts!(session; allow_parent = setup_mode_allows_parent(mode))
@@ -643,6 +657,10 @@ function _setup_one!(
         touch = _hosts_named_in_plan(hosts, plan)
         preflight_setup_ssh(touch) || return SyncResult(false, HostResult[]; ok = false)
         deploy = remote_deploy_root(session.project; cli_override = session.remote)
+        if dry_run
+            path = String(first(values(plan)))
+            return _sync_result_from_host_op(preview_delete(touch, path, deploy))
+        end
         raw = _apply_confirmed_delete(touch, plan, deploy)
         result = _sync_result_from_host_op(raw)
         result.ok && forget_last_ship_default!(session.project, deploy)
@@ -685,7 +703,8 @@ function _setup_one!(
     elseif mode === :cleanup
         job_id === nothing &&
             throw(ArgumentError("setup! cleanup requires job_id= (job-scoped since 0.2.0)"))
-        raw = cleanup_remote_workers(hosts, String(job_id))
+        raw = dry_run ? preview_cleanup(hosts, String(job_id)) :
+            cleanup_remote_workers(hosts, String(job_id))
         return _sync_result_from_host_op(raw)
     elseif mode === :remote_root
         remote = session.remote
@@ -701,6 +720,14 @@ function _setup_one!(
         touch = _hosts_named_in_plan(hosts, plan)
         preflight_setup_ssh(touch) || return SyncResult(false, HostResult[]; ok = false)
         log_dir = setup_log_dir(session.project)
+        if dry_run
+            path = String(first(values(plan)))
+            raw = preview_prune(
+                touch, path, session.project;
+                older_days = older_days, id = id, skip_setup = log_dir,
+            )
+            return _sync_result_from_host_op(raw)
+        end
         raw = _apply_confirmed_prune(
             touch,
             plan,

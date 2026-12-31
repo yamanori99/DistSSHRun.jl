@@ -149,6 +149,7 @@ function setup_cli_via_bang!(
                 session,
                 mode;
                 job_id = String(opts.job_id),
+                dry_run = opts.dry_run,
             )
         elseif mode === :ship_tree
             run_setup_bang_mode!(
@@ -173,6 +174,7 @@ function setup_cli_via_bang!(
         println_fatal(e.msg)
         return Cint(1)
     end
+    opts.dry_run && return Cint(finish_preview!(_host_op_counts(result)) ? 0 : 1)
     label = get(_SETUP_CLI_FINISH_LABEL, mode, nothing)
     label === nothing && return Cint(result.ok ? 0 : 1)
     # These two return their failures without printing them. The others print each one.

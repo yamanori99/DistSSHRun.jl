@@ -130,6 +130,7 @@ end
             end
             _runtest_include("unit/DistSSHRun/core/setup/instantiate.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "core", "setup", "instantiate.jl"))
             _runtest_include("unit/DistSSHRun/core/setup/hosts.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "core", "setup", "hosts.jl"))
+            _runtest_include("unit/DistSSHRun/core/setup/preview.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "core", "setup", "preview.jl"))
             _runtest_include("unit/DistSSHRun/core/setup/tree_copy.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "core", "setup", "tree_copy.jl"))
             _runtest_include("unit/DistSSHRun/infra/ship.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "ship.jl"))
             _runtest_include("unit/DistSSHRun/infra/deploy_record.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "deploy_record.jl"))

@@ -134,7 +134,6 @@ function show_requirements(; io::IO = stdout)
         "                       ~/Parent/RepoName layout from the local env_dir.",
         "  --ship-id ID        ships/<ID>/ under that root (instantiate/runtest)",
         "  --job-id ID        with cleanup: kill only workers for this job",
-        "  --job-id ID        with cleanup: kill only workers for this job",
         "  --allow-external-symlinks  with ship-tree: keep escaping symlinks",
         "  --julia PATH         remote Julia",
         "  --ignore-julia-version  warn on Julia version skew instead of failing",
@@ -143,6 +142,8 @@ function show_requirements(; io::IO = stdout)
         "  $(KIT_VERBOSE_FLAG_HELP)",
         "  -y, --yes           skip confirmations except delete and prune",
         "  --confirm-path PATH  with delete or prune: the computed path (quote ~)",
+        "  --dry-run            with delete, prune, or cleanup: list what would be",
+        "                       removed or stopped on each host, and do nothing",
         "  --hosts CSV          NAME[:N] (:N stripped)",
         "  --hosts-file PATH    one token per line (:N stripped)",
         "  --version, -v        print version and exit",
@@ -267,7 +268,7 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
             "--delete", "--prune", "--rsync", "--ship-tree", "--remote-root",
             "--remote-dir",
             "--allow-external-symlinks", "--requirements", "--run-id",
-            "--ignore-julia-version",
+            "--ignore-julia-version", "--dry-run",
             "-h", "--help", "--",
         ),
         bare_dash = true,
@@ -286,6 +287,7 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
     prune_id = nothing
     confirm_paths = String[]
     allow_external_symlinks = false
+    dry_run = false
     extra_files = String[]
     options_done = false
 
@@ -367,6 +369,9 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
         elseif arg == "--allow-external-symlinks"
             allow_external_symlinks = true
             cli_consume!(c)
+        elseif arg == "--dry-run"
+            dry_run = true
+            cli_consume!(c)
         elseif arg == "--ignore-julia-version"
             ignore_julia_version = true
             cli_consume!(c)
@@ -405,6 +410,7 @@ function parse_setup_args(args::Vector{String}; env::ProcessEnv = snapshot_proce
         older_days = older_days,
         prune_id = prune_id,
         confirm_paths = confirm_paths,
+        dry_run = dry_run,
         allow_external_symlinks = allow_external_symlinks,
         extra_files = extra_files,
         show_version = cli_session.show_version,
