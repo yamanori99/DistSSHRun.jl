@@ -344,10 +344,14 @@ the remote shell sees it. A directory that cannot be resolved stops the script.
 The final path component must not be a symlink. Intermediate symlinks stay,
 so `cd -P` / `pwd -P` can resolve them. The `test -L` check and `rm` are one
 script. Flags are `rm -rf` only (BSD rm on macOS).
+
+With `dry_run`, the script ends before `rm`. It prints the size in KiB and the path,
+or nothing when the path does not exist.
 """
 function _remote_delete_shell(
         remote_path::AbstractString,
-        deploy_root::AbstractString = remote_path,
+        deploy_root::AbstractString = remote_path;
+        dry_run::Bool = false,
     )::String
     pq = _remote_shell_path_word(remote_path)
     dq = _remote_shell_path_word(deploy_root)
@@ -401,6 +405,10 @@ function _remote_delete_shell(
         fi
       fi
       _distssh_refuse_foreign_or_used "\$_distssh_target" "\${_distssh_deploy-}" $pq
+    fi
+    if [ -n "$(dry_run ? "1" : "")" ]; then
+      test ! -e $pq || du -sk "\$_distssh_target"
+      exit
     fi
     rm -rf $pq 2>/dev/null
     if test -e $pq; then
