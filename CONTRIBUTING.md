@@ -54,7 +54,7 @@ Run this on Julia **1.13** (and a **1.14** prerelease or **nightly** if you have
 Real SSH on your machines (short smoke, pasteable report):
 [`testenv/real-host/README.md`](testenv/real-host/README.md).
 
-`scripts/check.sh` is the push gate. It runs the pinned Runic `--check` and the pinned JETLS. When `gitleaks` is on PATH it scans commits on HEAD that are not on `origin/main`; a missing binary is a note, and the Scan workflow still scans full history. It instantiates `.github/runic` so the diff lints can load JuliaSyntax. Product-tree checks (SSH argv, process patterns, swallowed errors, and others) are modes of `scripts/lint/diff_lint.jl`; `safety` is the set the CI `safety-lint` job runs, and `other` is the rest. An Aqua job `run:` must invoke `aqua-check.sh`; do not add other checks there. Run `.github/install-agent-tools.sh` when you want those pins (`julia +1.13` on PATH), including the workflow linters actionlint, zizmor, and pinact (pins in `.github/actions-lint.env`, same as the Actions lint workflow). The gate installs `.git/hooks/pre-push`, and that hook runs `./scripts/check.sh` unless this commit already passed. Do not pass `--no-verify`. Formatting, when a file needs it, is `runic --inplace src lib test docs testenv scripts` with that pin. Do not `Pkg.Apps.add("Runic")` at a floating version. `docs/make.jl` runs from the gate only when `docs/` or a docstring line changed.
+`scripts/check.sh` is the push gate. It runs the pinned Runic `--check`, the pinned JETLS, `gitleaks` on the commits that are not on `origin/main` (a missing binary is a note, and the Scan workflow still scans full history), the `changelog.d` check, and the link checks of the docs. `docs/make.jl` runs from the gate only when `docs/` or a docstring line changed. Run `.github/install-agent-tools.sh` when you want those pins (`julia +1.13` on PATH), including the workflow linters actionlint, zizmor, and pinact (pins in `.github/actions-lint.env`, same as the Actions lint workflow). The gate installs `.git/hooks/pre-push`, and that hook runs `./scripts/check.sh` unless this commit already passed. Do not pass `--no-verify`. Formatting, when a file needs it, is `runic --inplace src lib test docs testenv scripts` with that pin. Do not `Pkg.Apps.add("Runic")` at a floating version.
 
 [Runic](https://github.com/fredrikekre/Runic.jl) on a pull request reads the pin in `.github/runic/Project.toml` and passes that version to `fredrikekre/runic-action`. It runs `--check` on every tracked `.jl`. The monthly workflow `.github/workflows/runic.yml` is the one that uses floating `version: '1'`. Format `docs/*.jl` and `testenv/**/*.jl` too if you change them. A Runic minor may make `--check` red: re-run `runic --inplace src lib test docs testenv scripts` with the pinned app and push.
 Optional: after a bulk format squash, add the landed SHA to
@@ -120,13 +120,8 @@ JETLS is the type gate. Do not commit `.vscode/settings.json` to silence the Lan
   ```
 - The GitHub title is the title. The body has no title heading and no
   checklist, and it does not list every changed path.
-- A title that starts with `fix:` or `fix(` (Conventional Commits, any case)
-  runs the required check `fix tests fail on merge-base src`. That check
-  needs a changed test file under `test/` or `lib/*/test/` (not `e2e.jl`)
-  that passes on this pull request and fails on the base. A docs-only or
-  CI-only change whose title uses that prefix fails that check.
-- [REVIEW.md](REVIEW.md) holds the three questions a reviewer asks of
-  every diff. They are for reviewers. Do not answer them in the body.
+- The new test of a fix fails on the old code. Check that before you open
+  the pull request.
 - The type label stays out of the body. CI applies it.
 - Every pull request needs one type label (`bug` / `enhancement` / `breaking` / `chore`) when labels exist.
 - When this pull request finishes the remaining work of an issue, write `Closes #N`. When work remains, write `Part of #N` and name the leftover as another `#M`. Do not write `Part of` alone.
@@ -139,9 +134,23 @@ someone comments `@coderabbitai review` (changes since the last review) or
 `@coderabbitai full review` (the whole pull request). It replies in a
 thread only when mentioned, and a later push does not start another
 review. Its config is [`.coderabbit.yaml`](.coderabbit.yaml) on the pull
-request head. It is not a merge gate. It asks the same three questions as
-[REVIEW.md](REVIEW.md) and does not offer autofix, generated tests, or
-generated docstrings. Treat its comments as hints.
+request head. It is not a merge gate. It asks the three questions in that
+file and does not offer autofix, generated tests, or generated docstrings. Treat its comments as hints.
+
+## Design rules
+
+- Fail closed. Loosen only with an explicit flag or keyword, not with an environment variable.
+- One concept has one name. Do not add an alias. A public rename ships without a compatibility alias, and an old key or flag is an error that shows the corrected form.
+- A missing value is a typed reason. Versioned formats record the writer package and version; readers reject a different major.minor.
+- CLI: missing operands print help on stderr and exit 2. Explicit help prints on stdout and exits 0. Other usage errors exit 2.
+- Read process environment for job defaults in exactly one place per invocation. Job execution must not read `ENV` for those defaults.
+- Each feature has one implementation. A second entry reaches that implementation, and a parity test covers the entries. Keep that test out of PkgEval.
+- User-facing errors, hints, and help belong in the messages layer.
+- A child-process source string must not reference a module binding. Embed constants as values where the string is defined.
+- Do not write a `.distssh-run` or `.distsshrun` marker. Teardown belongs to DistSSHQueue.
+- If the cause is Julia or a dependency, report the commit or version. Do not copy an upstream function into this package to avoid it.
+- When a fix closes a hole, search for the same pattern elsewhere. Fix each match in the same pull request, or open an issue for it.
+- A test for a bug that runs extra work also checks that the extra work did not happen. A success result alone does not show that.
 
 ## Issues
 
@@ -166,7 +175,7 @@ and
 A new DistSSHRun version in General needs:
 
 - `version` only goes up. A breaking change raises `x` in `0.x.y`. Anything else raises `y`. Label a breaking pull request `breaking`.
-- Every root `[deps]` entry has a `[compat]` with an upper bound. Do not use `0` or `>=` alone. `< 0.0.1` is rejected by [`.github/pkg-compat-check.sh`](.github/pkg-compat-check.sh). `test/` and `docs/` `Project.toml` files are not registered. Stdlib lower bounds stay on the Julia stdlib numbers. A stdlib JLL `[compat]` that starts at a patch, while `julia` starts at `x.y.0`, is rejected by `scripts/lint/stdlib-compat.sh`.
+- Every root `[deps]` entry has a `[compat]` with an upper bound. Do not use `0` or `>=` alone. `< 0.0.1` is rejected by [`.github/pkg-compat-check.sh`](.github/pkg-compat-check.sh). `test/` and `docs/` `Project.toml` files are not registered. Stdlib lower bounds stay on the Julia stdlib numbers. A stdlib JLL `[compat]` that starts at a patch, while `julia` starts at `x.y.0`, is rejected by the same script.
 - `DistSSHBase`, `DistSSHUp`, `DistSSHShip`, and `DistSSHHeartbeat` are not registered in General. Their versions stay lockstep with Run.
 - User-visible behavior: one fragment in `changelog.d/`. The version-cut pull request copies fragments into `NEWS.md`. To audit a retired API name, add a `Removed:` line with backtick-wrapped names in the fragment (see `.github/news-collect.sh` header); prose alone does not drive the removed-names lint.
 - Breaking registration notes include the word `breaking` or `changelog`, and point at `NEWS.md`.
@@ -358,7 +367,7 @@ still runs when `docs/**`, README,
 `src/**`, or `Project.toml` changed; otherwise it is skipped too.
 Linux E2E is skipped on allowlisted markdown-only PRs (same skipping UI):
 
-- `AGENTS.md`, `REVIEW.md`, `README.md`, `README.ja.md`,
+- `AGENTS.md`, `README.md`, `README.ja.md`,
   `CONTRIBUTING.md`, `NEWS.md`,
   `SECURITY.md`, `LICENSE`
 - `.gitignore`, `.git-blame-ignore-revs`,
@@ -395,6 +404,7 @@ Required to merge (ruleset `main` uses these names). **nightly** jobs are allow-
 - `Aqua (1.13, ubuntu-latest, x64)`
 - `Documenter (1.13, ubuntu-latest, x64)`
 - `Gitleaks`
+- `gate`: red when a job of the `Test` workflow that it needs failed or was cancelled; a skipped job passes
 - `DistSSHRun (1.13, ubuntu-latest → ubuntu-26.04)`
 - `DistSSHBase (ubuntu-latest → ubuntu-26.04)`
 - `DistSSHUp (ubuntu-latest → ubuntu-26.04)`
@@ -406,7 +416,6 @@ Run only on some pull requests:
 
 - `Downstream SSH E2E (DistSSHQueue, 1.13)`: switched off, always skipped.
 - `Downstream (DistSSHQueue@main, 1.13)` and `Downstream (DistSSHKit@main, 1.13)`: the `downstream` or `cut` label.
-- `fix tests fail on merge-base src`: a title that starts with `fix`.
 
 | When | Workflow | What |
 | --- | --- | --- |

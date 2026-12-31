@@ -1,6 +1,7 @@
 name: Actions lint
 
-# actionlint, zizmor, and pinact on workflow files. The generated job
+# actionlint, zizmor, and pinact on workflow files, and shellcheck on the
+# tracked shell scripts. The generated job
 # shellchecks remote sh that this package builds. ShellCheck comes from
 # Ubuntu apt. actionlint and pinact come from `go install` via
 # proxy.golang.org; zizmor comes from PyPI. None of these use GitHub
@@ -51,7 +52,7 @@ jobs:
           zizmor --version
           pinact --version
 
-          ./scripts/gate/workflow_concurrency_verify.sh
+          ./scripts/gate/shellcheck.sh
 
           # 1.7.12 rejects concurrency.queue, which Documentation.yml uses on purpose.
           actionlint -ignore 'unexpected key "queue" for "concurrency"'

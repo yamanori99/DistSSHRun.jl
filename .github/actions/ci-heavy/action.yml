@@ -34,7 +34,6 @@ runs:
             - "!README.ja.md"
             - "!AGENTS.md"
             - "!CONTRIBUTING.md"
-            - "!REVIEW.md"
             - "!NEWS.md"
             - "!changelog.d/**"
             - "!SECURITY.md"
@@ -46,9 +45,6 @@ runs:
             - "!docs/**"
             - "!test/**/*.md"
             - "!testenv/**/*.md"
-            - "!.agents/**"
-            - "!.claude/**"
-            - "!.cursor/**"
             - "!scripts/lint/**"
             - "!scripts/check.sh"
             - "!scripts/julia.sh"
@@ -66,7 +62,6 @@ runs:
           scripts:
             - "scripts/**"
             - ".github/runic/**"
-            - ".cursor/**"
     - id: version
       shell: bash
       env:
