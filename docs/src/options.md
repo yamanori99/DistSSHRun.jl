@@ -63,8 +63,8 @@ Unset uses the default. A present blank value is an error.
 | `DISTSSH_JOB_SEED` | uint64 | `unset` | — | controller job seed |
 | `DISTSSH_WORKER_RANK` | int | `unset` | — | worker rank (set on the slot) |
 | `DISTSSH_WORKER_SEED` | uint64 | `unset` | — | per-worker seed (set on the slot) |
-| `DISTSSH_SHIP_WARN_FILE_BYTES` | int | `52428800` | — | warn when one shipped file exceeds this |
-| `DISTSSH_SHIP_WARN_TOTAL_BYTES` | int | `104857600` | — | warn when the shipped total exceeds this |
+| `DISTSSH_SHIP_WARN_FILE_BYTES` | int | `104857600` | — | warn when one shipped file exceeds this |
+| `DISTSSH_SHIP_WARN_TOTAL_BYTES` | int | `unset` | — | warn when the shipped total exceeds this |
 | `DISTSSH_PROGRESS_BG` | string | `unset` | — | progress accent: light or dark |
 | `DISTSSH_BLAS_THREADS` | int >= 1 | `unset` | — | OpenBLAS/OMP threads on workers |
 | `DISTSSH_SKIP_GLOBAL_WORKER_PKILL` | bool | `false` | — | do not end the workers of an earlier drive that was cut off |

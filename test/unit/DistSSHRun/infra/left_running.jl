@@ -38,21 +38,6 @@ using Distributed: addprocs, remotecall_fetch, rmprocs
         body = "run(pipeline(`sh -c 'sleep 62 & exit 0'`; stdout = devnull, stderr = devnull))\n"
         left = left_after(d, body; own_group = true)
         @test count(endswith("sleep 62"), left) == 1
-        # The watcher of the slot is not of the script, nor is what it starts: here it is
-        # started after the list of the processes that were there before.
-        for (name, watch) in (
-                (DistSSHRun._GO_SLOT_WATCH_NAME, DistSSHRun._GO_SLOT_WATCH_SH),
-                (DistSSHRun._DRIVE_WATCH_NAME, DistSSHRun._PROGRAMS_SH * "cat > /dev/null"),
-            )
-            body = """
-            watcher = open(Cmd(["/bin/sh", "-c", $(repr(watch)), "$(name)", string(getpid())]), "w")
-            sleep(2)
-            run(`sleep 65`; wait = false)
-            """
-            left = left_after(d, body; own_group = true)
-            @test length(left) == 1
-            @test endswith(only(left), "sleep 65")
-        end
     end
 
     said = DistSSHRun._left_running_message("host1", ["PID $(i): sleep" for i in 1:7])

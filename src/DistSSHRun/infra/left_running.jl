@@ -13,10 +13,6 @@ const _LEFT_RUNNING_FILE = "left-running.txt"
 # the same process group count too: those that a shell left in the background have no
 # parent any more. That needs a group of its own, as a slot over ssh has. A process
 # that is about to end gets a second. One that made its own session is not seen.
-#
-# The watcher of the slot or worker is left out, with what it starts. It is known by its
-# name, which the shells above a slot over ssh have in their command lines too: they
-# wrote the loader. So a process above this one is not a watcher.
 const _LEFT_RUNNING_SRC = """
 function (before)
     function left_now()
@@ -25,22 +21,12 @@ function (before)
         for line in eachline(`\$ps -A -ww -o pid= -o ppid= -o pgid= -o args=`)
             part = split(line; limit = 4)
             length(part) == 4 || continue
-            endswith(part[4], "ps -A -ww -o pid= -o ppid= -o pgid= -o args=") && continue
+            occursin("-o pgid= -o args=", part[4]) && continue
             push!(rows, (parse(Int, part[1]), parse(Int, part[2]), parse(Int, part[3]), String(part[4])))
         end
         me = getpid()
         own = Set([me])
-        up = Dict(row[1] => row[2] for row in rows)
-        above = Set{Int}()
-        at = me
-        while haskey(up, at) && !(at in above)
-            push!(above, at)
-            at = up[at]
-        end
-        watch = Set(
-            row[1] for row in rows if !(row[1] in above) &&
-                (occursin("$(_GO_SLOT_WATCH_NAME)", row[4]) || occursin("$(_DRIVE_WATCH_NAME)", row[4]))
-        )
+        watch = Set(row[1] for row in rows if occursin("$(_GO_SLOT_WATCH_NAME)", row[4]) || occursin("$(_DRIVE_WATCH_NAME)", row[4]))
         for set in (watch, own)
             n = 0
             while n != length(set)
