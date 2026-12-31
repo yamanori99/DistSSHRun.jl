@@ -160,7 +160,7 @@ function _run_programs_here(argv::Vector{String})::String
     return try
         read(pipeline(ignorestatus(Cmd(argv)); stderr = devnull), String)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         @warn "Could not look for programs that the script started" exception = e
         ""
     end

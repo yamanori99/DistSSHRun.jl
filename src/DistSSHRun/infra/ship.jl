@@ -1380,7 +1380,7 @@ function create_remote_roots!(
                 end
                 return HostResult(String(host), true, "remote_root ok")
             catch e
-                e isa InterruptException && rethrow()
+                is_sigint(e) && rethrow()
                 return HostResult(String(host), false, sprint(showerror, e))
             end
         end
@@ -1764,6 +1764,7 @@ function _ship_tree_to_hosts!(
                     "ship-tree ok"
                 return HostResult(host, true, msg)
             catch e
+                is_sigint(e) && rethrow()
                 if report
                     kit_print("  $host: ")
                     print_err("✗")
@@ -1786,7 +1787,7 @@ function _ship_tree_to_hosts!(
                 project_rel = pack.project_rel,
             )
         catch e
-            e isa InterruptException && rethrow()
+            is_sigint(e) && rethrow()
             print_warn(
                 "The ship succeeded, but .distssh/last-ship.toml was not written: " *
                     "$(sprint(showerror, e))\n",

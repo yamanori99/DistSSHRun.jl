@@ -639,7 +639,8 @@ function _worker_precompile_rank(wid::Int)::String
                 :(get(ENV, "DISTSSH_WORKER_RANK", string(myid()))),
             ),
         )
-    catch
+    catch e
+        _interruptish(e) && rethrow()
         string(wid)
     end
 end
@@ -647,7 +648,8 @@ end
 function _worker_precompile_host(wid::Int)::String
     return try
         string(remotecall_fetch(Core.eval, wid, Main, :(gethostname())))
-    catch
+    catch e
+        _interruptish(e) && rethrow()
         return "worker $wid"
     end
 end
@@ -676,6 +678,7 @@ function _precompile_worker_project!(wid::Int, project::AbstractString)::Bool
     writable = try
         remotecall_fetch(Core.eval, wid, Main, _dir_is_writable_expr(p))::Bool
     catch e
+        _interruptish(e) && rethrow()
         _warn_worker_project_precompile!(wid, p, "precompile failed"; err = e)
         return false
     end

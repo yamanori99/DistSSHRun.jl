@@ -267,7 +267,11 @@ end
 
 _host_tool_present(name::AbstractString)::Bool = Sys.which(_normalize_host_tool(name)) !== nothing
 
-_rethrow_missing_host_tool(e) = e isa ArgumentError && rethrow(e)
+"""
+Call in a `catch` that takes `e` for a failure of one host. Rethrows what is not
+one: a missing tool here (`ArgumentError`) and Ctrl-C.
+"""
+_rethrow_missing_host_tool(e) = (e isa ArgumentError || is_sigint(e)) && rethrow(e)
 
 # jetls: expect-next=binding/unused/global -- only tests use it
 """`ssh` on `PATH`, or throw `ArgumentError`."""
@@ -650,7 +654,8 @@ function ssh_config_user(host::AbstractString)::Union{Nothing, String}
                 return isempty(u) ? nothing : String(u)
             end
         end
-    catch
+    catch e
+        is_sigint(e) && rethrow()
     end
     return nothing
 end
@@ -1699,6 +1704,7 @@ function _remote_shell_capture(
             ),
         )::Base.Process
     catch e
+        is_sigint(e) && rethrow()
         if e isa ArgumentError
             msg = sprint(showerror, e)
             occursin("SSH timed out after", msg) && rethrow()
@@ -1822,7 +1828,7 @@ function _remote_command_failure_text(
     return join(lines, '\n')
 end
 
-"""Throw when `code` is a definitive non-POSIX login shell. Otherwise return."""
+"""Throw when `code` is a definitive non-POSIX login shell, or `err` is Ctrl-C. Otherwise return."""
 function _throw_if_nonposix_shell(
         host::AbstractString,
         code::Integer,
@@ -1834,6 +1840,7 @@ function _throw_if_nonposix_shell(
 end
 
 function _throw_if_nonposix_shell(host::AbstractString, err)::Nothing
+    is_sigint(err) && rethrow(err)
     code = _remote_failure_exit_code(err)
     code === nothing && return nothing
     return _throw_if_nonposix_shell(host, code, sprint(showerror, err))

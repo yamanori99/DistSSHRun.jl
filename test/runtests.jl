@@ -97,6 +97,7 @@ end
             _runtest_include("unit/DistSSHRun/public_names.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "public_names.jl"))
             _runtest_include("unit/DistSSHRun/runtests_banner.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "runtests_banner.jl"))
             _runtest_include("unit/DistSSHRun/infra/launch.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "launch.jl"))
+            _runtest_include("unit/DistSSHRun/infra/interrupt.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "interrupt.jl"))
             _runtest_include("unit/DistSSHRun/infra/left_out.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "left_out.jl"))
             _runtest_include("unit/DistSSHRun/infra/left_running.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "left_running.jl"))
             _runtest_include("unit/DistSSHRun/infra/host_watch.jl", joinpath(@__DIR__, "unit", "DistSSHRun", "infra", "host_watch.jl"))

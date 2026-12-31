@@ -518,6 +518,7 @@ function collect_drive_results!(
                         )
                     end
                 catch e
+                    DistSSHRun.is_sigint(e) && rethrow()
                     host_err === nothing && (host_err = e)
                 finally
                     say_left_out(host, left_out)
@@ -537,6 +538,7 @@ function collect_drive_results!(
                 end
             end
         catch e
+            DistSSHRun.is_sigint(e) && rethrow()
             host_err === nothing && (host_err = e)
         finally
             DistSSHRun._drive_host_span!(

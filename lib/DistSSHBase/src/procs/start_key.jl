@@ -5,7 +5,7 @@ function _linux_proc_start_key(pid::Integer)::Union{Nothing, String}
     s = try
         read(path, String)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         @debug "process_start_key: /proc starttime unread" pid = Int(pid) exception = (e, catch_backtrace())
         return nothing
     end
@@ -36,7 +36,7 @@ function process_start_key(pid::Integer)::Union{Nothing, String}
         end
         return isempty(s) ? nothing : s
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         @debug "process_start_key: ps lstart unread" pid = Int(pid) exception = (e, catch_backtrace())
         return nothing
     end

@@ -85,7 +85,7 @@ function _juliaup_parent_patch_or_unknown()::String
     try
         return DistSSHUp.juliaup_default_patch(PARENT_HOST_NAME)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         return "-"
     end
 end

@@ -350,7 +350,7 @@ function _write_deploy_record_via_scp!(
                     wait = true,
                 )
             catch e
-                e isa InterruptException && rethrow()
+                is_sigint(e) && rethrow()
             end
             throw(ArgumentError("deploy record: install on $(host) failed"))
         end
@@ -403,7 +403,7 @@ function write_deploy_record_to_hosts!(
             _write_deploy_record_via_scp!(host_s, deploy_root, data)
             push!(ok_hosts, host_s)
         catch e
-            e isa InterruptException && rethrow()
+            is_sigint(e) && rethrow()
             push!(fail_hosts, host_s)
             print_warn("Deploy record write failed on $(host_s): $(sprint(showerror, e))\n")
         end
@@ -605,7 +605,7 @@ function record_deploy_status_for_run!(
     rec, warn_unknown = try
         _read_deploy_record_for_run_status(hosts, deploy_root)
     catch e
-        e isa ArgumentError && rethrow()
+        (e isa ArgumentError || is_sigint(e)) && rethrow()
         nothing, true
     end
     _set_active_deploy_record!(rec)

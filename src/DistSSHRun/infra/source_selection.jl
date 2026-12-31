@@ -392,7 +392,7 @@ function _probe_ship_run_complete(
     abs_root = try
         _probe_expanded_remote_root(host, deploy_root)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         return (
             ok = false,
             reason = "deploy_root",
@@ -466,7 +466,7 @@ function _probe_git_project_at_root(
     abs_root = try
         _probe_expanded_remote_root(host, deploy_root)
     catch e
-        e isa InterruptException && rethrow()
+        is_sigint(e) && rethrow()
         return false
     end
     rq = _remote_shell_path_word(abs_root)

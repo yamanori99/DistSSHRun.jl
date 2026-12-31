@@ -242,6 +242,7 @@ function init_drive_workers!(
                     r_ok = _drive_eval_main(w, :(myid()))
                     break
                 catch e
+                    DistSSHRun._interruptish(e) && rethrow()
                     last_ex = e
                     attempt < max(1, _ping_retries) && sleep(0.4 * attempt)
                 end
@@ -259,7 +260,8 @@ function init_drive_workers!(
             for w in failed_workers
                 try
                     rmprocs(w)
-                catch
+                catch e
+                    DistSSHRun._interruptish(e) && rethrow()
                 end
             end
         end
